@@ -41,12 +41,9 @@ export const DEF = {
   adrHit: 3,
   adrKill: 15,
   adrStyle: 35,
-  botDamage: 14,
-  botSkill: 0.6,
   headKill: 1,
   regenMax: 50,
   killHeal: 25,
-  lockTime: 1.3,
 };
 // En ligne l'adrénaline se mérite : de quoi faire un plongeon ralenti au départ, puis presque rien sans élimination.
 export const NETDEF = { adrStart: 25, adrRegen: 0.6, adrHit: 1, adrKill: 10, adrStyle: 20 };
@@ -115,9 +112,6 @@ export const TUNE = [
       ['headKill', 'Tête mortelle pour toi', 0, 1, 1, ''],
       ['regenMax', 'Santé regagnée sans kill', 0, 100, 5, '%'],
       ['killHeal', 'Santé rendue par kill', 0, 100, 5, '%'],
-      ['lockTime', 'Délai avant tir à la tête', 0.3, 4, 0.1, 's'],
-      ['botSkill', 'Précision des bots', 0, 1, 0.05, ''],
-      ['botDamage', 'Dégâts au corps', 0, 40, 1, ''],
     ],
   ],
 ];
@@ -274,7 +268,18 @@ export function gerbe(d, sp, n = 9) {
   return out;
 }
 export const PRESETS = {
-  Souple: { headKill: 0, regenMax: 100, killHeal: 40, lockTime: 3, botSkill: 0.35, botDamage: 8 },
-  Exigeant: { headKill: 1, regenMax: 50, killHeal: 25, lockTime: 1.3, botSkill: 0.6, botDamage: 14 },
-  Impitoyable: { headKill: 1, regenMax: 0, killHeal: 10, lockTime: 0.7, botSkill: 0.85, botDamage: 22 },
+  Souple: { headKill: 0, regenMax: 100, killHeal: 40 },
+  Exigeant: { headKill: 1, regenMax: 50, killHeal: 25 },
+  Impitoyable: { headKill: 1, regenMax: 0, killHeal: 10 },
 };
+/* Bots de l'arène. Même corps et mêmes armes à tous les niveaux ; ce qui change, c'est la main, la tête et le répertoire.
+   reac : temps de réaction (s) · recul : retard de l'œil sur la cible (s) · main : précision d'un geste de visée (1 : bon joueur) ·
+   suivi : part de la vitesse de la cible que la main accompagne · tete : part des visées à la tête, et têtes mortelles ·
+   figures : goût des mouvements · sens : esquive, repli, contournement · deg : dégâts · retour : délai avant de revenir (s). */
+export const NBOTS = [0, 1, 2, 3, 5, 8];
+export const NIVEAUX = [
+  { n: 'Facile', reac: 0.46, recul: 0.17, main: 2.6, suivi: 0.55, tete: 0, figures: 0.1, sens: 0.25, deg: 0.5, retour: 4 },
+  { n: 'Normal', reac: 0.33, recul: 0.13, main: 1.7, suivi: 0.75, tete: 0.08, figures: 0.4, sens: 0.6, deg: 0.8, retour: 3.5 },
+  { n: 'Difficile', reac: 0.25, recul: 0.105, main: 1.2, suivi: 0.88, tete: 0.2, figures: 0.8, sens: 0.85, deg: 1, retour: 3 },
+  { n: 'Expert', reac: 0.19, recul: 0.085, main: 0.85, suivi: 0.96, tete: 0.35, figures: 1, sens: 1, deg: 1, retour: 2.6 },
+];

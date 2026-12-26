@@ -2,6 +2,7 @@
 // Les pseudos viennent d'autres joueurs : toujours posés avec textContent.
 import { MODES, VUES } from './net.js';
 import { MAPS, FORMATS } from './maps.js';
+import { NBOTS, NIVEAUX } from './config.js';
 const CHOIX = {
   mode: Object.entries(MODES).map(([k, m]) => [k, m.n]),
   vu: Object.entries(VUES),
@@ -18,12 +19,26 @@ const el = (t, c, x) => {
   if (x != null) e.textContent = x;
   return e;
 };
-export function createLobby(N, { play, $, go }) {
+export function createLobby(N, { play, $, go, bots }) {
   let busy = false,
     sig = '',
     tri = '', // liste des groupes : une seule vue, ou toutes
     bsig = '';
   const L = {};
+  // bots de l'arène : le même réglage à l'accueil (seul) et dans le groupe (le chef)
+  const rangee = (box, k, V) => {
+    for (const [v, t] of V) {
+      const b = el('button', '', t);
+      b.dataset.bk = k;
+      b.dataset.v = v;
+      b.onclick = () => (bots.set({ [k]: v }), L.bots());
+      box.append(b);
+    }
+  };
+  L.bots = () => {
+    const c = bots.get();
+    for (const b of document.querySelectorAll('[data-bk]')) b.setAttribute('aria-pressed', b.dataset.v === String(c[b.dataset.bk]));
+  };
   L.say = (t, bad) => {
     $('#mpmsg').textContent = t;
     $('#mpmsg').classList.toggle('bad', !!bad);
@@ -105,7 +120,8 @@ export function createLobby(N, { play, $, go }) {
       F.hidden = F.previousElementSibling.hidden = !!MODES[M.cfg.mode].solo;
       $('#mpcfg').classList.toggle('ro', !boss);
       for (const b of document.querySelectorAll('#mpcfg button'))
-        b.setAttribute('aria-pressed', b.dataset.v === String(M.cfg[b.dataset.k]));
+        if (b.dataset.k) b.setAttribute('aria-pressed', b.dataset.v === String(M.cfg[b.dataset.k]));
+      L.bots();
       $('#mpmode').textContent =
         MODES[M.cfg.mode].d +
         '. ' +
@@ -156,6 +172,9 @@ export function createLobby(N, { play, $, go }) {
     teams(b, true);
   };
   L.boot = () => {
+    for (const box of document.querySelectorAll('[data-bots]'))
+      rangee(box, box.dataset.bots, box.dataset.bots === 'n' ? NBOTS.map((n) => [n, n || 'Aucun']) : NIVEAUX.map((q, i) => [i, q.n]));
+    L.bots();
     $('#pseudo').value = N.name;
     $('#pseudo').onchange = (e) => N.setName(e.target.value);
     $('#mpb').disabled = false;

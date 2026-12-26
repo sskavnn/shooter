@@ -9,7 +9,7 @@
    Les données reçues viennent d'autres joueurs : elles sont vérifiées et bornées avant usage.
    Avec un serveur (srv.js, dossier serveur/), ce même fichier tourne aussi là-bas en « arbitre » : lui seul tient le match,
    la vie, les touches et les morts. Le chef ne fait plus que choisir le match. */
-import { WEAPONS, kitOk } from './config.js';
+import { WEAPONS, kitOk, NBOTS, NIVEAUX } from './config.js';
 import { MAPS, FORMATS, buildMap } from './maps.js';
 import { los } from './level.js';
 import { SKINS } from './prefs.js';
@@ -98,6 +98,8 @@ const cfgOk = (c) => ({
   f: FORMATS.includes(c?.f) ? c.f : 0,
   bt: c?.bt === 0 ? 0 : 1,
   vu: vueOk(c?.vu),
+  nb: NBOTS.includes(c?.nb) ? c.nb : 3, // bots de l'arène du hub : nombre et difficulté
+  dif: NIVEAUX[c?.dif] ? c.dif : 1,
 });
 
 export function createNet(g) {
@@ -165,7 +167,7 @@ export function createNet(g) {
     vu: 'libre',
     rot: 0,
     cv: 1,
-    cfg: { ...CFG, ...cfgOk({ vu: g.view(), ...g.store.get('match', CFG) }) }, // au départ, la vue de celui qui crée le groupe
+    cfg: { ...CFG, ...cfgOk({ vu: g.view(), nb: g.store.get('bots', {}).n, dif: g.store.get('bots', {}).dif, ...g.store.get('match', CFG) }) }, // au départ, la vue de celui qui crée le groupe
   });
 
   // ---------- connexion ----------
@@ -263,6 +265,8 @@ export function createNet(g) {
     }
     room = r;
     recs = new Map();
+    Object.assign(BT, { chez: null, moi: false, ep: 0, vu: 0, vide: 0, ev: [], lu: null, der: 0, hid: null });
+    BT.recs.clear();
     ev = [];
     fv = [];
     out.clear();
@@ -325,6 +329,14 @@ export function createNet(g) {
     lastM = 0;
     g.store.set('match', M.cfg);
     lobby?.presence({ k: M.cfg.mode, vu: M.cfg.vu }).catch(() => {});
+    g.ui();
+  };
+  // bots de l'arène : le chef règle, sans remettre en cause les « prêt »
+  N.setBots = ({ n, dif }) => {
+    if (!N.on || !N.chef || N.srv) return;
+    N.M.cfg = cfgOk({ ...N.M.cfg, nb: n ?? N.M.cfg.nb, dif: dif ?? N.M.cfg.dif });
+    lastM = 0;
+    g.store.set('match', N.M.cfg);
     g.ui();
   };
   const tous = () => recs.size + (N.arbitre ? 0 : 1);
@@ -406,6 +418,7 @@ export function createNet(g) {
     N.on = false;
     N.frozen = N.live = false;
     for (const r of recs.values()) if (r.bot) g.delBot(r.bot);
+    for (const b of g.bots()) g.oteBot(b);
     recs.clear();
     room?.leave?.().catch?.(() => {});
     room = null;
@@ -421,11 +434,13 @@ export function createNet(g) {
   };
 
   // ---------- envoi ----------
-  const enc = () => {
-    const P = g.P,
-      q = g.snap(),
-      dead = P.st === 'dead',
-      _ = FIG.has(q.mode) && (N.figT = performance.now()),
+  const encMoi = () => {
+    const q = g.snap();
+    if (FIG.has(q.mode)) N.figT = performance.now();
+    return enc(g.P, q, g.yaw(), g.pitch(), g.body(), g.scoped());
+  };
+  const enc = (P, q, yaw, pitch, body, scoped) => {
+    const dead = P.st === 'dead',
       c = !dead && q.mode === 'cover' ? q.cover : null,
       n = c ? c.n : q.n || { x: 0, z: 0 },
       pl = q.plant || { x: 0, y: 0, z: 0 };
@@ -441,7 +456,7 @@ export function createNet(g) {
       (P.near ? 256 : 0) |
       (P.out ? 512 : 0) |
       (P.inv > 0 && N.live ? 1024 : 0) |
-      (g.scoped() ? 2048 : 0) |
+      (scoped ? 2048 : 0) |
       (P.melT < 1 ? 4096 : 0) |
       (q.tuck ? 8192 : 0) |
       (q.fast ? 16384 : 0) |
@@ -455,8 +470,8 @@ export function createNet(g) {
       r2(P.v.x),
       r2(P.v.y),
       r2(P.v.z),
-      r3(g.yaw()),
-      r3(g.pitch()),
+      r3(yaw),
+      r3(pitch),
       dead ? 11 : Math.max(0, MD.indexOf(q.mode)),
       fl,
       Math.round(P.hp),
@@ -481,7 +496,7 @@ export function createNet(g) {
       c ? r2(c.hi) : 0,
       c ? r2(c.lo) : 0,
       r2(P.t),
-      r3(g.body()),
+      r3(body),
       P.kit[1] * 100 + P.kit[2] * 10 + P.lw,
       r2(q.bo || 0),
     ];
@@ -843,6 +858,7 @@ export function createNet(g) {
         r.gs = readFins(q.gs);
       }
       if (q.m) readMatch(q.m, p.peer);
+      r.cache = !!q.hid;
       const s = dec(q.s);
       if (s && s.t !== r.buf.at(-1)?.t) {
         const d = t - s.t;
@@ -858,6 +874,7 @@ export function createNet(g) {
         if (FIG.has(s.mode)) r.figT = performance.now();
         if (r.buf.length > 24) r.buf.shift();
       }
+      if (q.b && s) lireBots(p.peer, r, q.b, t);
       const list = (L) => (Array.isArray(L) ? L.filter((a) => Array.isArray(a) && Number.isFinite(a[0])) : []);
       const E = list(q.e),
         F = list(q.f);
@@ -866,7 +883,10 @@ export function createNet(g) {
         if (a[0] > r.e) {
           r.e = a[0];
           if (N.srv || N.arbitre) continue; // seul le serveur annonce touches et morts
-          if (a[1] === 'h' && a[2] === me && N.fight() && (N.M.tm[p.peer] ?? -1) !== N.team) {
+          if (a[1] === 'h' && BT.moi && typeof a[2] === 'string' && a[2].startsWith('B:'))
+            g.blesse(a[2], num(a[3], 0, 200), PARTS[a[4]] || 'body', { x: num(a[6], -1, 1), y: 0, z: num(a[7], -1, 1) }, p.peer, a[5]);
+          else if (a[1] === 'k') BT.moi && g.elimine(a[2]);
+          else if (a[1] === 'h' && a[2] === me && N.fight() && (N.M.tm[p.peer] ?? -1) !== N.team) {
             const part = PARTS[a[4]] || 'body';
             g.damaged(num(a[3], 0, 200), part, r, { x: num(a[6], -1, 1), y: 0, z: num(a[7], -1, 1) });
           } else if (a[1] === 'd') {
@@ -941,6 +961,7 @@ export function createNet(g) {
       r.kit = kitOk([0, Math.floor(q.kt / 100), Math.floor(q.kt / 10) % 10]);
     }
     const lw = r.kit.includes(q.kt % 10) && q.kt % 10 ? q.kt % 10 : r.kit[1];
+    if (!film) b.kit = r.kit;
     g.dress(b, r.sk || 0, !N.live ? 0 : b.team === N.team ? 1 : 2, r.kit.includes(q.w) ? q.w : 0, r.gs, r.kit, lw);
     const dead = q.mode === 'dead';
     if (film) b.gone = dead;
@@ -981,6 +1002,137 @@ export function createNet(g) {
   }
 
   N.show = show;
+
+  // ---------- bots de l'arène ----------
+  /* Un seul joueur les fait jouer : quelqu'un qui est dans l'arène, page affichée. Il envoie leur état avec le sien, comme
+     s'ils étaient d'autres joueurs. S'il s'en va, le suivant reprend les mêmes bots là où ils en étaient ; un numéro d'époque
+     départage deux joueurs qui se croiraient responsables en même temps. */
+  const BT = { chez: null, moi: false, ep: 0, vu: 0, vide: 0, ev: [], recs: new Map(), lu: null, der: 0 };
+  Object.assign(N, {
+    bots: {
+      get moi() {
+        return !N.on || N.srv || BT.moi;
+      },
+      get chez() {
+        return BT.chez;
+      },
+      tir: (i, w, c, o, sp) => partage() && push(BT.ev, 18, ['t', i, w, c, r3(o.x), r3(o.y), r3(o.z), r3(sp)]),
+      tue: (i) => N.on && !N.srv && push(ev, 10, ['k', i]),
+      mort: (i, by, part) => partage() && push(BT.ev, 18, ['x', i, by, Math.max(0, PARTS.indexOf(part))]),
+    },
+  });
+  Object.defineProperty(N, 'moi', { get: () => me });
+  const partage = () => N.on && !N.srv && !N.arbitre && N.ready && N.M.ph === 'hub';
+  const iciArene = (id) => {
+    if (id === me) return g.dansArene(g.P.p) && !document.hidden;
+    const r = recs.get(id),
+      s = r?.buf.at(-1);
+    return !!s && !r.cache && fresh(r, performance.now(), 2500) && g.dansArene(s);
+  };
+  function lacher(i) {
+    // un autre les fait jouer : les miens deviennent de simples images des siens
+    BT.moi = false;
+    for (const b of g.bots()) if (!b.net) b.net = true;
+    BT.recs.clear();
+    if (i) BT.lu = null;
+  }
+  function lireBots(de, r, o, t) {
+    if (!partage() || !Array.isArray(o?.L)) return;
+    const ep = num(o.ep, 0, 1e6),
+      j = (id) => (id === me ? j0 : (recs.get(id)?.j ?? Infinity));
+    if (de !== BT.chez) {
+      if (ep < BT.ep || (ep === BT.ep && BT.chez && j(BT.chez) <= j(de))) return;
+      if (BT.moi) lacher(1);
+      BT.chez = de;
+      BT.recs.clear();
+      BT.lu = null;
+    }
+    BT.ep = ep;
+    BT.vu = t;
+    const la = new Set();
+    for (const a of o.L.slice(0, 8)) {
+      if (!Array.isArray(a) || !Number.isInteger(a[0]) || a[0] < 0 || a[0] > 7) continue;
+      const s = dec(a.slice(1));
+      if (!s) continue;
+      la.add(a[0]);
+      let q = BT.recs.get(a[0]);
+      if (!q) BT.recs.set(a[0], (q = { id: 'B:' + a[0], i: a[0], buf: [] }));
+      if (s.t > (q.buf.at(-1)?.t ?? -1)) q.buf.push(s);
+      if (q.buf.length > 24) q.buf.shift();
+    }
+    for (const [i, q] of BT.recs)
+      if (!la.has(i)) {
+        BT.recs.delete(i);
+        if (q.bot) g.oteBot(q.bot);
+      }
+    const E = (Array.isArray(o.e) ? o.e : []).filter((a) => Array.isArray(a) && a.slice(0, 1).every(Number.isFinite));
+    if (BT.lu == null) BT.lu = Math.max(0, ...E.map((a) => a[0]));
+    for (const a of E) {
+      if (a[0] <= BT.lu) continue;
+      BT.lu = a[0];
+      const b = BT.recs.get(a[2])?.bot;
+      if (!b) continue;
+      if (a[1] === 't' && b.alive && WEAPONS[a[3]]) g.tirBot(b, a[3], typeof a[4] === 'string' ? a[4] : '', { x: num(a[5], -90, 90), y: num(a[6], -90, 90), z: num(a[7], -90, 90) }, num(a[8], 0, 0.3));
+      else if (a[1] === 'x') {
+        b.diedT = t;
+        if (b.alive) g.fall(b);
+        g.mortBot(b, String(a[3]), a[4] === PARTS.indexOf('head'));
+      }
+    }
+  }
+  function bots(t) {
+    if (!partage()) {
+      if (BT.chez || BT.recs.size || BT.moi) {
+        for (const b of g.bots()) g.oteBot(b);
+        BT.recs.clear();
+        BT.chez = null;
+        BT.moi = false;
+        BT.ev = [];
+        BT.lu = null;
+      }
+      return;
+    }
+    const L = ids(t).filter(iciArene),
+      tient = BT.chez && (BT.chez === me ? L.includes(me) || !L.length : L.includes(BT.chez) && t - BT.vu < 1500);
+    if (!L.length) BT.vide ||= t;
+    else BT.vide = 0;
+    if (!L.length && t - BT.vide > 5000 && BT.chez) {
+      // plus personne depuis cinq secondes : l'arène se vide
+      if (BT.moi || t - BT.vu > 1500) {
+        for (const b of g.bots()) g.oteBot(b);
+        BT.recs.clear();
+        BT.moi = false;
+        BT.chez = null;
+      }
+      return;
+    }
+    if (!tient && L.length) {
+      const c = L.filter((id) => id !== BT.chez || id === me)[0] ?? null;
+      if (c === me) {
+        BT.ep++;
+        BT.chez = me;
+        BT.moi = true;
+        BT.ev = [];
+        for (const b of g.bots()) if (b.net) g.prendBot(b);
+        BT.recs.clear();
+      }
+    }
+    if (BT.moi) return;
+    const r = recs.get(BT.chez);
+    if (!r || r.off == null) return;
+    for (const q of BT.recs.values()) {
+      if (!q.buf.length) continue;
+      q.bot ||= g.bots().find((b) => b.i === q.i) || g.neufBot(q.i);
+      q.name = q.bot.name;
+      q.seen = r.seen;
+      show(q, q.bot, q.buf, t - r.off - retard(r), t);
+    }
+  }
+  const encBots = () => ({
+    ep: BT.ep,
+    e: BT.ev.slice(),
+    L: g.bots().filter((b) => b.s || b.st === 'dead').map((b) => [b.i, ...enc(b, b.s || {}, b.yaw, b.pitch, b.m.yaw ?? b.yaw, b.lun)]), // prettier-ignore
+  });
 
   // ---------- hôte ----------
   const ids = (t, lim) =>
@@ -1278,6 +1430,7 @@ export function createNet(g) {
     if (cutAt && t > cutAt.at) cut();
     if (pend.length) meilleur(t);
     for (const r of recs.values()) place(r, t);
+    bots(t);
     // impacts du pas, regroupés par cible
     for (const [id, o] of out) push(ev, 10, ['h', id, Math.round(o.d), Math.max(0, o.k), o.w, r2(o.x), r2(o.z)]);
     out.clear();
@@ -1290,11 +1443,17 @@ export function createNet(g) {
       const q = N.srv ? {} : { ep: N.M.e, e: ev.slice() };
       if (N.arbitre) q.chef = L[0] || '';
       else {
-        const own = (q.s = enc());
+        const own = (q.s = encMoi());
         if (!N.srv || fvLu !== seq) q.f = fv.slice();
         fvLu = seq;
         rec(me, t, own);
       }
+      if (BT.moi && partage()) {
+        // trente fois par seconde suffisent : ils sont affichés entre deux états, comme les joueurs
+        if (t - BT.der > 30) ((BT.der = t), (q.b = encBots()));
+      } else if (BT.der) ((BT.der = 0), (q.b = null));
+      const hid = document.hidden ? 1 : null;
+      if (hid !== BT.hid) q.hid = BT.hid = hid;
       if (N.host && t - lastM > 400) {
         lastM = t;
         const M = N.M;

@@ -405,6 +405,12 @@ export function move(o, dt) {
   }
   p.x = Math.max(LIM.x1, Math.min(LIM.x2, p.x));
   p.z = Math.max(LIM.z1, Math.min(LIM.z2, p.z)); // limite invisible de la map
+  /* Arène du camp : ses murs s'arrêtent à 9 m, à la hauteur des plus hauts toits. Au-dessus, la même limite invisible,
+     sinon on enjambe l'enceinte et on se retrouve dehors, sans moyen de rentrer. */
+  if (p.y > 8.4 && LIM.x1 === BLIM.x1 && p.z > ARENE.z1 && p.z < ARENE.z2 + 0.7 && Math.abs(p.x) < ARENE.hx + 0.7) {
+    p.x = Math.max(R - ARENE.hx, Math.min(ARENE.hx - R, p.x));
+    p.z = Math.min(ARENE.z2 - R, p.z);
+  }
   if (!o.g && v.y <= 0) {
     // colle au sol dans les escaliers
     const down = wasG ? 0.42 : 0.05;

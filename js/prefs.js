@@ -93,6 +93,7 @@ const SLIDE = {
   },
   SWITCH = {
     nums: [true, 'jeu'],
+    carnet: [false, 'jeu'],
     invY: [false, 'souris'],
     shadow: [true, 'image'],
     bloom: [true, 'image'],

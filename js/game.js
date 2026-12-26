@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { C, COVER, DEF, NETDEF, TUNE, WEAPONS, PRESETS, POMPE_HEAD, ZONE, falloff, gerbe, kitOk } from './config.js';
+import { C, COVER, DEF, NETDEF, TUNE, WEAPONS, PRESETS, POMPE_HEAD, ZONE, NBOTS, NIVEAUX, falloff, gerbe, kitOk } from './config.js';
+import { createCerveaux } from './bots.js';
+import { createCarnet } from './carnet.js';
 import {
   B,
   R,
@@ -22,6 +24,7 @@ import {
   sideNormal,
   setWorld,
   angleAt,
+  ANGLES,
   AO,
   barAt,
   BARS,
@@ -60,8 +63,8 @@ import { createMenu } from './menu.js';
 import { createHud } from './hud.js';
 import { createReel } from './reel.js';
 import { showHit, warm, lod } from './body.js';
+let S = A.S;
 const $ = (s) => document.querySelector(s),
-  S = A.S,
   rnd = (a = 1, b = 0) => b + Math.random() * (a - b),
   fr = (n, d = 1) => n.toFixed(d).replace('.', ',');
 const store = {
@@ -155,8 +158,7 @@ const setQ = (q, auto) => {
 };
 
 // ---------- joueur ----------
-const P = {
-  me: true,
+const neuf = () => ({
   name: 'Toi',
   p: { x: 0, y: 0, z: 5 },
   v: { x: 0, y: 0, z: 0 },
@@ -194,7 +196,12 @@ const P = {
   cover: null,
   cs: 1,
   blind: false,
-};
+});
+/* Le joueur. Un bot joue avec le même code : le temps de son tour, P, ses touches, son regard et son corps prennent
+   la place des miens (voir incarne). MOI reste toujours moi. */
+let P = neuf(),
+  NPC = null; // bot dont c'est le tour
+const MOI = P;
 let pm,
   map = null; // terrain du match en cours, ou rien : map d'entraînement
 // tenue choisie : on reconstruit le mannequin
@@ -428,7 +435,7 @@ let yaw = 0,
   now = 0;
 
 // ---------- entrées ----------
-const K = {},
+let K = {},
   hit = new Set();
 let M0 = false,
   M0p = false,
@@ -588,7 +595,6 @@ function startAt(z) {
     tp([32.4, 0, -18, -Math.PI / 2]);
   } else if (z === 'arene') {
     tp([0, 0, 16.2, Math.PI]);
-    if (!arena.n) setArena(3);
   } else tp([14.2, 0, 0, -Math.PI / 2]);
   pitch = 0;
   play();
@@ -657,13 +663,14 @@ function togglePanel() {
 // ---------- interface ----------
 let toastT = 0;
 const toast = (t, s = '') => {
+  if (NPC) return;
   $('#toast b').textContent = t;
   $('#toast span').textContent = s;
   $('#toast').classList.add('v');
   toastT = 2.6;
 };
 const HUD = createHud($, { key: (c) => X.key(c), weapons: WEAPONS });
-const feed = (t, c = '') => HUD.note(t, c);
+const feed = (t, c = '') => NPC || HUD.note(t, c);
 const nums = Array.from({ length: 14 }, () => {
   const e = document.createElement('i');
   $('#nums').append(e);
@@ -760,6 +767,11 @@ function bulletTime(dt) {
         }
       }
   }
+  for (const b of live)
+    if (b.npc && !b.net && !b.caught && b.bt <= 0) {
+      const o = pals.find((q) => q.bt > 0 && los(head(q), head(b)));
+      if (o) b.caught = 2;
+    }
   let by = null;
   if (P.bt <= 0) by = live.find((b) => b.bt > 0 && los(head(b), ph));
   if (by) L.push(head(by), ph);
@@ -830,6 +842,7 @@ const flow = (g) => {
 const FIGS = ['speed vault', 'montée rapide', 'roue', 'walljump', 'roulade de réception', 'impulsion', 'vault 360', 'salto', 'salto mural', 'rebond plongé', 'coup de pied sauté', 'suspension', 'plongeon de fenêtre', 'course verticale', 'corner swing', 'balancier', 'par-dessus le mur', 'bond de côté', 'passage d’angle']; // prettier-ignore
 const figs = [];
 function fig(n, g) {
+  if (NPC) return flow(g);
   while (figs.length && now - figs[0].t > 6) figs.shift();
   const rep = figs.some((q) => q.n === n);
   figs.push({ n, t: now });
@@ -945,8 +958,7 @@ function hurdle(o, dir, sp) {
     deep = dir.x ? b.x2 - b.x1 : b.z2 - b.z1,
     f = fwd(yaw),
     r = rgt(yaw),
-    iz = (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0),
-    ix = (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0);
+    [ix, iz] = axes();
   if (b.t === 'stair' || deep > 1.2 || o.rel < 0.95 || (f.x * iz + r.x * ix) * dir.x + (f.z * iz + r.z * ix) * dir.z < 0.3) return false;
   const go_ = o.d + deep + R + 0.12,
     at = (s, y, h) => free(P.p.x + dir.x * s, y, P.p.z + dir.z * s, h);
@@ -1267,15 +1279,26 @@ const leapU = (t) => {
   const L = P.lift;
   return t < L.tF ? (0.35 * t) / L.tF : t < L.tB ? mix(0.35, 0.65, (t - L.tF) / (L.tB - L.tF)) : Math.min(1, mix(0.65, 1, (t - L.tB) / Math.max(0.05, L.T - L.tB))); // prettier-ignore
 };
+// ce que demandent les touches : [côté, avant]. Un bot donne une direction ; on la ramène aux mêmes huit cases.
+const axes = () => {
+  const d = NPC && P.mv;
+  if (!NPC) return [(K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0), (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0)];
+  if (!d) return [0, 0];
+  const f = fwd(yaw),
+    r = rgt(yaw),
+    c = (v) => (Math.abs(v) > 0.38 ? Math.sign(v) : 0);
+  return [c(d.x * r.x + d.z * r.z), c(d.x * f.x + d.z * f.z)];
+};
 function player(dt, pd) {
-  const ix = (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0),
-    iz = (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0),
+  const [ix, iz] = axes(),
     hold = NET.frozen ? 0 : 1, // décompte : sur place
     f = fwd(yaw),
     r = rgt(yaw),
-    w = V()
-      .addScaledVector(f, iz * hold)
-      .addScaledVector(r, ix * hold),
+    w = NPC
+      ? V(P.mv?.x || 0, 0, P.mv?.z || 0)
+      : V()
+          .addScaledVector(f, iz * hold)
+          .addScaledVector(r, ix * hold),
     wl = w.length() > 0;
   if (wl) w.normalize();
   let dir = wl ? { x: w.x, z: w.z } : { x: f.x, z: f.z };
@@ -1334,7 +1357,7 @@ function player(dt, pd) {
   }
   for (let i = 0; i < WEAPONS.length; i++)
     if (hit.has('Digit' + (i + 1))) {
-      if (TEST && !window.__KIT) {
+      if (TEST && !NPC && !window.__KIT) {
         // bancs d'essai : la touche désigne l'arme elle-même
         if (!P.kit.includes(i)) setKit(pm, (P.kit = kitOk([0, i, P.kit[1]])), P.lw);
         swap(i);
@@ -1343,7 +1366,7 @@ function player(dt, pd) {
   if (hit.has('KeyR')) reload();
   // appui gauche / droite gardé un court instant, pour enchaîner les roulades au sol
   P.lrQT = (P.lrQT || 0) - dt;
-  STASH.tick(dt);
+  if (!NPC) STASH.tick(dt);
   if (hit.has('KeyA') || hit.has('KeyD')) {
     P.lrQ = hit.has('KeyD') ? 1 : -1;
     P.lrQT = 0.2;
@@ -1376,10 +1399,10 @@ function player(dt, pd) {
     P.blindT = 0;
     P.combat = Math.max(P.combat, 0.7);
     P.inv = NET.live ? 0 : P.inv;
-    melHit.clear();
+    if (!NPC) melHit.clear();
     S.swing();
   }
-  if (P.melT < 1) melee(pd);
+  if (P.melT < 1) NPC ? (P.melT += pd / MEL) : melee(pd);
   const jump = hit.has('KeyE'),
     crouch = hit.has('KeyC'),
     dive = hit.has('Space');
@@ -1393,7 +1416,7 @@ function player(dt, pd) {
     P.diveCd !== now
   ) {
     if (wq) dir = wq;
-    else if (X.dive === 'view') dir = { x: f.x, z: f.z }; // réglage : plonger là où l'on regarde
+    else if (X.dive === 'view' && !NPC) dir = { x: f.x, z: f.z }; // réglage : plonger là où l'on regarde
     P.wd = !!wq;
     const hung = P.st === 'hang',
       offWall = P.st === 'wallrun' || hung;
@@ -2711,7 +2734,8 @@ const stName = () => (P.st === 'move' && !P.g && P.coy < 0.02 ? 'air' : P.st);
 
 // ---------- armes et balles ----------
 const shots = [];
-const wpn = () => WEAPONS[P.w];
+const wpn = () => WEAPONS[P.w],
+  wpnOf = (b) => WEAPONS[b.w];
 let gerR = 60,
   roomT = 0,
   wallN = 0;
@@ -2820,7 +2844,7 @@ function melee(dt) {
     S.butt();
     shake = Math.max(shake, 0.35);
     const s = { d: f.clone(), wp: wpn(), wid: 'crosse', dmg: 200, gone: 0, melee: true };
-    (b.net ? hitNet : hitBot)(b, s, best[2] === 'head' ? 'head' : 'body', best[0].clone());
+    (b.npc ? hitNpc : b.net ? hitNet : hitBot)(b, s, best[2] === 'head' ? 'head' : 'body', best[0].clone());
   }
 }
 let pSph = [];
@@ -2874,6 +2898,17 @@ const vidange = (m, v) => {
   if (m.wid === 'pompe' && m.pt >= 0.25 && (m.ptE ?? 9) < 0.25) ejecte(m, 'pompe', v);
   m.ptE = m.pt;
 };
+const peutTirer = () =>
+  P.cd <= 0 &&
+  P.rel <= 0 &&
+  P.melT >= 1 &&
+  !['mantle', 'over', 'lroll', 'wallclimb'].includes(P.st) &&
+  !(P.st === 'dive' && P.wd && P.t < 0.3) && // plongeon de fenêtre : les bras protègent d'abord le visage
+  !(P.st === 'roll' && P.t < ROLL * ROLLF) &&
+  !(P.st === 'wheel' && P.t < P.lift.T * 0.66) &&
+  !(P.st === 'flip' && P.t < P.fl.T * 0.75) &&
+  !(P.st === 'hang' && P.t < 0.2) &&
+  !spinning();
 function fire() {
   const w = wpn();
   if (!armed()) {
@@ -2976,7 +3011,7 @@ function bullets(dt, mine) {
     const foe = s.from !== P && !pal(s.from);
     if (!s.beam && (foe || s.wp?.scope)) {
       // tir adverse : un sillage orange reste un instant derrière la balle, plus fort du côté du tireur
-      const big = s.wp?.scope || s.precise,
+      const big = s.wp?.scope,
         pel = s.wp?.pellets > 1;
       s.beam = Fx.beam(
         s.p.clone().addScaledVector(s.d, s.from === P && scoped ? 1.4 : 0),
@@ -3019,10 +3054,11 @@ function bullets(dt, mine) {
         const z = ZONE[h.part];
         if (z.slow) P.slowT = z.slow * 0.7;
         if (z.shake) P.shakeT = z.shake;
-        hurt(h.part === 'head' && C.headKill && s.precise ? 999 : C.botDamage * z.k, s.from, s.d, h.part);
+        hurt(degatsBot(s, h.part), s.from, s.d, h.part);
+        if (h.part === 'head' && P.st !== 'dead') headKnock(s.d);
         Fx.burst(e, 6, '#e2502f', 1.6);
       }
-    } else if (h.who) (h.who.net ? hitNet : hitBot)(h.who, s, h.part, e);
+    } else if (h.who) (h.who.npc ? hitNpc : h.who.net ? hitNet : hitBot)(h.who, s, h.part, e);
     else if (h.tgt) hitTarget(h.tgt, h.pts, e, s);
     else if (h.prop) {
       Ph.push(h.prop, s.d, e, s.dmg * 0.32);
@@ -3041,6 +3077,7 @@ function bullets(dt, mine) {
   }
 }
 function hurt(d, by, dir, part) {
+  if (NPC) return void (P.hp = Math.max(5, P.hp - d)); // chute d'un bot : il s'en relève toujours
   if (P.inv > 0 || P.st === 'dead') return;
   P.hp -= d;
   P.hurtT = 0;
@@ -3078,7 +3115,11 @@ function hurt(d, by, dir, part) {
     toast('À terre', [by.name, WEAPONS[k.wi]?.name, Math.max(1, Math.round(d)) + ' m', part === 'head' && 'balle en tête'].filter(Boolean).join(' · '));
   } else toast('À terre', by?.name || '');
   if (run.on) run.on = false;
-  if (arena.on) arena.lost++;
+  if (by?.npc) {
+    arena.lost++;
+    if (NET.bots.moi) CERV.elimine(by);
+    else NET.bots.tue(by.i); // celui qui le fait jouer doit le savoir : le bot change d'arme après une élimination
+  }
 }
 let hurtA = 0;
 // un plomb dans la tête qui ne tue pas : la vue saute, la visée part de quelques degrés puis revient toute seule
@@ -3420,9 +3461,9 @@ function breakGlass(q, way = 1, mine = false) {
   q.on = q.m.visible = false;
   Fx.glass(q, Math.sign(way) || 1);
   const p = q.m.position,
-    d = Math.hypot(p.x - P.p.x, p.z - P.p.z);
-  if (mine) S.glass();
-  else if (d < 45) heard(p, () => S.glass(d));
+    d = Math.hypot(p.x - MOI.p.x, p.z - MOI.p.z);
+  if (mine && !NPC) S.glass();
+  else if (d < 45) heard(p, () => A.S.glass(d));
   if (d < 4) shake = Math.max(shake, 0.25);
 }
 // un corps qui traverse : le mien, ou celui d'un autre joueur
@@ -3442,49 +3483,10 @@ function crashGlass(o, h, mine) {
 
 // ---------- bots ----------
 const bots = [],
-  NAMES = ['Rouge', 'Violet', 'Bleu', 'Jaune', 'Vert'],
-  BCOL = ['#ff4b2b', '#9a5cf0', '#ff7a1a', '#ffb01f', '#f0308a'],
-  // bots : corps de couleur vive, haut crème, une tenue différente chacun
-  botLook = (i, zone) => {
-    const c = zone === 'couvert' ? '#ff8a1f' : BCOL[i];
-    return { sub: c, shell: '#fff2d8', boot: '#fff2d8', accent: c, o: [3, 1, 2, 0, 3][i] ?? 3, g: [0, 2, 4, 3, 5][i] ?? 0 };
-  };
-function addBot(zone, i, at, fixed) {
-  const b = {
-    zone,
-    i,
-    name: zone === 'couvert' ? 'Sentinelle ' + (i + 1) : NAMES[i],
-    p: { x: at[0], y: 0, z: at[1] },
-    v: { x: 0, y: 0, z: 0 },
-    h: 1.8,
-    g: true,
-    hp: 100,
-    alive: true,
-    ts: 1,
-    bt: 0,
-    caught: 0,
-    st: 'move',
-    t: 0,
-    w: WEAPONS[1],
-    yaw: at[2] ?? Math.PI,
-    pitch: 0,
-    ai: 'hide',
-    aiT: 1 + Math.random(),
-    path: [],
-    burst: 0,
-    cd: 0,
-    see: 0,
-    fixed,
-    m: makeMan(scene, botLook(i, zone)),
-    sph: [],
-    dd: { x: 1, z: 0 },
-    cyc: 0,
-  };
-  setKit(b.m, [0, 1, 2], 1);
-  setGun(b.m, b.w);
-  bots.push(b);
-  return b;
-}
+  NAMES = ['Rouge', 'Violet', 'Orange', 'Jaune', 'Rose', 'Corail', 'Ambre', 'Indigo'],
+  BCOL = ['#ff4b2b', '#9a5cf0', '#ff7a1a', '#ffb01f', '#f0308a', '#ff6b5e', '#e08a00', '#6d4be0'],
+  // corps de couleur vive, haut crème, une tenue différente chacun
+  botLook = (i) => ({ sub: BCOL[i], shell: '#fff2d8', boot: '#fff2d8', accent: BCOL[i], o: [3, 1, 2, 0, 3, 1, 2, 0][i], g: [0, 2, 4, 3, 5, 1, 2, 4][i] });
 function delBots(zone) {
   for (let i = bots.length - 1; i >= 0; i--)
     if (bots[i].zone === zone) {
@@ -3494,134 +3496,6 @@ function delBots(zone) {
       trash(bots[i].m);
       bots.splice(i, 1);
     }
-}
-// grille de navigation et emplacements de couvert de l'arène
-const NAV = [],
-  NI = {},
-  SPOTS = [],
-  clear = (x, z, q) => {
-    for (const b of B)
-      if (b.t !== 'floor' && x - q < b.x2 && x + q > b.x1 && z - q < b.z2 && z + q > b.z1 && b.y1 < 1.8 && b.y2 > 0.05)
-        return false;
-    return true;
-  };
-for (let x = -Math.floor((ARENE.hx - 1) / 1.5) * 1.5; x <= ARENE.hx - 1; x += 1.5)
-  for (let z = 16; z <= ARENE.z2 - 1; z += 1.5)
-    if (clear(x, z, 0.5)) {
-      NI[x + ',' + z] = NAV.length;
-      NAV.push({ x, z, n: [] });
-    }
-for (const a of NAV)
-  for (const [dx, dz] of [
-    [1, 0],
-    [-1, 0],
-    [0, 1],
-    [0, -1],
-    [1, 1],
-    [1, -1],
-    [-1, 1],
-    [-1, -1],
-  ]) {
-    const k = NI[a.x + dx * 1.5 + ',' + (a.z + dz * 1.5)];
-    if (k == null) continue;
-    const b = NAV[k];
-    if ([0.33, 0.66].every((t) => clear(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, 0.45))) a.n.push(k);
-  }
-for (const b of B)
-  if ((b.t === 'low' || b.t === 'high') && b.y1 < 0.1 && b.z1 > 15 && b.z2 < ARENE.z2)
-    for (const [x, z, nx, nz] of [
-      [b.x1 - R - 0.1, (b.z1 + b.z2) / 2, -1, 0],
-      [b.x2 + R + 0.1, (b.z1 + b.z2) / 2, 1, 0],
-      [(b.x1 + b.x2) / 2, b.z1 - R - 0.1, 0, -1],
-      [(b.x1 + b.x2) / 2, b.z2 + R + 0.1, 0, 1],
-    ])
-      if (clear(x, z, R)) SPOTS.push({ x, z, nx, nz, low: b.t === 'low', b });
-const near = (x, z) => {
-  let i = 0,
-    d = 1e9;
-  NAV.forEach((n, k) => {
-    const e = (n.x - x) ** 2 + (n.z - z) ** 2;
-    if (e < d) {
-      d = e;
-      i = k;
-    }
-  });
-  return i;
-};
-function route(a, b) {
-  const s = near(a.x, a.z),
-    e = near(b.x, b.z),
-    prev = new Int32Array(NAV.length).fill(-1),
-    q = [s];
-  prev[s] = s;
-  for (let h = 0; h < q.length; h++) {
-    const c = q[h];
-    if (c === e) break;
-    for (const n of NAV[c].n)
-      if (prev[n] < 0) {
-        prev[n] = c;
-        q.push(n);
-      }
-  }
-  if (prev[e] < 0) return [];
-  const o = [];
-  for (let c = e; c !== s; c = prev[c]) o.push(NAV[c]);
-  return o.reverse().concat([{ x: b.x, z: b.z }]);
-}
-const pick = (b) => {
-  let best = null,
-    bs = 1e9;
-  for (const s of SPOTS) {
-    if (bots.some((o) => o !== b && o.alive && o.spot === s)) continue;
-    const dx = P.p.x - s.x,
-      dz = P.p.z - s.z,
-      d = Math.hypot(dx, dz),
-      side = (dx * s.nx + dz * s.nz) / (d || 1),
-      v =
-        Math.abs(d - 11) +
-        Math.hypot(b.p.x - s.x, b.p.z - s.z) * 0.45 +
-        (side > -0.25 ? 14 : 0) +
-        Math.random() * 5 +
-        (s === b.spot ? 9 : 0);
-    if (v < bs) {
-      bs = v;
-      best = s;
-    }
-  }
-  b.spot = best;
-  b.path = best ? route(b.p, best) : [];
-  b.ai = 'move';
-  b.aiT = 6;
-  b.cyc = 0;
-};
-const arena = { on: false, n: 0, k: 0, lost: 0 },
-  gal = { on: false, t: 0, run: false, best: store.get('gal', 0) };
-const SP = [
-  [0, ARENE.z2 - 2],
-  [5 - ARENE.hx, ARENE.z2 - 2],
-  [ARENE.hx - 5, ARENE.z2 - 2],
-  [5 - ARENE.hx, 17],
-  [ARENE.hx - 5, 17],
-];
-function setArena(n) {
-  delBots('arene');
-  arena.n = n;
-  arena.on = n > 0;
-  arena.k = arena.lost = 0;
-  for (let i = 0; i < n; i++) pick(addBot('arene', i, SP[i]));
-  toast(n ? n + (n > 1 ? ' bots' : ' bot') : 'Arène vide', say('{KeyT} pour changer le nombre'));
-  S.gate();
-}
-function setGal() {
-  delBots('couvert');
-  gal.run = false;
-  gal.t = 0;
-  [9, 16, 23].forEach((x, i) => {
-    const b = addBot('couvert', i, [x, -43.0, Math.PI], true);
-    b.spot = { x, z: -43.0, low: true, nx: 0, nz: -1 };
-    b.aiT = 0.8 + i * 0.7;
-  });
-  gal.on = true;
 }
 const styleNow = () =>
   P.melT < 1
@@ -3657,6 +3531,28 @@ function headTap(s, b) {
   s.grp.set(b, n);
   return n >= POMPE_HEAD;
 }
+// ce que voit et entend celui qui touche
+function touche(b, s, part, e, d, oneTap) {
+  const z = ZONE[part];
+  b.flash = 0.07;
+  P.adr = Math.min(100, P.adr + C.adrHit);
+  num(
+    e,
+    s.melee
+      ? 'Crosse'
+      : oneTap
+        ? part === 'head'
+          ? 'Tête'
+          : 'Mortel'
+        : part === 'body'
+          ? Math.round(d)
+          : z.n + ' ' + Math.round(d),
+    part === 'head' ? 'crit' : part === 'arm' || part === 'leg' ? 'limb' : '',
+  );
+  Fx.burst(e, 7, part === 'head' ? '#fff0c8' : '#f0a070', 2.2);
+  mark(part === 'head' ? 'head' : 'hit');
+  part === 'head' ? S.head() : S.hit();
+}
 function hitNet(b, s, part, e) {
   if (b.alive && b.prot && NET.fight()) {
     Fx.burst(e, 5, '#9fe8df', 2);
@@ -3668,13 +3564,13 @@ function hitNet(b, s, part, e) {
     d = oneTap ? 200 : s.dmg * falloff(s.wp, s.gone) * z.k;
   if (part === 'head' && !oneTap) knock(b.m, s.d);
   else flinch(b.m, s.d, part === 'head' ? 1.3 : 0.8, part);
-  b.flash = 0.07;
   b.hitD = s.d.clone();
   b.hitP = part;
   b.hitW = s.wid;
   b.style = styleNow();
   stats.hit++;
   if (NET.srv) {
+    b.flash = 0.07;
     // le sang part tout de suite, mais c'est le serveur qui confirme la touche
     Fx.burst(e, 7, part === 'head' ? '#fff0c8' : '#f0a070', 2.2);
     (b.att ||= []).push({ e: e.clone(), melee: s.melee });
@@ -3683,23 +3579,7 @@ function hitNet(b, s, part, e) {
     NET.hit(b.id, d, part, WEAPONS.indexOf(s.wp), s.d); // sans effet en ligne avec serveur : compté dans les essais
     return;
   }
-  P.adr = Math.min(100, P.adr + C.adrHit);
-  num(
-    e,
-    s.melee
-      ? 'Crosse'
-      : oneTap
-        ? part === 'head'
-          ? 'Tête'
-          : 'Mortel'
-        : part === 'body'
-          ? Math.round(d)
-          : z.n + ' ' + Math.round(d),
-    part === 'head' ? 'crit' : part === 'arm' || part === 'leg' ? 'limb' : '',
-  );
-  Fx.burst(e, 7, part === 'head' ? '#fff0c8' : '#f0a070', 2.2);
-  mark(part === 'head' ? 'head' : 'hit');
-  part === 'head' ? S.head() : S.hit();
+  touche(b, s, part, e, d, oneTap);
   NET.hit(b.id, d, part, WEAPONS.indexOf(s.wp), s.d);
 }
 // force de l'impact qui emporte le corps à la mort, selon l'arme
@@ -3709,6 +3589,7 @@ function feelKill(head) {
   punch = Math.max(punch, head ? 3.4 : 2.2);
   camRollV += (Math.random() < 0.5 ? -1 : 1) * (head ? 0.55 : 0.35);
 }
+// mannequins du stand
 function hitBot(b, s, part, e) {
   if (!b.alive) return;
   const z = ZONE[part],
@@ -3720,113 +3601,19 @@ function hitBot(b, s, part, e) {
   }
   b.nh = (b.nh || 0) + 1;
   b.hitT = 0;
-  if (z.slow) b.slowT = z.slow;
-  if (z.shake) {
-    b.shakeT = z.shake;
-    b.lock = 0; // toucher le bras casse la visée au laser
-    b.expo = 0;
-  }
-  if (part === 'head' && !oneTap) {
-    // sonné : il perd sa visée et met un temps à la reprendre
-    b.shakeT = 0.6;
-    b.slowT = 0.4;
-    b.lock = b.expo = 0;
-    b.cd = Math.max(b.cd || 0, 0.45);
-  }
+  stats.hit++;
   b.hp -= d;
   if (part === 'head' && !oneTap) knock(b.m, s.d);
   else flinch(b.m, s.d, part === 'head' ? 1.3 : 0.8, part);
-  b.flash = 0.07;
-  stats.hit++;
-  P.adr = Math.min(100, P.adr + C.adrHit);
-  num(
-    e,
-    s.melee
-      ? 'Crosse'
-      : oneTap
-        ? part === 'head'
-          ? 'Tête'
-          : 'Mortel'
-        : part === 'body'
-          ? Math.round(d)
-          : z.n + ' ' + Math.round(d),
-    part === 'head' ? 'crit' : part === 'arm' || part === 'leg' ? 'limb' : '',
-  );
-  Fx.burst(e, 7, part === 'head' ? '#fff0c8' : '#f0a070', 2.2);
-  mark(part === 'head' ? 'head' : 'hit');
-  part === 'head' ? S.head() : S.hit();
-  if (b.hp > 0) {
-    if (b.ai !== 'move' && b.hp < 60 && !b.dived && !b.fixed) {
-      b.dived = true;
-      const a = fwd(b.yaw),
-        sd = Math.random() < 0.5 ? 1 : -1;
-      b.dd = { x: -a.z * sd, z: a.x * sd };
-      b.v = { x: b.dd.x * C.diveSpeed, y: C.diveUp, z: b.dd.z * C.diveSpeed };
-      b.g = false;
-      b.st = 'dive';
-      b.h = 0.7;
-      if (Math.random() < 0.6) b.bt = 2;
-    } else if (b.ai === 'peek' && Math.random() < 0.5) {
-      b.ai = 'hide';
-      b.aiT = rnd(1.2, 0.5);
-    }
-    return;
-  }
+  touche(b, s, part, e, d, oneTap);
+  if (b.hp > 0) return;
   b.alive = false;
-  b.resp = 3.5;
-  b.spot = null;
   mark('kill');
   S.kill();
   feelKill(part === 'head');
   Ph.ragdoll(b.m, { x: b.v.x * 0.6, y: 0, z: b.v.z * 0.6 }, s.d, part, RAGK[s.wid] ?? 1);
-  if (b.dummy) {
-    b.resp = 1.8;
-    feed(b.name + ' · ' + (b.nh > 1 ? fr(now - b.t0, 2) + ' s, ' : '') + b.nh + (b.nh > 1 ? ' impacts' : ' impact'), 'good');
-    return;
-  }
-  reward(b.name, part === 'head', styleNow());
-  if (b.zone === 'arene') arena.k++;
-  if (b.zone === 'couvert' && bots.every((o) => o.zone !== 'couvert' || !o.alive) && gal.run) {
-    gal.run = false;
-    const rec = !gal.best || gal.t < gal.best;
-    if (rec) store.set('gal', (gal.best = gal.t));
-    S.win();
-    result(rec ? 'Nouveau record' : 'Couloir nettoyé', [
-      [fr(gal.t, 2) + ' s', 'temps'],
-      [Math.round(P.hp) + ' %', 'santé restante'],
-      [fr(gal.best, 2) + ' s', 'record'],
-    ]);
-  }
-}
-function botCover(b, q) {
-  if (!q.b)
-    q.b = B.filter((o) => o.t !== 'floor' && o.y1 < 0.1).find(
-      (o) =>
-        q.x - q.nx * 0.6 > o.x1 - 0.1 &&
-        q.x - q.nx * 0.6 < o.x2 + 0.1 &&
-        q.z - q.nz * 0.6 > o.z1 - 0.1 &&
-        q.z - q.nz * 0.6 < o.z2 + 0.1,
-    );
-  return coverInfo(b.p, { b: q.b, n: { x: q.nx, z: q.nz }, low: q.low });
-}
-// Ligne rouge : le bot ajuste ta tête. Se cacher ou bouger l'annule.
-const lasers = new THREE.LineSegments(
-  new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(60), 3)),
-  new THREE.LineBasicMaterial({ color: '#ff2a1a', transparent: true, opacity: 0.85, toneMapped: false }),
-);
-lasers.frustumCulled = false;
-scene.add(lasers);
-function drawLasers() {
-  const L = bots.filter((b) => b.alive && b.lock > 0),
-    a = lasers.geometry.attributes.position,
-    h = pm.b.head.position;
-  L.slice(0, 10).forEach((b, i) => {
-    const m = b.m.muzzle[0];
-    a.setXYZ(i * 2, m.x, m.y, m.z);
-    a.setXYZ(i * 2 + 1, h.x, h.y + 0.1, h.z);
-  });
-  lasers.geometry.setDrawRange(0, Math.min(10, L.length) * 2);
-  a.needsUpdate = true;
+  b.resp = 1.8;
+  feed(b.name + ' · ' + (b.nh > 1 ? fr(now - b.t0, 2) + ' s, ' : '') + b.nh + (b.nh > 1 ? ' impacts' : ' impact'), 'good');
 }
 function setDummies(on) {
   delBots('stand');
@@ -3836,9 +3623,12 @@ function setDummies(on) {
       [37, -5.2, 20],
       [52, 5.4, 35],
     ].forEach(([x, z, d], i) => {
-      const b = addBot('stand', i, [x, z, Math.PI / 2], true);
-      b.dummy = true;
-      b.name = 'Mannequin ' + d + ' m';
+      const b = Object.assign(netBot('stand' + i), { net: false, dummy: true, zone: 'stand', name: 'Mannequin ' + d + ' m', p: { x, y: 0, z }, yaw: Math.PI / 2, g: true, st: 'move', dd: { x: 1, z: 0 } });
+      trash(b.m);
+      b.m = makeMan(scene, botLook(i));
+      setKit(b.m, [0, 1, 2], 1);
+      setGun(b.m, WEAPONS[1]);
+      bots.push(b);
     });
 }
 function dummy(b, dt) {
@@ -3858,250 +3648,289 @@ function dummy(b, dt) {
   b.pdt = dt * b.ts;
   b.s = { p: b.p, v: b.v, mode: 'ground', aimYaw: b.yaw, pitch: 0, combat: false, crouch: 0, dd: b.dd, prog: 0 };
 }
-function bot(b, rdt) {
-  if (b.dummy) return dummy(b, rdt);
+// ---------- bots de l'arène ----------
+/* Un bot est un joueur comme un autre : mêmes déplacements, mêmes figures, mêmes armes, même dispersion, mêmes dégâts.
+   Seules ses touches viennent d'un cerveau (bots.js) au lieu d'un clavier. En groupe, un seul joueur les fait jouer et
+   envoie leur état aux autres (net.js) : tout le monde voit les mêmes. Chacun juge les balles et les coups qu'il reçoit. */
+const MUET = new Proxy({}, { get: () => () => {} }), // ses bruits passent par moveSnd et netShot, placés dans l'espace
+  KITS = [[0, 1, 2], [0, 3, 1], [0, 2, 1], [0, 1, 3], [0, 2, 3], [0, 1, 2], [0, 3, 2], [0, 1, 3]], // prettier-ignore
+  arena = { n: 0, dif: 1, k: 0, lost: 0, ...store.get('bots', {}) };
+arena.n = NBOTS.includes(arena.n) && arena.n ? arena.n : 3;
+arena.dif = NIVEAUX[arena.dif] ? arena.dif : 1;
+arena.k = arena.lost = 0;
+// le temps de `f`, le bot est le joueur
+function incarne(b, f) {
+  const o = [P, pm, K, hit, S, yaw, pitch, M0, M0p, M2, scoped, shake, punch, kick, camRollV, btPop, btPopK];
+  NPC = P = b;
+  pm = b.m;
+  K = b.cles;
+  hit = b.tape;
+  S = MUET;
+  yaw = b.yaw;
+  pitch = b.pitch;
+  M0 = b.m0;
+  M0p = b.m0p;
+  M2 = b.m2;
+  scoped = b.lun;
+  try {
+    f();
+  } finally {
+    b.yaw = yaw;
+    b.pitch = pitch;
+    b.lun = scoped;
+    b.tape.clear();
+    NPC = null;
+    [P, pm, K, hit, S, yaw, pitch, M0, M0p, M2, scoped, shake, punch, kick, camRollV, btPop, btPopK] = o;
+  }
+}
+function neufBot(i) {
+  const kit = KITS[i],
+    b = Object.assign(neuf(), {
+      npc: true,
+      net: false, // vrai : c'est un autre joueur qui le fait jouer
+      zone: 'arene',
+      id: 'B:' + i,
+      i,
+      name: NAMES[i],
+      kit,
+      lw: kit[1],
+      w: kit[1],
+      wi: kit[1],
+      alive: true,
+      ts: 1,
+      flash: 0,
+      boltT: 9,
+      yaw: 0,
+      pitch: 0,
+      s: null,
+      sph: [],
+      cles: {},
+      tape: new Set(),
+      m0: false,
+      m0p: false,
+      m2: false,
+      lun: false,
+      m: makeMan(scene, botLook(i)),
+    });
+  setKit(b.m, kit, b.lw);
+  setGun(b.m, WEAPONS[b.w]);
+  bots.push(b);
+  return b;
+}
+function naitre(b) {
+  Ph.unrag(b.m);
+  const { p, m, i } = b,
+    kit = CERV.kit(b),
+    q = CERV.depart(b);
+  Object.assign(b, neuf(), { name: NAMES[i], m, kit, lw: kit[1], w: kit[1], alive: true, s: null, sph: [], inv: 0.6, adr: 40, lun: false, scA: 0, garde: null, yaw: q.yaw, pitch: 0, resp: 0 }); // prettier-ignore
+  b.p = Object.assign(p, { x: q.x, y: q.y + 0.01, z: q.z });
+  Object.assign(b.m, { yaw: null, key: '', out: {}, qout: {}, off: {}, qoff: {} });
+  b.m.root.visible = true;
+  setKit(b.m, kit, b.lw);
+  setGun(b.m, WEAPONS[b.w]);
+  CERV.reveil(b);
+}
+function joueBot(b, dt) {
   if (!b.alive) {
-    if (b.zone === 'arene' && (b.resp -= rdt) <= 0) {
-      Ph.unrag(b.m);
-      const s = SP.map((q) => [Math.hypot(q[0] - P.p.x, q[1] - P.p.z) + Math.random() * 6, q]).sort((x, y) => y[0] - x[0])[0][1];
-      Object.assign(b, {
-        alive: true,
-        hp: 100,
-        dived: false,
-        lock: 0,
-        see: 0,
-        lk: null,
-        expo: 0,
-        bt: 0,
-        st: 'move',
-        h: 1.8,
-        p: { x: s[0], y: 0, z: s[1] },
-        v: { x: 0, y: 0, z: 0 },
-      });
-      b.m.yaw = null;
-      b.m.out = {};
-      b.m.qout = {};
-      b.m.off = {};
-      b.m.qoff = {};
-      pick(b);
-    }
+    if ((b.resp -= dt) <= 0) naitre(b);
     return;
   }
-  const dt = rdt * b.ts;
-  b.t += dt;
-  b.flash -= rdt;
-  const dx = P.p.x - b.p.x,
-    dz = P.p.z - b.p.z,
-    d = Math.hypot(dx, dz),
-    act = P.st !== 'dead' && (b.zone === 'couvert' ? gal.run : zoneAt(P.p).id === 'arene'),
-    vis = act && d < 45 && los(head(b), head(P));
-  /* Il ne sait que ce qu'il a vu ou entendu : caché, on disparaît vraiment. Il garde en joue le dernier endroit connu,
-     et il lui faut de nouveau un temps de réaction quand on ressort. */
-  if (vis) b.see = Math.min(1, b.see + dt);
-  else b.see = Math.max(0, b.see - dt * 1.3);
-  if (vis || !b.lk || (act && P.fireT > 0 && d < 32)) b.lk = { x: P.p.x, y: P.p.y + P.h * 0.62, z: P.p.z };
-  let cov = null,
-    want = { x: 0, z: 0 },
-    aim = false;
-  if (b.st === 'dive') {
-    b.v.y -= C.gravity * dt;
-    move(b, dt);
-    aim = true;
-    if (b.g) {
-      b.st = 'land';
-      b.t = 0;
-    }
-  } else if (b.st === 'land') {
-    const s = Math.hypot(b.v.x, b.v.z),
-      n = Math.max(0, s - (C.slideFriction + s) * dt);
-    if (s > 0) {
-      b.v.x *= n / s;
-      b.v.z *= n / s;
-    }
-    b.v.y -= C.gravity * dt;
-    move(b, dt);
-    aim = true;
-    if (b.t > 0.9) {
-      b.st = 'getup';
-      b.t = 0;
-    }
-  } else if (b.st === 'getup') {
-    b.v.x = b.v.z = 0;
-    if (b.t > C.getup) {
-      b.st = 'move';
-      b.h = 1.8;
-      pick(b);
-    }
-  } else {
-    b.aiT -= dt;
-    if (b.ai === 'move') {
-      const w = b.path[0];
-      if (!w) {
-        b.ai = 'hide';
-        b.aiT = rnd(1, 0.4);
-      } else {
-        const x = w.x - b.p.x,
-          z = w.z - b.p.z,
-          l = Math.hypot(x, z);
-        if (l < 0.35) b.path.shift();
-        else {
-          const s = vis && d < 16 ? 3.4 : 5.4;
-          want = { x: (x / l) * s, z: (z / l) * s };
-        }
-        aim = vis;
-      }
-      if (b.aiT <= 0) pick(b);
-      b.h = 1.8;
-    } else if (b.ai === 'hide') {
-      cov = b.spot;
-      b.h = cov?.low ? 1.02 : 1.8;
-      if (b.aiT <= 0) {
-        if (!act) b.aiT = 0.5;
-        else if (!b.fixed && (b.cyc > 2 || (vis && b.see > 0.6))) pick(b);
-        else {
-          b.ai = 'peek';
-          b.aiT = rnd(2.4, 1.5);
-          b.cd = 0.55;
-          b.cyc++;
-        }
-      }
-    } else {
-      aim = true;
-      if (b.spot?.low) cov = b.spot;
-      b.h = b.spot?.low ? 1.5 : 1.8;
-      if (b.spot && !b.spot.low) {
-        const s = Math.sign(dx * -b.spot.nz + dz * b.spot.nx) || 1;
-        const tx = b.spot.x - b.spot.nz * s * 1.15,
-          tz = b.spot.z + b.spot.nx * s * 1.15;
-        const x = tx - b.p.x,
-          z = tz - b.p.z,
-          l = Math.hypot(x, z);
-        if (l > 0.1) want = { x: (x / l) * 3, z: (z / l) * 3 };
-      }
-      if (b.aiT <= 0) {
-        b.ai = vis || b.fixed ? 'hide' : 'x';
-        b.aiT = rnd(1.6, 0.7);
-        if (b.ai === 'x') pick(b);
-      }
-    }
-    const a = 40 * dt;
-    if (b.slowT > 0) {
-      want.x *= 0.6;
-      want.z *= 0.6;
-    }
-    let ex = want.x - b.v.x,
-      ez = want.z - b.v.z;
-    const l = Math.hypot(ex, ez);
-    if (l > a) {
-      ex *= a / l;
-      ez *= a / l;
-    }
-    b.v.x += ex;
-    b.v.z += ez;
-    b.v.y -= C.gravity * dt;
-    move(b, dt);
-  }
-  b.slowT = (b.slowT || 0) - dt;
-  b.shakeT = (b.shakeT || 0) - dt;
-  const kx = b.lk.x - b.p.x,
-    kz = b.lk.z - b.p.z,
-    ay = Math.atan2(-kx, -kz),
-    ap = Math.atan2(b.lk.y - (b.p.y + b.h * 0.8), Math.max(0.5, Math.hypot(kx, kz)));
-  if (aim && act) {
-    b.yaw += wrap(ay - b.yaw) * (1 - Math.exp(-9 * dt));
-    b.pitch += (ap - b.pitch) * (1 - Math.exp(-9 * dt));
-  } else if (Math.hypot(b.v.x, b.v.z) > 0.5) {
-    b.yaw += wrap(Math.atan2(-b.v.x, -b.v.z) - b.yaw) * (1 - Math.exp(-10 * dt));
-    b.pitch *= 0.95;
-  }
-  b.cd -= dt;
-  // reste exposé trop longtemps et il ajuste la tête : visée au laser, puis un seul tir précis
-  const steady = aim && vis && !b.caught && b.st === 'move' && C.headKill;
-  b.expo = steady ? (b.expo || 0) + dt : Math.max(0, (b.expo || 0) - dt * 2);
-  if (b.lock > 0) {
-    b.lock -= dt;
-    b.aiT = Math.max(b.aiT, 0.2);
-    if (!vis || !aim) b.lock = 0;
-    else if (b.lock <= 0) botShot(b, d, true);
-  } else if (b.expo > C.lockTime && b.cd <= 0) {
-    b.lock = 0.6;
-    b.expo = 0;
-    S.lock();
-  } else if (
-    aim &&
-    vis &&
-    b.see > mix(0.5, 0.2, C.botSkill) &&
-    b.cd <= 0 &&
-    Math.abs(wrap(ay - b.yaw)) < 0.3 &&
-    (!b.m.cv || b.m.cv.aw > 0.85)
-  )
-    botShot(b, d, false);
-  b.s = {
-    p: b.p,
-    v: b.v,
-    mode: b.st !== 'move' ? b.st : !b.g ? 'air' : cov ? 'cover' : 'ground',
-    aimYaw: b.yaw,
-    pitch: b.pitch,
-    combat: aim,
-    crouch: b.h < 1.3 ? 0.85 : b.h < 1.7 ? 0.3 : 0,
-    cover: cov && botCover(b, cov),
-    cs: (b.cs = b.cs || (b.i % 2 ? 1 : -1)),
-    dd: b.dd,
-    prog: b.st === 'getup' ? b.t / C.getup : 0,
-  };
-  b.pdt = dt;
-}
-
-const IDS = new Set(WEAPONS.map((w) => w.id));
-function botShot(b, d, precise) {
-  const ch = b.m.b.chest.position,
-    mv = b.m.muzzle[0].clone().sub(ch),
-    ml = mv.length();
-  if (ray(ch, mv.normalize(), ml).t < ml - 0.02) {
-    b.cd = 0.15; // canon dans un mur : pas de tir à travers
-    return;
-  }
-  const mz = b.m.muzzle[0],
-    t = precise
-      ? pm.b.head.position.clone().add(V(0, 0.1, 0))
-      : pm.b.chest.position.clone().add(V(0, P.cover?.low ? 0.12 : 0, 0)),
-    /* Bouger protège, rester planté expose. Le bot anticipe bien un pas tranquille ; en sprint ou en pleine figure,
-       il vise en retard et large : les balles passent tout près au lieu de toucher. */
-    fig = ['dive', 'corner', 'barre', 'wallrun', 'wallclimb', 'vault', 'slide', 'roll', 'lroll', 'flip', 'wheel', 'mantle', 'over'].includes(P.st),
-    ev = cl((hsp() - 4.2) / 3.4, 0, 1) * 0.7 + (fig ? 0.45 : P.g ? 0 : 0.2),
-    s = precise
-      ? mix(0.02, 0.002, C.botSkill) + hsp() * 0.0035
-      : mix(0.07, 0.017, C.botSkill) * (hsp() < 1 && P.g && !fig ? 0.75 : 1) + Math.min(1, ev) * mix(0.075, 0.04, C.botSkill) + (b.shakeT > 0 ? 0.05 : 0),
-    ld = precise ? 0 : (d / 72) * (P.bt > 0 ? C.slow : 1) * mix(0.55, 1, C.botSkill) * (1 - 0.75 * Math.min(1, ev)),
-    q = t
-      .add(V(P.v.x * ld, 0, P.v.z * ld))
-      .sub(mz)
-      .normalize()
-      .add(V(rnd(s, -s), rnd(s, -s) * 0.4, rnd(s, -s)))
-      .normalize();
-  shots.push({
-    p: mz.clone(),
-    d: q,
-    v: precise ? 92 : 72,
-    life: 1.6,
-    gone: 0,
-    trail: precise ? 5 : 3,
-    w: precise ? 0.045 : 0.034,
-    hot: 1.25,
-    c: precise ? '#ff1c0a' : '#ff5210',
-    precise, // seul le tir annoncé au laser tue d'une balle en tête ; une balle perdue fait le double
-    dmg: 10,
-    from: b,
+  const pd = dt * b.ts;
+  b.pdt = pd;
+  b.flash -= dt;
+  b.slowK = b.ts;
+  b.slowed = b.ts < 1;
+  CERV.pense(b, b.caught ? pd : dt);
+  incarne(b, () => {
+    player(dt, pd);
+    unstick(dt);
+    armeBot(dt);
+    b.s = etat(pd);
   });
-  heard(b.p, () => S.enemy(d, WEAPONS[b.wi]?.id || (IDS.has(b.m.wid) ? b.m.wid : 'fusil')), 1.3); // les bots n'ont pas de numéro d'arme : celle qu'ils tiennent
-  ejecte(b.m, 'fusil', b.v);
-  b.m.rec = 1;
-  Fx.muzzle(mz, q, b.m.wid || 'fusil', { at: b.m.muzzle[0] });
-  Fx.star(mz, mz.distanceTo(cam.position), '#ffb060');
-  b.burst++;
-  b.cd = precise ? 1.1 : b.burst % 4 ? 0.13 : rnd(1.0, 0.55);
+  b.wi = b.w;
+  b.adr = Math.min(100, b.adr + C.adrRegen * dt);
+  if (b.tire) {
+    const [w, c, o, sp] = b.tire;
+    b.tire = null;
+    tirDeBot(b, w, c, o, sp);
+    NET.bots.tir(b.i, w, c, o, sp);
+  }
+  if (b.p.y < -5) naitre(b);
 }
-
+// recharge, chambrage, lunette et tir : mêmes durées que pour le joueur
+function armeBot(dt) {
+  const w = wpn(),
+    k = P.caught ? P.slowK : 1;
+  if (P.rel > 0 && (P.rel -= (dt / w.reload) * k) <= 0) {
+    P.rel = 0;
+    P.ammo[P.w] = w.mag;
+  }
+  P.cd -= dt;
+  if (w.single && P.cd <= 0) P.ammo[P.w] = 1;
+  if (P.chT && P.cd <= 0) P.chT = 0;
+  if (w.bolt && P.boltT < BOLT) P.boltT += dt * k;
+  const st = P.st,
+    vise = M2 && !!w.scope && P.rel <= 0 && P.melT >= 1 && ['move', 'land', 'dive'].includes(st);
+  P.scA = vise ? (P.scA || 0) + dt : 0;
+  scoped = vise && P.scA >= w.open;
+  P.scT = scoped ? (P.scT || 0) + dt : 0;
+  if (!(w.auto ? M0 : M0p) || !peutTirer() || (vise && !scoped)) return;
+  if (!armed()) return void (P.combat = Math.max(P.combat, 0.25));
+  if (P.ammo[P.w] <= 0) return reload();
+  const mz = pm.muzzle[0],
+    q = V(P.p.x, P.p.y + P.h * 0.78, P.p.z).addScaledVector(rgt(yaw), P.lean || 0),
+    v = mz.clone().sub(q),
+    l = v.length();
+  if (ray(q, v.normalize(), l).t < l - 0.02) return void (P.cd = 0.1); // canon dans un mur
+  const e = head(P),
+    d = V(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)),
+    c = CERV.cible(P),
+    D = Math.max(1.5, Math.min(c ? c.d : 40, ray(e, d, 80).t)),
+    sp = spread(w),
+    pt = V(e.x, e.y, e.z).addScaledVector(d, D);
+  if (w.pellets < 2) pt.add(V(rnd(sp, -sp), rnd(sp, -sp), rnd(sp, -sp)).multiplyScalar(D));
+  P.ammo[P.w]--;
+  P.fireT = 0.3;
+  P.cd = 1 / w.rate / k;
+  P.chT = w.chamber && (w.single || P.ammo[P.w] > 0) ? P.cd : 0;
+  if (w.bolt) P.boltT = 0;
+  P.combat = P.blind ? 0.15 : 1.3;
+  P.flow = P.inv = 0;
+  pm.recoil = 1;
+  pitch = Math.min(1.15, pitch + w.kick * 0.55);
+  yaw += rnd(w.kick, -w.kick) * 0.35;
+  /* L'écart du tir est noté par rapport au corps visé, pas dans le décor : chez chaque joueur, la balle passe aussi près
+     ou aussi loin de lui que le bot l'a voulu, quel que soit le retard de la liaison. */
+  const o = c ? pt.sub(c.m.b.chest.position) : pt.sub(mz).normalize();
+  P.tire = [P.w, c ? c.id : '', { x: o.x, y: o.y, z: o.z }, sp];
+}
+const monId = () => (NET.on ? NET.moi : 'moi');
+function tirDeBot(b, w, c, o, sp) {
+  const corps = !c ? null : c === monId() ? pm : bots.find((q) => q.id === c)?.m,
+    d = V(o.x, o.y, o.z);
+  if (c && !corps) return;
+  if (corps) d.add(corps.b.chest.position).sub(b.m.muzzle[0]);
+  if (d.lengthSq() > 1e-4) netShot(b, w, d.normalize(), shots, sp);
+}
+// une balle de bot sur moi
+function degatsBot(s, part) {
+  const L = NIVEAUX[arena.dif];
+  if (s.wp.one && L.tete) return 999;
+  if (part === 'head' && headTap(s, P) && C.headKill && L.tete) return 999;
+  return Math.min(s.wp.one ? 90 : 999, s.dmg * falloff(s.wp, s.gone) * ZONE[part].k * L.deg);
+}
+// coup de crosse ou de pied d'un bot : jugé par celui qui le reçoit
+function crosseBot(b) {
+  if (!b.alive || b.melT > 0.5 || b.melT < 0.2) {
+    if (b.melT >= 1) b.melF = false;
+    return;
+  }
+  if (b.melF || P.st === 'dead') return;
+  const x = P.p.x - b.p.x,
+    z = P.p.z - b.p.z,
+    d = Math.hypot(x, z);
+  if (d > R * 2 + C.meleeReach + 0.15 || Math.abs(P.p.y - b.p.y) > 1.3 || (d > 0.4 && (-Math.sin(b.yaw) * x - Math.cos(b.yaw) * z) / d < 0.7) || !los(head(b), head(P))) return; // prettier-ignore
+  b.melF = true;
+  S.butt();
+  hurt(NIVEAUX[arena.dif].tete ? 200 : 55, b, V(x / (d || 1), 0, z / (d || 1)), 'body');
+}
+// je touche un bot : l'effet est immédiat, le compte est tenu par celui qui le fait jouer
+function hitNpc(b, s, part, e) {
+  if (!b.alive) return Fx.burst(e, 4, '#f0a070', 2);
+  const oneTap = s.melee || s.wp.one || (part === 'head' && headTap(s, b)),
+    d = oneTap ? 200 : s.dmg * falloff(s.wp, s.gone) * ZONE[part].k;
+  if (part === 'head' && !oneTap) knock(b.m, s.d);
+  else flinch(b.m, s.d, part === 'head' ? 1.3 : 0.8, part);
+  b.hitD = s.d.clone();
+  b.hitP = part;
+  b.hitW = s.wid;
+  b.style = styleNow();
+  stats.hit++;
+  touche(b, s, part, e, d, oneTap);
+  if (b.net) NET.hit(b.id, d, part, WEAPONS.indexOf(s.wp), s.d);
+  else blesse(b, d, part, s.d, monId(), s.wid);
+}
+function blesse(b, d, part, dir, by, wid) {
+  if (!b.alive || b.inv > 0) return;
+  const z = ZONE[part];
+  b.hp -= d;
+  b.hurtT = b.flow = 0;
+  if (z.slow) b.slowT = z.slow * 0.7;
+  if (z.shake) b.shakeT = z.shake;
+  if (part === 'head') {
+    b.shakeT = 0.45;
+    b.slowT = Math.max(b.slowT || 0, 0.35);
+  }
+  if (by !== monId()) flinch(b.m, V(dir.x, 0, dir.z), 0.8, part);
+  CERV.touche(b, by, dir, part);
+  if (b.hp > 0) {
+    if (b.st === 'hang') incarne(b, () => drop(0.7));
+    return;
+  }
+  b.alive = b.lun = false;
+  b.hp = 0;
+  b.st = 'dead';
+  b.bt = 0;
+  b.resp = NIVEAUX[arena.dif].retour;
+  b.sph = [];
+  Ph.ragdoll(b.m, { x: b.v.x * 0.6, y: 0, z: b.v.z * 0.6 }, V(dir.x, 0, dir.z), part, RAGK[wid] ?? 1);
+  mortDeBot(b, by, part === 'head');
+  NET.bots.mort(b.i, by, part);
+}
+function mortDeBot(b, by, tete) {
+  if (by === monId()) {
+    mark('kill');
+    S.kill();
+    feelKill(tete);
+    reward(b.name, tete, b.style);
+    arena.k++;
+  } else if (NET.on) feed((bots.find((q) => q.id === by)?.name || 'Un joueur') + ' élimine ' + b.name);
+}
+// ceux que les bots peuvent chasser : moi et les autres joueurs du groupe présents dans l'arène
+const proies = () => {
+  const L = [];
+  if (P.st !== 'dead' && P.inv <= 0 && zoneAt(P.p).id === 'arene') L.push({ id: monId(), p: P.p, v: P.v, h: P.h, st: P.st, g: P.g, yaw, pitch, bt: P.bt, fireT: P.fireT || 0, rel: P.rel, hp: P.hp, m: pm, crouch: P.crouch }); // prettier-ignore
+  for (const b of bots) if (b.net && !b.npc && b.alive && b.s && !b.away && zoneAt(b.p).id === 'arene') L.push({ id: b.id, p: b.p, v: b.v, h: b.h, st: b.st, g: b.g, yaw: b.yaw, pitch: b.pitch, bt: b.bt, fireT: b.boltT < 0.3 ? 0.3 - b.boltT : 0, rel: b.s.reload || 0, hp: b.hp, m: b.m, crouch: b.h < 1.4 }); // prettier-ignore
+  return L;
+};
+const CERV = createCerveaux({ incarne, ray, los, free, groundAt, wallAt, bots, proies, ARENE, B, BARS, ANGLES, WEAPONS, R, temps: () => now, niveau: () => NIVEAUX[arena.dif], C }); // prettier-ignore
+/* Nombre et difficulté : en groupe, ceux du chef ; seul, les miens. Les bots n'existent que s'il y a quelqu'un dans l'arène. */
+const enGroupe = () => NET.on && !NET.srv && NET.ready;
+function peuple() {
+  const G = enGroupe();
+  if (G) {
+    const c = NET.M.cfg;
+    if (arena.dif !== c.dif || arena.n !== c.nb) {
+      if (zone === 'arene') toast(c.nb ? c.nb + (c.nb > 1 ? ' bots' : ' bot') : 'Arène sans bots', c.nb ? NIVEAUX[c.dif].n : '');
+      arena.n = c.nb;
+      arena.dif = c.dif;
+    }
+    if (!NET.bots.moi) return;
+  } else if (NET.on && !NET.ready) return;
+  const n = map || visit ? 0 : G ? arena.n : zone === 'arene' ? arena.n : 0;
+  for (const b of bots.filter((q) => q.npc && q.i >= n)) otePnj(b);
+  for (let i = 0; i < n; i++) if (!bots.some((b) => b.npc && b.i === i)) naitre(neufBot(i));
+}
+function otePnj(b) {
+  b.zone = 'parti';
+  delBots('parti');
+}
+function setBots(o) {
+  if (enGroupe()) {
+    if (!NET.chef) return feed('Le chef du groupe (★) règle les bots', 'bad');
+    return NET.setBots(o);
+  }
+  const n = arena.n;
+  Object.assign(arena, o);
+  store.set('bots', { n: arena.n, dif: arena.dif });
+  if (o.n != null || o.dif != null) arena.k = arena.lost = 0;
+  if (o.dif != null) for (const b of bots) if (b.npc) CERV.reveil(b);
+  if (started && zone === 'arene') {
+    toast(arena.n ? arena.n + (arena.n > 1 ? ' bots' : ' bot') : 'Arène sans bots', arena.n ? NIVEAUX[arena.dif].n : '');
+    if (n !== arena.n) S.gate();
+  }
+  LOB?.bots?.();
+}
 // ---------- résultats ----------
 let resT = 0;
 function result(t, rows) {
@@ -4712,8 +4541,8 @@ function eyeFP(dt) {
   };
   return f.s;
 }
-function pose(pd) {
-  if (TEST && window.__NOPOSE) return; // bancs d'essai : la physique seule
+// ce que fait le personnage en ce moment, tel que l'animation et le réseau le décrivent
+function etat(pd, vue) {
   let mode = P.st;
   if (mode === 'move') mode = !P.g && P.coy < 0.02 ? 'air' : P.cover ? 'cover' : 'ground';
   // après le muret, le geste se prolonge en l'air jusqu'à la réception
@@ -4722,10 +4551,6 @@ function pose(pd) {
       P.leapT += pd;
       mode = 'vault';
     } else if (mode !== 'vault') P.leapT = null;
-  }
-  if (mode === 'dead') {
-    if (pm.rag) poseMan(pm, lastS, pd);
-    return;
   }
   const guard = P.st === 'dive' && P.wd ? 1 - sm((P.t - 0.24) / 0.14) : 0;
   const combat = (P.combat > 0 || P.blind) && !['lroll', 'mantle', 'over', 'wheel', 'flip', 'wallclimb'].includes(mode) && !spinning() && guard < 0.5;
@@ -4736,8 +4561,8 @@ function pose(pd) {
   P.stY = P.st;
   P.pyY = P.p.y;
   P.vyY = P.v.y;
-  lastS = {
-    fp: eyeFP(pd ? P.dtR || pd : 0),
+  return {
+    ...vue?.(),
     p: P.yo > 1e-4 ? { x: P.p.x, y: P.p.y + P.yo, z: P.p.z } : P.p,
     lean: P.lean,
     scare: P.scare || 0,
@@ -4751,7 +4576,6 @@ function pose(pd) {
     dd: P.dd,
     n: wr || P.st === 'wheel' || P.st === 'hang' || P.st === 'wallclimb' ? P.wn : null,
     wd: guard,
-    gaze: gazeAt(pd),
     side: wr ? (P.wn.x * -P.dd.z + P.wn.z * P.dd.x > 0 ? -1 : 1) : P.side,
     prog:
       P.lift && ['vault', 'mantle', 'over'].includes(mode)
@@ -4792,6 +4616,16 @@ function pose(pd) {
     tuck: mode === 'air' ? P.tuck || 0 : 0,
     sh: P.sh,
   };
+}
+function pose(pd) {
+  if (TEST && window.__NOPOSE) return; // bancs d'essai : la physique seule
+  if (P.st === 'dead') {
+    if (pm.rag) poseMan(pm, lastS, pd);
+    return;
+  }
+  lastS = etat(pd, () => ({ fp: eyeFP(pd ? P.dtR || pd : 0), gaze: gazeAt(pd) }));
+  const mode = lastS.mode,
+    wr = mode === 'wallrun';
   /* À la première personne, le corps se tient droit derrière l'arme et la tête, où se trouve l'œil, n'est pas dessinée.
      Ce n'est que pour moi : ce qui part sur le réseau garde l'animation normale. */
   poseMan(pm, fpv.s?.on ? { ...lastS, combat: true } : lastS, pd);
@@ -4818,8 +4652,8 @@ function pose(pd) {
 }
 /* Sécurité : une figure qui n'avance plus et ne finit pas rend la main. Elle ne devrait jamais servir ;
    aucune figure normale ne reste deux secondes et demie au même endroit. */
-const guard = { x: 0, y: 0, z: 0, t: 0 };
 function unstick(dt) {
+  const guard = (P.garde ||= { x: 0, y: 0, z: 0, t: 0 });
   const free_ = ['move', 'land', 'hang', 'dead'].includes(P.st) && (P.g || P.st !== 'move');
   if (free_ || Math.hypot(P.p.x - guard.x, P.p.y - guard.y, P.p.z - guard.z) > 0.25) {
     Object.assign(guard, { x: P.p.x, y: P.p.y, z: P.p.z, t: 0 });
@@ -4835,8 +4669,25 @@ function unstick(dt) {
   P.v.y = 0;
   go('move');
 }
+const CARNET = createCarnet({ actif: () => X.carnet });
+let carnetVu = 0;
+function note(dt) {
+  if (!X.carnet) return CARNET.pas(dt);
+  const vif = P.st !== 'dead' && (NET.fight() || (!map && zone === 'arene'));
+  carnetVu++;
+  const e = head(P),
+    foes = !vif ? [] : bots.filter((b) => b.alive && !b.dummy && !pal(b) && Math.hypot(b.p.x - P.p.x, b.p.z - P.p.z) < 60);
+  if (carnetVu % 4 === 0) for (const b of foes) b.vuMoi = los(e, head(b));
+  CARNET.pas(
+    dt,
+    { p: P.p, v: P.v, yaw, pitch, st: P.st, w: P.w, hp: P.hp, adr: P.adr, ammo: P.rel > 0 ? -P.rel : P.ammo[P.w] / wpn().mag, touches: (K.KeyW ? 1 : 0) | (K.KeyS ? 2 : 0) | (K.KeyA ? 4 : 0) | (K.KeyD ? 8 : 0) | (K.ShiftLeft ? 16 : 0) | (M2 ? 32 : 0) | (M0 ? 64 : 0) | (P.crouch ? 128 : 0) | (P.g ? 256 : 0) | (scoped ? 512 : 0) | (P.bt > 0 ? 1024 : 0) | (P.melT < 0.5 ? 2048 : 0) }, // prettier-ignore
+    foes.map((b) => ({ id: b.id, bot: b.npc, p: b.p, v: b.v, h: b.h, st: b.st, w: b.wi, hp: b.hp, vu: b.vuMoi })),
+    map ? map.n + (map.f || '') : 'arene',
+  );
+}
 export function tick(dt) {
   now += dt;
+  note(dt);
   if (NET.on && hit.has('KeyG')) NET.toggleOk();
   NET.step();
   if (REEL) {
@@ -4921,17 +4772,7 @@ export function tick(dt) {
       if (o < 0.14 && P.boltT >= 0.14) S.bolt();
       if (o < 0.3 && P.boltT >= 0.3) ejecte(pm, 'sniper', P.v);
     }
-    const can =
-      P.cd <= 0 &&
-      P.rel <= 0 &&
-      P.melT >= 1 &&
-      !['mantle', 'over', 'lroll', 'wallclimb'].includes(P.st) &&
-      !(P.st === 'dive' && P.wd && P.t < 0.3) && // plongeon de fenêtre : les bras protègent d'abord le visage
-      !(P.st === 'roll' && P.t < ROLL * ROLLF) &&
-      !(P.st === 'wheel' && P.t < P.lift.T * 0.66) &&
-      !(P.st === 'flip' && P.t < P.fl.T * 0.75) &&
-      !(P.st === 'hang' && P.t < 0.2) &&
-      !spinning();
+    const can = peutTirer();
     // Quick scope : un clic donné pendant que la lunette s'ouvre part dès qu'elle est ouverte, pas au jugé
     let shoot = (w.auto ? M0 : M0p) && can;
     if (!w.scope || P.blind) {
@@ -4964,6 +4805,7 @@ export function tick(dt) {
   }
   track(P.st === 'dead' ? 'move' : stName(), dt);
   pose(pd);
+  peuple();
   for (const b of bots)
     if (b.net) {
       b.pdt = dt * (b.slowed ? C.slow : 1);
@@ -4987,10 +4829,24 @@ export function tick(dt) {
       }
       b.rl0 = rl;
       b.melT += b.pdt / MEL;
-      if (b.alive && b.s && panes.length) crashGlass(b, b.h || 1.8, false);
       if (b.s) b.s.mel = b.melT;
-      glint(b);
-    } else bot(b, dt);
+    } else if (b.npc) joueBot(b, dt);
+    else dummy(b, dt);
+  for (const b of bots) {
+    if (b.dummy) continue;
+    if (b.npc) crosseBot(b);
+    if (b.npc && !b.net) {
+      const rl = b.alive && b.rel > 0;
+      if (rl && !b.rl0) {
+        const d = Math.hypot(b.p.x - P.p.x, b.p.z - P.p.z);
+        if (d < 16) heard(b.p, () => S.reloadAt(wpnOf(b).id, wpnOf(b).reload, d), 1.3);
+      }
+      b.rl0 = rl;
+    }
+    b.scoped = b.npc && !b.net ? b.lun : b.scoped;
+    if (b.alive && b.s && panes.length) crashGlass(b, b.h || 1.8, false);
+    glint(b);
+  }
   for (const b of bots)
     if (b.alive && b.s) {
       poseMan(b.m, b.s, b.pdt);
@@ -5010,18 +4866,16 @@ export function tick(dt) {
       dt,
     );
     for (const b of bots)
-      if (b.net) {
+      if (b.net || b.npc) {
         b.tr ||= Fx.trail(scene);
         b.tr.update(b.m.b.haL.position, b.m.b.haR.position, b.alive && SWIFT.has(b.st) && Math.hypot(b.v.x, b.v.z) > 5, dt);
       }
   }
-  drawLasers();
   bullets(pd, P.bt > 0 && !P.caught ? dt * C.btBullet : pd); // au ralenti, mes balles gardent plus de vitesse que le reste
   if (!map) {
     updTargets(pd);
     updDrill(dt);
     course(dt);
-    if (gal.run) gal.t += dt;
   }
   Ph.step(pd, P.st === 'dead' ? { x: 0, y: -40, z: 0 } : P.p, P.h);
   Fx.update(pd, dt, shots);
@@ -5036,21 +4890,11 @@ export function tick(dt) {
     const o = zone;
     zone = z.id;
     if (o !== null) {
-      if (z.id === 'couvert') setGal();
       if (z.id === 'stand') setDummies(true);
       if (o === 'stand') setDummies(false);
-      if (z.id === 'arene' && !arena.n) setArena(1);
-      if (o === 'couvert') {
-        gal.run = false;
-        delBots('couvert');
-      }
+      if (z.id === 'arene' || o === 'arene') arena.k = arena.lost = 0;
       if (o === 'stand') ((drill.on = false), targets.forEach((q) => (q.want = 1)));
       if (o === 'parcours' && z.id !== 'parcours' && run.i < COURSE.length) resetRun();
-      if (o === 'arene') {
-        delBots('arene');
-        arena.n = 0;
-        arena.on = false;
-      }
       if (z.id !== 'arene')
         toast(
           z.name,
@@ -5069,28 +4913,13 @@ export function tick(dt) {
       }
     } else zone = z.id;
   }
-  if (
-    zone === 'couvert' &&
-    gal.on &&
-    !gal.run &&
-    P.p.z < -16 &&
-    bots.some((b) => b.alive && b.zone === 'couvert') &&
-    bots.filter((b) => b.zone === 'couvert').length === 3 &&
-    gal.t === 0
-  ) {
-    gal.run = true;
-    S.gate();
-  }
   if (hit.has('KeyT') && P.st !== 'dead') {
     if (zone === 'stand') startDrill();
     else if (visit) visitSpot();
     else if (zone === 'parcours') {
       resetRun();
       tp(COURSE[0].at);
-    } else if (zone === 'couvert') {
-      tp([16, 0, -14.6, 0]);
-      setGal();
-    } else if (zone === 'arene') setArena({ 0: 1, 1: 3, 3: 5, 5: 0 }[arena.n] ?? 1);
+    } else if (zone === 'arene') setBots({ n: NBOTS[(NBOTS.indexOf(arena.n) + 1) % NBOTS.length] });
     pose(0); // évite une image du corps à l'ancienne place
   }
   if (zone === 'stand' || zone === 'hub') P.adr = Math.min(100, P.adr + 14 * dt);
@@ -5203,10 +5032,10 @@ function hud(dt) {
   } else if (zone === 'parcours') {
     if (run.on) (time = fr(run.t, 2)), (sub = run.best ? 'record ' + fr(run.best, 2) + ' s' : 'secondes');
     s = run.on ? sayK(COURSE[run.i]?.tip || '') : s + (run.best ? ' · record ' + fr(run.best, 2) + ' s' : '');
-  } else if (zone === 'couvert') {
-    if (gal.run) (time = fr(gal.t, 2)), (sub = gal.best ? 'record ' + fr(gal.best, 2) + ' s' : 'secondes');
-    else if (gal.best) s += ' · record ' + fr(gal.best, 2) + ' s';
-  } else if (zone === 'arene') (time = arena.k + ' – ' + arena.lost), (sub = 'toi – bots');
+  } else if (zone === 'arene' && arena.n) {
+    (time = arena.k + ' – ' + arena.lost), (sub = 'toi – bots');
+    s = arena.n + (arena.n > 1 ? ' bots · ' : ' bot · ') + NIVEAUX[arena.dif].n + (enGroupe() && !NET.chef ? ' · choisis par le chef' : ' · ' + s);
+  }
   let top = { time, sub };
   if (NET.on) {
     const q = NET.hud();
@@ -5349,7 +5178,7 @@ setInterval(() => {
 }, 200);
 
 // ---------- multijoueur ----------
-const pal = (b) => b.net && (!NET.live || b.team === NET.team); // au hub, personne ne se blesse
+const pal = (b) => b.net && !b.npc && (!NET.live || b.team === NET.team); // au hub, personne ne se blesse
 // d'où vient un son, vu de la caméra, et s'il y a un mur entre les deux
 const _he = V(),
   _hv = V(),
@@ -5358,7 +5187,7 @@ const _he = V(),
   _hq = new THREE.Quaternion();
 const heard = (p, fn, up = 0) => {
   // l'oreille est sur la tête du joueur, tournée comme la caméra : un ennemi dans son dos s'entend derrière
-  const c = P.st === 'dead' || REEL?.on ? cam.position : _he.set(P.p.x, P.p.y + (P.h || 1.8) * 0.88, P.p.z),
+  const c = MOI.st === 'dead' || REEL?.on ? cam.position : _he.set(MOI.p.x, MOI.p.y + (MOI.h || 1.8) * 0.88, MOI.p.z),
     q = _hv.set(p.x - c.x, (p.y || 0) + up - c.y, p.z - c.z),
     l = q.length();
   if (l < 0.6) return A.from({ x: 0, y: 0, z: -1, d: l, occ: 0 }, fn);
@@ -5371,7 +5200,7 @@ const heard = (p, fn, up = 0) => {
 // ce qu'on entend d'un autre joueur qui bouge : pas, réception, glissade. Accroupi ou lunette levée, il est silencieux.
 function moveSnd(b) {
   const foot = b.m.foot,
-    air = b.net ? !b.g : b.st === 'dive',
+    air = b.net || b.npc ? !b.g : b.st === 'dive',
     // un plongeon finit au sol sur le ventre, avant que le jeu ne le dise « à terre »
     down = !air || b.st === 'land',
     fell = b.air0 && down && b.airV < -3.5,
@@ -5421,8 +5250,7 @@ function world(m) {
   Fx.clearDecals();
   shots.length = 0;
   for (const q of new Set(bots.filter((b) => !b.net).map((b) => b.zone))) delBots(q);
-  arena.n = 0;
-  arena.on = gal.run = drill.on = run.on = false;
+  drill.on = run.on = false;
   if (ghost) ghost.root.visible = false;
   for (const q of targets) q.want = 1;
   zone = null;
@@ -5458,7 +5286,7 @@ function tags() {
       tagE.delete(b);
     }
   for (const b of bots) {
-    if (!b.net) continue;
+    if (!b.net || b.npc) continue;
     let e = tagE.get(b);
     if (!e) {
       e = document.createElement('i');
@@ -5500,6 +5328,7 @@ function netBot(id) {
 };
 }
 function netDress(b, sk, side, w, fins, kit, lw) {
+  if (b.npc) b.look = sk + ':' + side + ':' + X.plain;
   const look = sk + ':' + side + ':' + X.plain;
   if (b.look !== look && b.alive) {
     b.look = look;
@@ -5562,13 +5391,14 @@ function netRise(b) {
   b.m.off = {};
   b.m.qoff = {};
 }
-function netShot(b, w, d, list = shots) {
+function netShot(b, w, d, list = shots, sp) {
   const W_ = WEAPONS[w],
     mz = b.m.muzzle[0].clone(),
     n = V(d.x, d.y, d.z);
   if (n.lengthSq() < 0.5 || !b.s) return;
   n.normalize();
-  const fan = W_.pellets > 1 ? gerbe(n, W_.hip, W_.pellets) : null;
+  const fan = W_.pellets > 1 ? gerbe(n, sp ?? W_.hip, W_.pellets) : null,
+    grp = b.npc && fan && new Map();
   for (let i = 0; i < W_.pellets; i++) {
     list.push({
       p: mz.clone(),
@@ -5580,11 +5410,12 @@ function netShot(b, w, d, list = shots) {
       w: W_.scope ? 0.034 : pal(b) ? 0.022 : 0.032,
       hot: 1.25,
       c: pal(b) ? '#9fe8df' : '#ff5210',
-      dmg: 0,
+      dmg: b.npc ? W_.dmg : 0,
       wp: W_,
       wid: W_.id,
       from: b,
-      ghost: true, // l'impact sur moi est décidé par le tireur
+      grp,
+      ghost: !b.npc, // l'impact sur moi est décidé par le tireur ; pour un bot, c'est moi qui juge
     });
   }
   /* Les tirs arrivent par paquets sur le réseau : deux balles d'une rafale dans la même image, puis un trou. Joués tels quels,
@@ -5648,9 +5479,7 @@ const NET = createNet({
     solo = { ...C };
     Object.assign(C, DEF);
     for (const z of new Set(bots.map((b) => b.zone))) delBots(z);
-    arena.n = 0;
-    arena.on = false;
-    gal.run = drill.on = run.on = false;
+    drill.on = run.on = false;
     zone = null;
     $('#res').classList.remove('v');
     netSpawn();
@@ -5665,6 +5494,24 @@ const NET = createNet({
     zone = null;
     pose(0);
   },
+  // bots de l'arène partagés
+  neufBot: (i) => Object.assign(neufBot(i), { net: true }),
+  bots: () => bots.filter((b) => b.npc),
+  oteBot: otePnj,
+  blesse(id, d, part, dir, by, w) {
+    const b = bots.find((q) => q.npc && !q.net && q.id === id);
+    if (b) blesse(b, d, part, dir, by, WEAPONS[w]?.id);
+  },
+  tirBot: tirDeBot,
+  elimine: (i) => { const b = bots.find((q) => q.npc && q.i === i); if (b) CERV.elimine(b); },
+  mortBot: (b, by, tete) => mortDeBot(b, by, tete),
+  prendBot(b) {
+    // je reprends la main sur un bot qu'un autre faisait jouer : même place, même vie, il repart de là
+    const { p, v, hp, yaw: y, wi: w, kit, lw, m: corps, i, alive } = b;
+    Object.assign(b, neuf(), { name: NAMES[i], net: false, p, v, hp, yaw: y, w, wi: w, kit, lw, m: corps, alive, st: alive ? 'move' : 'dead', resp: alive ? 0 : 2, adr: 40, g: false });
+    CERV.reveil(b);
+  },
+  dansArene: (p) => zoneAt(p).id === 'arene',
   addBot(id) {
     const b = netBot(id);
     bots.push(b);
@@ -5861,7 +5708,7 @@ const filmIn = () => {
       hudS['#clock'] = null;
     },
   });
-LOB = createLobby(NET, { play, $, go: (s) => MENU.go(s), lockOff: () => document.exitPointerLock?.() });
+LOB = createLobby(NET, { play, $, bots: { get: () => (NET.on ? { n: NET.M.cfg.nb, dif: NET.M.cfg.dif } : arena), set: setBots }, go: (s) => MENU.go(s), lockOff: () => document.exitPointerLock?.() });
 
 // ---------- panneau de réglages ----------
 function buildPanel() {
@@ -5949,6 +5796,26 @@ async function boot() {
   X.boot();
   STASH.boot();
   $('#labo').onclick = togglePanel;
+  const minutes = async () => {
+    const n = await CARNET.minutes();
+    $('#cn-n').textContent = n ? n + ' min enregistrées.' : '';
+    $('#cn-dl').disabled = $('#cn-x').disabled = !n;
+  };
+  minutes();
+  document.querySelector('[data-tab=jeu]').addEventListener('click', minutes);
+  $('#cn-dl').onclick = async () => {
+    try {
+      const f = await CARNET.fichier(),
+        a = document.createElement('a');
+      a.href = URL.createObjectURL(f);
+      a.download = f.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    } catch {
+      $('#cn-n').textContent = 'Téléchargement impossible ici.';
+    }
+  };
+  $('#cn-x').onclick = async () => (await CARNET.efface(), minutes());
   $('#full').onclick = async () => {
     try {
       await (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
@@ -6058,6 +5925,7 @@ Fx.onTink((q) => {
     console.error(e);
     $('#load').textContent = 'Physique Jolt indisponible ici : le jeu marche, sans corps désarticulés.';
   }
+  CERV.plan(); // plan de l'arène pour les bots : pendant le chargement, pas en pleine partie
   window.ready = true;
   warm();
   // 3D calculée par le processeur : jouable seulement en léger, autant le dire
@@ -6096,20 +5964,33 @@ if (TEST)
       rd,
       camera,
       run,
-      gal,
       arena,
       drill,
       targets,
-      setArena,
       panes,
       trace,
       shots,
       swap,
-      setGal,
-      botShot,
       hurt,
       HUD,
       hitBot,
+      hitNpc,
+      setBots,
+      CERV,
+      CARNET,
+      incarne,
+      arme: (b, dt) => incarne(b, () => armeBot(dt)),
+      avance: (dt) => (now += dt),
+      pas(b, dt) {
+        incarne(b, () => {
+          player(dt, dt * b.ts);
+          unstick(dt);
+        });
+      },
+      neufBot,
+      naitre,
+      joueBot,
+      NIVEAUX,
       startDrill,
       cam,
       scene,
