@@ -4,12 +4,15 @@
    - les murs : ce qui est caché derrière est étouffé ;
    - le lieu : écho court et dense à l'intérieur, claque qui revient des façades dehors. */
 import { IX, V } from './sons.js';
+import { IXL, VL } from './sonsleg.js';
+import { DUREE } from './inspecte.js';
 import * as SY from './synth.js';
 let ac,
   out,
   lp,
   bass,
   bank = null,
+  bankL = null, // armes légendaires
   raw = null,
   rIn,
   rOut,
@@ -35,6 +38,14 @@ const got =
         .catch(() => null)
     : Promise.resolve(null);
 export const ready = got;
+/* Sons des légendaires : chargés seulement quand quelqu'un en porte une, moi ou un autre joueur. */
+let gotL = null;
+export const legendes = () => {
+  gotL ||= fetch(new URL('../son/legendes.flac?v=' + VL, import.meta.url))
+    .then((r) => (r.ok ? r.arrayBuffer() : null))
+    .catch(() => null);
+  if (ac && !bankL) gotL.then(async (b) => { if (b && !bankL) try { bankL = await ac.decodeAudioData(b.slice(0)); } catch { bankL = null; } }); // prettier-ignore
+};
 // écho fabriqué : dehors, quelques claques espacées puis une queue légère ; dedans, dense, clair et court
 function echo(d, dec, slaps, hi, rise = 0.012) {
   const n = Math.floor(d * ac.sampleRate),
@@ -113,6 +124,7 @@ export function start() {
   rOut.connect(lp);
   room(indoor);
   SY.bind(ac, lp);
+  if (gotL) legendes();
   got.then(async () => {
     if (!raw) return;
     try {
@@ -221,8 +233,9 @@ export function from(o, fn) {
 }
 /* g : force, r : vitesse, at : retard en s, lp : coupe les aigus, send : part envoyée dans l'écho, big : part envoyée dans l'écho des tirs, i : variante */
 function play(name, { g = 1, r = 1, at = 0, f = 20000, send = 0.12, i, dry = 0, tag, thru = 0, big = 0, loud = 0 } = {}) {
-  const L = IX[name];
-  if (!ac || !bank || !L || !(g *= part) || g < 0.004) return null;
+  const L = IX[name] || IXL[name],
+    B = IX[name] ? bank : bankL;
+  if (!ac || !B || !L || !(g *= part) || g < 0.004) return null;
   if (live.size > 44) {
     let w = null;
     for (const v of live) if (!w || v.g < w.g) w = v;
@@ -239,7 +252,7 @@ function play(name, { g = 1, r = 1, at = 0, f = 20000, send = 0.12, i, dry = 0, 
     s = ac.createBufferSource(),
     a = ac.createGain(),
     v = { s, a, g, r, fix, tag, end: now + d / (r * (fix ? 1 : rate)) };
-  s.buffer = bank;
+  s.buffer = B;
   s.playbackRate.value = r * (fix ? 1 : rate);
   a.gain.value = g;
   s.connect(a);
@@ -342,35 +355,76 @@ const PORTEE = { pistolet: 0.8, fusil: 0.8, pompe: 0.5, sniper: 0.35 }, // plus 
   ECHO = { pistolet: 0.18, fusil: 0.36, pompe: 0.55, sniper: 1.05 };
 const far = (d) => 1 / (1 + d * 0.11);
 const near = (d) => clv((30 - d) / 8, 0, 1) / (1 + d * 0.07); // déplacements des autres : portée 30 m, fondu sur les 8 derniers
+/* Légendaires : la détonation de l'arme reste, on la reconnaît toujours ; par-dessus, la voix de la finition.
+   En rafale, elle monte et descend une petite gamme au lieu de répéter la même note. */
+const GAMME = [1, 1.122, 1.335, 1.498, 1.335, 1.122],
+  HAUT = { pistolet: 1.26, fusil: 1.12, pompe: 0.84, sniper: 0.75 },
+  FORCE = { pistolet: 0.62, fusil: 0.46, pompe: 0.72, sniper: 0.95 };
+// une légendaire ne doit ni couvrir le combat, ni trahir son porteur : même volume que l'arme normale, à 2 ou 3 dB près
+const DOSE = { prisme: [0.95, 1], dorure: [0.36, 0.7], abysse: [0.42, 0.75], contretemps: [0.6, 0.85] },
+  LOURD = new Set(['pompe', 'sniper']);
+let note = 0,
+  noteT = 0;
+function voix(leg, id, g = 1, o = {}) {
+  if (!leg || !bankL) return;
+  if (ac.currentTime - noteT > 0.45) note = 0;
+  noteT = ac.currentTime;
+  const r = HAUT[id] * (id === 'fusil' ? GAMME[note++ % GAMME.length] : vary(0.015));
+  play(leg + '_tir', { g: FORCE[id] * DOSE[leg][+LOURD.has(id)] * g, r, send: 0.2, big: id === 'sniper' ? 0.6 : 0.15, tag: o.at ? 'loin' : 'tir', ...o });
+}
+// recharge : quatre moments, calés sur le geste (legendes.js)
+const RELL = {
+  prisme: { mag: [['out', 0.1], ['vol', 0.26], ['in', 0.585], ['fin', 0.72]], pompe: [['vol', 0.04], ['in', 0.42], ['in', 0.58], ['in', 0.74]] },
+  dorure: { mag: [['out', 0.05], ['in', 0.585], ['fin', 0.76]], court: [['out', 0.03], ['vol', 0.08], ['in', 0.55], ['vol', 0.66]], pompe: [['out', 0.27], ['in', 0.42], ['in', 0.58], ['in', 0.74]] },
+  contretemps: { mag: [['out', 0.05], ['vol', 0.16], ['in', 0.585], ['fin', 0.74]], pompe: [['vol', 0.06], ['in', 0.42], ['in', 0.58], ['in', 0.74]] },
+  abysse: { mag: [['out', 0.05], ['vol', 0.26], ['in', 0.6], ['fin', 0.74]], pompe: [['vol', 0.06], ['in', 0.42], ['in', 0.58], ['in', 0.74]] },
+}; // prettier-ignore
+const etapes = (id, leg) => {
+  const L = leg && bankL && RELL[leg];
+  if (!L) return (REL[id] || REL.fusil).map(([n, u]) => [n, u, 1]);
+  // l'arme garde un fond de vraie mécanique sous la voix de la finition
+  const base = (REL[id] || REL.fusil).filter(([n]) => /culasse|arme/.test(n)).map(([n, u]) => [n, id === 'pompe' ? 0.89 : u, 0.6]);
+  return [...L[id === 'pompe' ? 'pompe' : id === 'pistolet' ? L.court ? 'court' : 'mag' : 'mag'].map(([n, u], i) => [leg + '_' + n, u, 1, n === 'in' && id === 'pompe' ? 1.12 ** (i - 1) : 1]), ...base];
+};
 const S0 = {
   /* Chaque tir : la détonation, une couche grave pour le poids, puis l'écho. Le sniper a tout au maximum,
      et le reste du monde s'efface plus longtemps derrière lui. */
-  pistolet: () => shot('pistolet', 0.78, 0.2, 0.16),
-  fusil() {
-    shot('fusil', 0.74, 0.16, 0.34);
+  pistolet(leg) {
+    shot('pistolet', leg ? 0.62 : 0.78, 0.2, 0.16);
+    voix(leg, 'pistolet');
+  },
+  fusil(leg) {
+    shot('fusil', leg ? 0.6 : 0.74, 0.16, 0.34);
+    voix(leg, 'fusil');
     play('fusil', { g: 0.34, r: 0.66, f: 700, send: 0, tag: 'tir' });
   },
-  pompe() {
-    shot('pompe', 0.95, 0.26, 0.6, 0.45, 0.09);
+  pompe(leg) {
+    shot('pompe', leg ? 0.8 : 0.95, 0.26, 0.6, 0.45, 0.09);
+    voix(leg, 'pompe');
     play('pompe', { g: 0.6, r: 0.62, f: 800, send: 0, big: 0.25, tag: 'tir' });
     play('grave', { g: 0.65, r: 1.25, send: 0, tag: 'tir' });
     play('pompe_arme', { g: 0.75, at: 0.17 / rate, r: vary(0.03) });
   },
-  sniper() {
+  sniper(leg) {
     frappe(0.95);
-    shot('sniper', 1, 0.34, 1.1, 0.14, 0.32); // tout le reste s'efface derrière lui
+    shot('sniper', leg ? 0.85 : 1, 0.34, 1.1, 0.14, 0.32); // tout le reste s'efface derrière lui
+    voix(leg, 'sniper');
     play('sniper', { g: 0.85, r: 0.56, f: 750, send: 0, big: 0.4, tag: 'tir' });
     play('grave', { g: 1, r: 1.05, send: 0, tag: 'tir' });
     play('sniper_loin', { g: 0.6, r: 0.94, at: 0.07 / rate, f: 6000, big: 0.35, tag: 'tir' }); // le claquement qui part au loin
   },
-  bolt: () => play('verrou', { g: 0.8, r: 1.12 }),
+  bolt(leg) {
+    play('verrou', { g: 0.8, r: 1.12 });
+    if (leg) play(leg + '_out', { g: 0.5, at: 0.3 / rate, r: 1.1 });
+  },
   /* Tir adverse : de près le claquement, de loin l'autre prise de son, faite à distance. Chaque arme garde sa signature. */
-  enemy(d0, id, at = 0) {
+  enemy(d0, id, at = 0, leg) {
     if (!IX[id]) id = 'fusil'; // jamais de tir muet
     const d = d0 * (PORTEE[id] || 0.8),
       far_ = PARTOUT[id] || 0; // sniper et pompe : jamais en dessous de ce volume, même à l'autre bout de la carte
     if (d < 30) thud(0.55 * far(d));
     if (id === 'sniper') frappe(0.3 + 0.5 / (1 + d0 * 0.05), 1200 + 16000 * Math.exp(-d0 / 28), at); // un tir de sniper adverse se sent, même de loin
+    if (leg) voix(leg, id, far(d) * 0.95, { at: at || 1e-4, f: 17000 * Math.exp(-d / 40), send: 0.25 });
     const k = clv((d - 5) / 26, 0, 1),
       g = far(d),
       f = 19000 * Math.exp(-d / 34),
@@ -385,16 +439,17 @@ const S0 = {
     if (id === 'pompe' && d < 16) play('pompe_arme', { g: 0.5 * far(d * 2), at: at + 0.17 / rate });
   },
   boltAt: (d) => play('verrou', { g: 1.05 * far(d * 0.8), r: 1.12, f: 16000 * Math.exp(-d / 60) }),
-  reload(id = 'fusil', T = 1.4) {
+  reload(id = 'fusil', T = 1.4, leg) {
     cut('rel');
-    for (const [n, u] of REL[id] || REL.fusil) play(n, { g: 0.72, at: u * T, r: vary(0.02), tag: 'rel' });
+    for (const [n, u, g, r = 1] of etapes(id, leg)) play(n, { g: 0.72 * g, at: u * T, r: r * vary(0.02), tag: 'rel' });
   },
-  reloadAt(id, T, d) {
-    for (const [n, u] of REL[id] || REL.fusil) play(n, { g: 0.8 * far(d * 2.2), at: u * T, r: vary(0.02) });
+  reloadAt(id, T, d, leg) {
+    for (const [n, u, g, r = 1] of etapes(id, leg)) play(n, { g: 0.8 * g * far(d * 2.2), at: u * T, r: r * vary(0.02) });
   },
-  draw() {
+  draw(leg) {
     cut('rel');
-    play('degaine', { g: 0.8, r: vary(0.05) });
+    play('degaine', { g: leg ? 0.55 : 0.8, r: vary(0.05) });
+    if (leg) play(leg + '_sort', { g: 0.6, tag: 'rel' });
   },
   dry: (id) => play(VIDE[id] || 'fus_vide', { g: 0.9 }),
   swing: () => play('coup_vent', { g: 1, r: vary(0.06) }),
@@ -416,7 +471,23 @@ const S0 = {
     thud(0.4);
     play('tete', { g: 0.85, r: vary(0.02), send: 0.08 });
   },
-  kill: () => play('elim', { g: 0.75, dry: 1 }),
+  // inspection d'une mythique : ses propres sons, posés sur les temps du geste
+  // l'inspection s'entend : la main qui tape, la culasse qu'on tire ; une mythique y ajoute sa voix
+  inspect(leg, id = 'fusil') {
+    const D = DUREE[leg || ''],
+      meca = { pistolet: 'pist_culasse', fusil: 'fus_culasse', pompe: 'pompe_arme', sniper: 'verrou' }[id],
+      T = { prisme: [['out', 0.2], ['vol', 0.3], ['vol', 0.47, 0.8], ['in', 0.635]], dorure: [['vol', 0.1], ['vol', 0.22, 0.8], ['out', 0.43], ['vol', 0.5, 0.7], ['in', 0.655], ['fin', 0.79, 0.7]], abysse: [['sort', 0.14], ['vol', 0.24, 0.8], ['vol', 0.46, 0.7], ['fin', 0.68]], contretemps: [['out', 0.18], ['vol', 0.27], ['vol', 0.42, 0.8], ['in', 0.585], ['fin', 0.88, 0.7]] }[leg] || [], // prettier-ignore
+      t = !leg ? (id === 'sniper' ? 0.66 : 0.24) : id === 'sniper' ? 0.78 : 0;
+    for (const [n, u, g = 1] of T) play(leg + '_' + n, { g: 0.6 * g, at: u * D, tag: 'rel' });
+    if (t) play(meca, { g: 0.5, at: t * D, tag: 'rel' });
+    if (!leg) play(id === 'pistolet' ? 'pist_in' : 'fus_in', { g: 0.3, at: 0.42 * D, r: 1.2, tag: 'rel' });
+  },
+  // légendaire : chaque élimination du combo monte d'un cran
+  kill(leg, n = 1) {
+    if (!leg || !bankL) return play('elim', { g: 0.75, dry: 1 });
+    play('elim', { g: 0.4, dry: 1 });
+    play(leg + '_elim', { g: 0.85, r: [1, 1.122, 1.26, 1.498, 2][clv(n, 1, 5) - 1], send: 0.1 });
+  },
   steel: () => play('cible', { g: 0.8, r: vary(0.05) }),
   wall: (d) => play('mur', { g: 0.95 * far(d * 1.5), r: vary(0.1), f: 18000 * Math.exp(-d / 40), send: 0.16 }),
   hurt: () => play('touche', { g: 0.95, r: vary(0.05), send: 0.03 }),
@@ -444,7 +515,7 @@ const S0 = {
   pop: () => play('clic_ui', { g: 0.9, dry: 1 }),
 };
 const FAM = {
-  vArm: ['pistolet', 'fusil', 'pompe', 'sniper', 'bolt', 'enemy', 'boltAt', 'reload', 'reloadAt', 'draw', 'dry'],
+  vArm: ['inspect', 'pistolet', 'fusil', 'pompe', 'sniper', 'bolt', 'enemy', 'boltAt', 'reload', 'reloadAt', 'draw', 'dry'],
   vMov: ['step', 'stepAt', 'landAt', 'slideAt', 'land', 'woosh', 'slide', 'cloth', 'swing'],
   vImp: ['butt', 'hit', 'head', 'kill', 'steel', 'wall', 'hurt', 'glass', 'whiz', 'tink'],
   vUi: ['lock', 'bt', 'btOff', 'gate', 'win', 'fail', 'tick', 'pop'],

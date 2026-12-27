@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OPT, FENETRE } from './guns.js';
+import { TPS } from './skins.js';
 export const LEN = { pelvis: 0.15, spine: 0.14, chest: 0.34, head: 0.24, ua: 0.28, fa: 0.25, th: 0.44, sh: 0.43 };
 export const BONES = ['pelvis', 'spine', 'chest', 'head', 'uaL', 'uaR', 'faL', 'faR', 'haL', 'haR', 'thL', 'thR', 'shL', 'shR', 'ftL', 'ftR', 'neck', 'clL', 'clR', 'toL', 'toR', 'knL', 'knR', 'elL', 'elR']; // prettier-ignore
 /* Os de détail (cou, clavicules, orteils) : ils ne portent que la peau et les vêtements, jamais les zones touchées. */
@@ -123,15 +124,17 @@ function parts(o, g, lo = 1) {
       [H_, [0, 0.02, -0.014], [q * -0.004, 0.062, -0.018], 0.033, 0.0265],
       [H_, [0, 0.02, 0.014], [q * -0.004, 0.06, 0.018], 0.033, 0.0255],
     ]);
-    add(3, 0.0064, 0.008, [
+    // la main droite a deux jeux de doigts : refermés sur la poignée, ou ouverts quand l'arme flotte (repliés dans la paume sinon)
+    for (const ouverte of k < 0 ? [0, 1] : [1])
+    add(k > 0 ? 3 : ouverte ? 3.45 : 3.25, 0.0064, 0.008, [
       ...Z.flatMap((z, i) =>
-        k < 0
+        !ouverte
           ? i
             ? doigt([q * -0.004, 0.062, z, 0.0165], [q * 0.022, 0.092 - i * 0.003, z, 0.0155], [q * 0.05, 0.084 - i * 0.003, z, 0.0145], [q * 0.058, 0.056, z, 0.0135]) // prettier-ignore
             : doigt([q * -0.004, 0.064, z, 0.0165], [q * 0.0, 0.1, z - 0.007, 0.0145], [q * 0.018, 0.127, z - 0.008, 0.0125])
           : doigt([q * -0.004, 0.062, z, 0.0165], [q * 0.008, 0.1 - Math.abs(i - 1) * 0.004, z * 1.06, 0.0155], [q * 0.036, 0.122 - Math.abs(i - 1) * 0.005, z * 1.08, 0.0145], [q * 0.066, 0.115 - Math.abs(i - 1) * 0.006, z * 1.06, 0.013]), // prettier-ignore
       ),
-      ...(k < 0
+      ...(!ouverte
         ? doigt([q * 0.014, 0.012, -0.03, 0.02], [q * 0.04, 0.045, -0.047, 0.0175], [q * 0.046, 0.082, -0.046, 0.0145])
         : doigt([q * 0.014, 0.012, -0.03, 0.02], [q * 0.042, 0.04, -0.05, 0.0175], [q * 0.062, 0.068, -0.058, 0.0145])),
     ]);
@@ -219,6 +222,25 @@ function parts(o, g, lo = 1) {
           ? Math.max(0, 1 - Math.abs(p.y - HEM - 0.047) / 0.01)
           : 0,
   );
+  if (o === 4) {
+    /* Tenue de collection : une combinaison sombre et des plaques de céramique posées dessus, séparées par des vides nets.
+       Mêmes volumes touchés que les autres tenues : les plaques n'ajoutent qu'un centimètre. */
+    const X = (p) => Math.abs(p.x);
+    // cuirasse : deux moitiés, ouverte en rond sur le cœur, taillée en pointe vers le ventre
+    add(11, 0.0125, 0.05, [['chest', [-0.058, 0.07, 0], [0.058, 0.07, 0], 0.142, 0.142], ['chest', [-0.08, 0.2, 0], [0.08, 0.2, 0], 0.146, 0.146], ['clL', [0, 0.05, 0], [0, 0.1, 0], 0.08, 0.078], ['clR', [0, 0.05, 0], [0, 0.1, 0], 0.08, 0.078]], (p, d) => // prettier-ignore
+      smax(smax(smax(smax(d, 1.265 - X(p) * 0.45 - p.y, 0.012), 0.0055 - X(p), 0.008), X(p) - 0.17, 0.01), p.z < 0 ? 0.044 - len(p.x, p.y - 1.345) : -1, 0.01)); // prettier-ignore
+    // plaques du ventre et du dos, en écailles
+    for (const y of [1.205, 1.145, 1.085]) add(11, 0.0125, 0.03, [['spine', [-0.048, 0.04, 0], [0.048, 0.04, 0], 0.133, 0.133], ['chest', [-0.055, 0.03, 0], [0.055, 0.03, 0], 0.136, 0.136], ['pelvis', [-0.05, 0.08, 0], [0.05, 0.08, 0], 0.134, 0.134]], (p, d) => smax(smax(d, Math.abs(p.y - y + X(p) * 0.42 - 0.02) - 0.021, 0.008), X(p) - 0.105, 0.012)); // prettier-ignore
+    // ceinture
+    add(11, 0.0125, 0.03, [['pelvis', [-0.052, 0.03, 0], [0.052, 0.03, 0], 0.142, 0.142]], (p, d) => smax(d, Math.abs(p.y - 0.985) - 0.02, 0.012));
+    for (const s of ['L', 'R']) {
+      add(11, 0.0125, 0.03, [['ua' + s, [0, -0.012, 0], [0, 0.03, 0], 0.09, 0.089]], (p, d) => smax(smax(d, 1.375 + (X(p) - 0.2) * 0.25 - p.y, 0.014), 0.142 - X(p), 0.012)); // épaulière
+      add(11, 0.0115, 0.03, [['ua' + s, [0, 0.02, 0], [0, 0.14, 0], 0.083, 0.078]], (p, d) => smax(smax(d, 1.315 - p.y, 0.012), smax(p.y - 1.36 - (X(p) - 0.2) * 0.25, 0.15 - X(p), 0.01), 0.012)); // seconde écaille
+      add(11, 0.0115, 0.03, [['fa' + s, [0, 0.03, 0], [0, 0.2, 0], 0.07, 0.061]], (p, d) => smax(smax(d, p.y - 1.112 - p.z * 0.3, 0.012), 0.972 - p.y, 0.01)); // canon d'avant-bras
+      add(11, 0.0135, 0.04, [['th' + s, [0, 0.09, 0], [0, 0.32, 0], 0.103, 0.087]], (p, d) => smax(smax(smax(d, p.y - 0.85, 0.014), 0.6 - p.y, 0.014), p.z * 0.75 - (X(p) - 0.095) * 0.9 - 0.012, 0.014)); // cuissard
+      add(11, 0.0125, 0.03, [['sh' + s, [0, 0.0, 0], [0, 0.05, 0], 0.088, 0.086]], (p, d) => smax(smax(d, Math.abs(p.y - 0.485) - 0.042, 0.014), p.z + 0.01, 0.012)); // genouillère
+    }
+  }
   if (o === 0)
     // capuche rabattue
     add(8, 0.0155, 0.045, [
@@ -279,6 +301,20 @@ function parts(o, g, lo = 1) {
         q0 = Math.abs(len(y, z) - R) - Math.max(0, hh),
         q1 = Math.abs(x) - 0.009;
       return smax(len(Math.max(q0, 0), Math.max(q1, 0)) + Math.min(Math.max(q0, q1), 0) - 0.009, (0.55 - a) * R, 0.01);
+    },
+    // auréole graduée, posée derrière la tête
+    (x, y, z) => {
+      const r = len(x, y - 0.015),
+        a = Math.atan2(x, y - 0.015),
+        k = Math.round((a / Math.PI) * 6),
+        da = a - (k * Math.PI) / 6,
+        gros = k % 3 === 0,
+        c = len(Math.max(0, Math.abs(r - 0.166) - 0.003), Math.max(0, Math.abs(z - 0.112) - 0.004)) - 0.006,
+        t = len(Math.max(0, Math.abs(r - (gros ? 0.176 : 0.172)) - (gros ? 0.012 : 0.006)), Math.max(0, Math.abs(r * da) - (gros ? 0.004 : 0.001)), Math.max(0, Math.abs(z - 0.112) - 0.002)) - 0.006,
+        // casque : une arête fine du front à la nuque, et l'attache de l'auréole
+        ar = smax(len(Math.max(0, len(y, z) - 0.139), Math.max(0, Math.abs(x) - 0.004)) - 0.005, 0.045 - y, 0.01),
+        at = len(x, y - 0.015, Math.max(0, Math.abs(z - 0.118) - 0.006)) - 0.022;
+      return Math.min(c, t, ar, at);
     },
   ][g];
   if (G)
@@ -403,7 +439,8 @@ function skin({ id, h, k: soft, L: src, f: shape, gr, side }) {
       if (g.lengthSq() > 1e-12) g.normalize();
       v.addScaledVector(g, -Math.max(-h / 2, Math.min(h / 2, d / gl)));
     }
-    v.toArray(pos, i * 3);
+    if (id === 3.45) v.set(0.2 + (v.x - 0.2) / 100, 0.87 + (v.y - 0.87) / 100, v.z / 100).toArray(pos, i * 3);
+    else v.toArray(pos, i * 3);
     g.toArray(nor, i * 3);
     const W = {};
     for (const c of L) W[c.n] = Math.min(W[c.n] ?? 9, cone(v, c));
@@ -480,8 +517,8 @@ export function lod(m, d) {
 /* Fabrique toutes les tenues à temps perdu, une à la fois : aucune saccade quand un joueur arrive en pleine partie. */
 export function warm() {
   const L = [];
-  for (let g = 1; g < 6; g++) L.push(() => gear(g));
-  for (const lo of [1, 1.75]) for (let o = 0; o < 4; o++) L.push(() => torso(o, lo));
+  for (let g = 1; g < 7; g++) L.push(() => gear(g));
+  for (const lo of [1, 1.75]) for (let o = 0; o < 5; o++) L.push(() => torso(o, lo));
   const idle = globalThis.requestIdleCallback || ((f) => setTimeout(f, 60));
   const next = () => {
     const q = L.shift();
@@ -496,21 +533,33 @@ export function warm() {
 function paint({ shell, sub, boot = '#ffffff', accent, pat = 0, metal = 0.04, o = 0, g = 0 }) {
   const m = new THREE.MeshPhysicalMaterial({ roughness: metal > 0.5 ? 0.2 : 0.26, metalness: metal, clearcoat: 1, clearcoatRoughness: 0.17, emissive: '#000' }), // prettier-ignore
     c = (v) => ({ value: new THREE.Color(v) }),
-    U = { uF: { value: 0 }, uA: c(shell), uB: c(sub), uC: c(boot), uK: c(accent), uP: { value: pat }, uO: { value: o }, uG: { value: g } };
+    U = { uF: { value: 0 }, uA: c(shell), uB: c(sub), uC: c(boot), uK: c(accent), uP: { value: pat }, uO: { value: o }, uG: { value: g }, uZ: { value: new THREE.Vector3() }, uMain: { value: 0 }, uT: TPS }; // uZ : ce que l'arme mythique a gagné sur le corps (avancée, matière)
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, { uOpt: OPT.c, uOptR: OPT.r });
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute float ed;attribute float pid;varying float vE;varying float vI;varying vec3 vB;varying vec3 vN0;',
+        '#include <common>\nuniform float uMain;' +
+          '\nuniform vec3 uZ;attribute float ed;attribute float pid;varying float vE;varying float vI;varying vec3 vB;varying vec3 vN0;',
       )
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvE=ed;vI=pid;vB=position;vN0=normal;');
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 pD=position;if(pid>3.4&&pid<3.5)pD=vec3(.2,.87,0.)+(position-vec3(.2,.87,0.))*(100.*mix(.8,1.,uMain));')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+transformed=pD;
+vE=ed;vI=pid;vB=pD;vN0=normal;
+          if(uZ.x>.01&&abs(position.x)>.13&&pid>1.5&&pid<3.5&&position.y<1.4){
+            float dz=position.y-.75+(position.x<0.?.05:0.);
+            transformed+=normal*(.0065+.0025*sin(position.y*70.+position.z*90.+uZ.y*2.))*smoothstep(uZ.x+.03,uZ.x-.09,dz); // la matière a une épaisseur
+          }`);
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
-        uniform vec4 uOpt;uniform vec2 uOptR;uniform vec3 uA,uB,uC,uK;uniform float uP,uO,uG,uF;varying float vE;varying float vI;varying vec3 vB;varying vec3 vN0;
-        float glow=0.,glass=0.,cloth=0.;
+        uniform float uMain;uniform vec4 uOpt;uniform vec2 uOptR;uniform vec3 uA,uB,uC,uK;uniform float uP,uO,uG,uF,uT;uniform vec3 uZ;varying float vE;varying float vI;varying vec3 vB;varying vec3 vN0;
+        float glow=0.,glass=0.,cloth=0.,mz=0.,mzR=.2,mzM=0.;vec3 mzE=vec3(0.);
+        float hz(vec3 p){p=fract(p*vec3(.1031,.103,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
+        float bz(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hz(i),hz(i+vec3(1,0,0)),f.x),mix(hz(i+vec3(0,1,0)),hz(i+vec3(1,1,0)),f.x),f.y),mix(mix(hz(i+vec3(0,0,1)),hz(i+vec3(1,0,1)),f.x),mix(hz(i+vec3(0,1,1)),hz(i+vec3(1,1,1)),f.x),f.y),f.z);}
+        // cristal : la cellule la plus proche donne une facette, l'écart à la suivante donne l'arête
+        vec4 cz(vec3 p){vec3 i=floor(p),f=fract(p),c=i;float a=9.,b=9.;for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){vec3 g=vec3(float(x),float(y),float(z)),r=g+vec3(hz(i+g),hz(i+g+7.),hz(i+g+13.))-f;float d=dot(r,r);if(d<a){b=a;a=d;c=i+g;}else if(d<b)b=d;}return vec4(hz(c+1.),hz(c+5.),hz(c+9.),sqrt(b)-sqrt(a));}
         float line(float d,float w){float a=fwidth(d)+1e-5;return 1.-smoothstep(w-a,w+a,abs(d));}
         float inside(float d){float a=fwidth(d)+1e-5;return 1.-smoothstep(-a,a,d);}
         float rbox(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}
@@ -521,10 +570,11 @@ function paint({ shell, sub, boot = '#ffffff', accent, pat = 0, metal = 0.04, o 
         `#include <color_fragment>
         {
           int id=int(vI+.5),o=int(uO+.5);
+          if(vI>3.15&&vI<3.5&&(vI>3.35)!=(uMain>.45))discard; // doigts droits : refermés ou ouverts
           // à la première personne, le buste, le cou et la tête s'effacent : on voit ses bras, ses jambes, jamais l'intérieur du torse
-          if(uF>.5&&(id==1||id==7||id==8||(id==0&&vB.y>1.03)||(id==3&&vB.y>1.44&&abs(vB.x)<.1)))discard;
+          if(uF>.5&&(id==1||id==7||id==8||(id==0&&vB.y>1.03)||(id==11&&vB.y>1.15)||(id==3&&vB.y>1.44&&abs(vB.x)<.1)))discard;
           if(uF>.5){${FENETRE}}
-          if(uF>1.5&&(id==0||id==4||id==5||id==6||id==9||id==10))discard; // en roulade, les jambes passeraient devant l'œil
+          if(uF>1.5&&(id==0||id==4||id==5||id==6||id==9||id==10||(id==11&&(vB.y<.93||abs(vB.x)<.13))))discard; // en roulade, les jambes passeraient devant l'œil
           float front=smoothstep(.15,.35,-vN0.z),x=vB.x,y=vB.y;
           vec3 A=uA,C=uB,D=mix(uA,vec3(0.),.28);
           if(id==0||id==2||id==8||id==10||(id==7&&uG<2.5)){ // motifs du tissu
@@ -534,7 +584,21 @@ function paint({ shell, sub, boot = '#ffffff', accent, pat = 0, metal = 0.04, o 
             if(uP>3.5){A=mix(uA,uK,smoothstep(1.05,1.5,y));}
             cloth=1.;C=A;
           }
-          if(id==0){
+          if(o==4){
+            // combinaison : maille sombre, nervures ; le cœur bat au milieu de la poitrine
+            if(id==0||id==2||id==3||id==4||id==5){C=uB;cloth=.45;C*=1.-.22*ribs(y*260.);
+              if(id==0){vec2 q=vec2(x,y-1.345);float r=length(q),bt=.55+.45*pow(max(0.,1.-fract(uT)*2.2),2.);
+                C=mix(C,vec3(.01,.03,.03),front*inside(r-.036));float an=atan(q.x,q.y),tk=abs(fract(an*1.9099+.5)-.5)/1.9099*r;
+                float g=front*max(max(line(r-.034,.0022),inside(tk-.0014)*step(.024,r)*step(r,.031)),inside(r-.011)*bt);
+                C=mix(C,uK,g);glow=max(glow,g*1.6);cloth*=1.-g;}}
+            // céramique : bords nets, un joint de lumière au creux
+            if(id==11){C=uA;cloth=0.;float s1=line(abs(x)-.095-(y-1.3)*.12,.0011)*step(1.2,y)*step(abs(x),.14)*front,gg=0.;
+              if(abs(x)>.13&&y<1.15&&y>.95){float q=abs(vB.z+.01+(y-1.04)*.15);gg=inside(q-.0026)*step(.2,abs(x))*step(y,1.095)*step(.985,y);}
+              if(y<.9&&y>.58){gg=inside(abs(vB.z+.03-(y-.7)*.2)-.0028)*step(.1,abs(x))*step(.63,y)*step(y,.82);}
+              if(y>1.2){gg=max(gg,line(abs(x)-.052-(1.44-y)*.22,.0022)*(1.-front)*step(vN0.y,.7)*step(0.,vN0.z));}
+              C=mix(C,uA*.6,s1);C=mix(C,uK,gg);glow=max(glow,gg*1.5);}
+          }
+          if(id==0&&o!=4){
             float h=y-${HEM.toFixed(4)},zip=front*line(x,.0045);
             if(o==0){
               float r=step(h,.045);C*=1.-.2*r*ribs(atan(x,vB.z)*70.);
@@ -559,7 +623,9 @@ function paint({ shell, sub, boot = '#ffffff', accent, pat = 0, metal = 0.04, o 
           if(id==10){C=mix(uA,uK,.0);C=mix(C,uK,inside(abs(vB.z)-.013)*step(.12,abs(x)));}
           if(id==8)C*=.94;
           if(id==3&&y<1.){C=mix(C,uK,inside(abs(y-.938)-.009));C=mix(C,vec3(1.),inside(abs(y-.938)-.0025));} // bracelet
-          if(id==6){ // bottes
+          if(id==6&&o==4){C=uC;cloth=0.;float t=y-(${SOL.toFixed(4)}),j=max(line(t-.115+vB.z*.25,.0022),line(t-.245+vB.z*.12,.0022)),g=inside(abs(vB.z-.01-(t-.2)*.22)-.0035)*step(.35,abs(vN0.x))*step(.13,t)*step(t,.24);C=mix(C,uB,j);C=mix(C,uK,g);glow=max(glow,g*1.5);}
+          else if(id==9&&o==4){cloth=.2;C=uB;float g=line(y-(${SOL.toFixed(4)})-.03,.004);C=mix(C,uK,g);glow=max(glow,g*1.5);}
+          else if(id==6){ // bottes
             cloth=.55;C=uC;
             float lx=abs(x)-.095,t=y-(${SOL.toFixed(4)}),up=smoothstep(.25,.5,-vN0.z+vN0.y*.6);
             float q=abs(fract((t-vB.z*.35)/.04)-.5)*.04;
@@ -568,7 +634,7 @@ function paint({ shell, sub, boot = '#ffffff', accent, pat = 0, metal = 0.04, o 
             C=mix(C,uK,inside(abs(vB.z-.01-(t-.2)*.22)-.012)*step(.35,abs(vN0.x))*step(.09,t)*step(t,.27)); // bande
             C=mix(C,mix(uC,vec3(0.),.22),line(vB.z+.1-t*.4,.0025)*step(t,.14));
           }
-          if(id==9){cloth=.5;float t=y-(${SOL.toFixed(4)});C=mix(uK,vec3(1.),.0);C=mix(C,vec3(1.),line(t-.03,.004));}
+          else if(id==9){cloth=.5;float t=y-(${SOL.toFixed(4)});C=mix(uK,vec3(1.),.0);C=mix(C,vec3(1.),line(t-.03,.004));}
           if(id==7){
             cloth=uG<1.5?0.:1.;C=A;
             vec3 h=vB-vec3(0.,${HY.toFixed(4)},.002);
@@ -576,13 +642,25 @@ function paint({ shell, sub, boot = '#ffffff', accent, pat = 0, metal = 0.04, o 
             else if(uG<2.5){float e=h.y-.018+h.z*.27;C=mix(C,uK,step(e,.0385)*inside(abs(e-.02)-.019));C*=1.-.16*ribs(atan(h.x,h.z)*26.);}
             else if(uG<3.5){float e=h.y-.026+h.z*.16;float b=step(.128,length(h))*step(0.,h.z)*step(h.y,.05);C=mix(uA,uK,max(b,inside(length(h.xz)-.013)));C=mix(C,D,(1.-b)*line(min(abs(h.x),abs(h.z-h.x*1.2)),.0012)*step(.01,e));}
             else if(uG<4.5){C=mix(uK,vec3(1.),line(h.y-.052+h.z*.22,.0035)*step(length(h),.133));}
-            else C=uK;
+            else if(uG<5.5)C=uK;
+            else{cloth=0.;C=uA;vec2 q=vec2(h.x,h.y-.015);float r=length(q),k=abs(fract(atan(q.x,q.y)*1.9099+.5)-.5)/1.9099*r,g=step(.09,h.z)*max(inside(k-.0045)*step(.158,r),line(r-.166,.0018)*step(.0,h.z));C=mix(C,uK,g);glow=max(glow,g*1.4);}
           }
           C*=1.-.42*vE*cloth; // creux des coutures
           if(cloth>.8)C*=1.+.05*(sin(y*900.)*sin(atan(x,vB.z)*160.))*(1.-smoothstep(.3,1.,fwidth(y*900.)/3.14));
           if(id==1){
             vec3 h=vB-vec3(0.,${HY.toFixed(4)},.002);
             float a=atan(h.x,-h.z)*.121,f=step(h.z,.06);
+            if(uG>5.5){ // un cadran pour visage : deux aiguilles, elles battent la seconde
+              C=uA;vec2 q=h.xy+vec2(0.,.004);float r=length(q),av=step(h.z,-.02),an=atan(q.x,q.y);
+              glass=av*inside(r-.09);C=mix(C,mix(vec3(.008,.02,.03),vec3(.03,.1,.12),smoothstep(-.02,.09,h.y)),glass);
+              float k3=abs(fract(an*.63662+.5)-.5)/.63662*r,k12=abs(fract(an*1.9099+.5)-.5)/1.9099*r;
+              glow=glass*max(inside(k12-.0013)*step(.074,r)*step(r,.083),inside(k3-.0028)*step(.066,r)*step(r,.083));
+              float T=floor(uT)+min(1.,fract(uT)*9.),a1=T*.5236,a2=2.2+T*.0436;vec2 u1=vec2(sin(a1),cos(a1)),u2=vec2(sin(a2),cos(a2));
+              float l1=dot(q,u1),l2=dot(q,u2);
+              glow=max(glow,glass*max(inside(abs(dot(q,vec2(u1.y,-u1.x)))-.0034*(1.-l1*6.))*step(-.012,l1)*step(l1,.066),inside(abs(dot(q,vec2(u2.y,-u2.x)))-.0056*(1.-l2*6.))*step(-.01,l2)*step(l2,.045)));
+              glow=max(glow,glass*inside(r-.0085));
+              C=mix(C,uB,av*line(r-.095,.0042));C=mix(C,uK,glow);
+            }else{
             float d=rbox(vec2(a,h.y+.004),vec2(.1,.037),.034);
             glass=f*inside(d);
             float k=f*line(d-.004,.004);
@@ -591,26 +669,79 @@ function paint({ shell, sub, boot = '#ffffff', accent, pat = 0, metal = 0.04, o 
             glow=glass*inside(length(e*vec2(1.,.52))-.0115);
             C=mix(C,vec3(1.),k*(1.-glass));
             C=mix(C,uK,glow);
+            }
+          }
+          /* Surcouche mythique : la matière de l'arme part des mains et monte jusqu'au milieu du biceps. Son bord n'est jamais droit :
+             éclats de cristal, coulures d'or ou éclaboussures. Le reste de la tenue, et la couleur d'équipe, ne changent pas. */
+          if(uZ.x>.01&&(id==3||((id==2||id==10||(id==11&&y<1.2))&&abs(x)>.13))&&y<1.42){
+            float cote=sign(x),an=atan(x-.2*cote,vB.z),d=y-.75+(x<0.?.05:0.),e,e0,n=bz(vB*vec3(26.,20.,26.));
+            vec2 ro=vec2(cos(an),sin(an));vec4 k=vec4(0.);
+            if(uZ.y<1.5){ // éclats : la frontière suit les facettes, quelques-unes se détachent devant
+              k=cz(vB*24.+vec3(0.,0.,3.));e=uZ.x-d+(k.x-.5)*.23;
+              e=min(e,k.w*.06-.0016+step(.02,e-.06));e0=e;
+            }else if(uZ.y<2.5){ // coulures : de longues langues inégales, et des gouttes en avant
+              float la=bz(vec3(ro*2.6,y*2.2+cote*5.)),fi=bz(vec3(ro*5.5,y*1.5+9.));
+              e=uZ.x-d+(la-.5)*.24+pow(fi,2.5)*.2-.045;e0=e;
+              float go=length(fract(vec2(an*2.6,y*15.))-.5-(vec2(hz(vec3(floor(vec2(an*2.6,y*15.)),2.)),hz(vec3(floor(vec2(an*2.6,y*15.)),5.)))-.5)*.5);
+              float hg=hz(vec3(floor(vec2(an*2.6,y*15.)),8.));
+              e=max(e,(.1+.13*hg-go)*.05-step(e,-.13)-step(hg,.45)); // gouttes
+            }else if(uZ.y>3.5){ // tuiles de céramique : elles se posent une à une
+              vec2 g=vec2(an/6.2832*8.,y*25.);g.x+=.5*mod(floor(g.y),2.);vec2 c=floor(g),f=abs(fract(g)-.5);float yc=(c.y+.5)/25.-.75+(x<0.?.05:0.);
+              c.x=mod(c.x,8.);k.x=hz(vec3(c,cote+3.));k.w=min((.5-f.x)*.037,(.5-f.y)*.04);
+              e0=uZ.x-yc+(k.x-.5)*.24;e=min(e0,.05)*.3;e0=-1.;
+            }else{ // éclaboussures : une vague qui tourne autour du bras, et des gouttelettes
+              e=uZ.x-d+.055*sin(an*2.+y*17.+uT*1.1)+(bz(vec3(ro*3.,y*9.-uT*.25))-.5)*.2;e0=e;
+              vec3 pg=vB*34.;float bg=length(fract(pg)-.5),hg=hz(floor(pg));
+              e=max(e,(.26+.2*hg-bg)*.03-step(e,-.12)-step(hz(floor(pg)+3.),.62));
+            }
+            float w=fwidth(e)+1e-5;
+            mz=smoothstep(-w,w,e);
+            // le bord : une lèvre brillante au-dessus, une ombre portée juste en dessous
+            float bord=smoothstep(.016,0.,e)*mz,omb=smoothstep(-.014,0.,e0)*(1.-mz);
+            C*=1.-.45*omb;
+            vec3 K,L;
+            if(uZ.y<1.5){float a=k.x*.8+k.y*.3+uT*.03+abs(dot(normalize(vNormal),normalize(vViewPosition)))*.7;K=vec3(.7,.72,.92)+vec3(.3,.27,.1)*cos(6.2832*(a+vec3(.02,.36,.6)));K*=K*(.6+.55*k.z);float ar=1.-smoothstep(.015,.05,k.w);K=mix(K,vec3(1.),ar*.7);L=vec3(.85,.5,1.);mzR=.08;mzM=.35;mzE=K*(.1+.5*pow(max(0.,sin(k.y*50.+uT*1.4)),16.));}
+            else if(uZ.y<2.5){K=vec3(1.,.53,.1);L=vec3(1.,.62,.12);mzR=.17+.12*n;mzM=.6;mzE=vec3(1.,.5,.08)*(.16+.55*smoothstep(.93,1.,sin(y*5.-uT*1.5+n*1.4)));}
+            else if(uZ.y>3.5){K=mix(vec3(.74,.79,.82)*(.86+.18*k.x),vec3(.045,.06,.075),step(.8,k.x));L=vec3(.1,1.,.6);mzR=.14;mzM=.03;mzE=vec3(.1,1.,.62)*(1.-smoothstep(.0008,.0034,k.w))*(1.1+.9*smoothstep(.9,1.,sin(y*7.-uT*3.1416)));bord*=.25;}
+            else{K=mix(vec3(.01,.05,.2),vec3(.02,.24,.5),bz(vB*9.+vec3(0.,-uT*.25,0.)));L=vec3(.2,.85,1.);float li=abs(bz(vB*22.+vec3(0.,-uT*.5,uT*.2))-.5);mzR=.1;mzM=.2;mzE=vec3(.15,.75,1.)*(1.-smoothstep(0.,.05,li))*.55;vec3 pk=vB*62.+vec3(0.,-uT*2.2,0.);mzE+=vec3(.6,1.,1.)*step(.9,hz(floor(pk)))*(1.-smoothstep(.1,.3,length(fract(pk)-.5)))*1.2;}
+            C=mix(C,K,mz);mzE=mzE*mz+L*bord*.85;mzM*=mz;
+            cloth*=1.-mz;
           }
           diffuseColor.rgb=C;
         }`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
-        '#include <roughnessmap_fragment>\nroughnessFactor=mix(mix(roughnessFactor,.78,cloth),.12,glass);',
+        '#include <roughnessmap_fragment>\nroughnessFactor=mix(mix(mix(roughnessFactor,.78,cloth),.12,glass),mzR,mz);',
       )
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor*=1.-cloth;')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor*(1.-cloth),mzM,mz);')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat*=1.-cloth*.94;')
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         {float f=1.-abs(dot(normalize(normal),normalize(vViewPosition)));
-         totalEmissiveRadiance+=(diffuseColor.rgb*.75+.1)*pow(max(f,0.),2.6)*mix(.5,.22,cloth)*(1.-glass*.6)+diffuseColor.rgb*.07*(1.-cloth)+uK*glow*.75;}`,
+         totalEmissiveRadiance+=(diffuseColor.rgb*.75+.1)*pow(max(f,0.),2.6)*mix(.5,.22,cloth)*(1.-glass*.6)+diffuseColor.rgb*.07*(1.-cloth)+uK*glow*.75+mzE;}`,
       );
   };
-  m.customProgramCacheKey = () => 'corps3';
+  m.customProgramCacheKey = () => 'corps9';
   m.userData.U = U;
   return m;
+}
+/* Fait gagner ou reculer la matière de l'arme sur les bras. stade : -1 rien, puis 0 à 3. L'arme rangée, elle reflue. */
+const GAGNE = [0.13, 0.27, 0.42, 0.56], // main, avant-bras, coude, milieu du biceps
+  MATIERE = { prisme: 1, dorure: 2, abysse: 3, contretemps: 4 };
+export function contamine(A, style, stade, dt) {
+  const z = A.userData.U.uZ.value,
+    on = style && stade >= 0 && !(style === 'contretemps' && A.userData.U.uO.value === 4), // la tenue de la collection est déjà faite de cette matière
+    m = MATIERE[style] || 0;
+  if (!on && z.x <= 0) return;
+  if (on && z.y !== m) {
+    // autre matière : l'ancienne se retire d'abord
+    if (z.x > 0.05 && z.y) return void (z.x = Math.max(0, z.x - dt * 1.6));
+    z.y = m;
+  }
+  const but = on ? GAGNE[stade] : 0;
+  z.x += Math.max(-dt * 0.9, Math.min(dt * 0.42, but - z.x));
 }
 export function makeBody(root, bones, look) {
   const A = paint(look),

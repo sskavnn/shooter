@@ -299,7 +299,7 @@ export function createNet(g) {
         g.lost('La connexion à la partie a été perdue.');
       },
     );
-    send({ n: N.name, j: null, e: [], f: [], s: null, m: null, wt: null, rd: null, sk: g.skin(), gs: g.fins() });
+    send({ n: N.name, j: null, e: [], f: [], s: null, m: null, wt: null, rd: null, sk: g.skin(), gs: g.fins(), gv: g.lv() });
     lobby.presence({ v: 3, g: code, n: N.name, k: N.M.cfg.mode, vu: N.M.cfg.vu }).catch(() => {});
     g.ui();
     return '';
@@ -408,7 +408,7 @@ export function createNet(g) {
     const L = [...recs.keys()].map((k) => room.ligne(k)).filter((o) => o?.ms != null);
     return L.length ? { ms: Math.round(L.reduce((a, o) => a + o.ms, 0) / L.length), perte: Math.max(...L.map((o) => o.perte)) } : null;
   };
-  N.setSkin = () => N.on && send({ sk: g.skin(), gs: g.fins() });
+  N.setSkin = () => N.on && send({ sk: g.skin(), gs: g.fins(), gv: g.lv() });
   N.create = () => {
     const a = 'abcdefghjkmnprstuvwxyz';
     return N.join(Array.from({ length: 4 }, () => a[Math.floor(Math.random() * a.length)]).join(''), true);
@@ -744,6 +744,7 @@ export function createNet(g) {
     }
   }
   N.remet = (id, p) => push(ev, 60, ['r', id, r2(p[0]), r2(p[1]), r2(p[2])]);
+  N.inspecte = () => N.on && push(ev, 10, ['i']);
   N.fight = () => N.on && N.M.ph === 'play';
 
   // ---------- réception ----------
@@ -757,6 +758,7 @@ export function createNet(g) {
     if (filming() && by && by !== victim && (M.ph === 'play' || lastKill?.n !== M.n)) lastKill = { t: performance.now(), n: M.n, by, victim, part, tm: { ...M.tm } };
     if (filming() && MODES[M.mode].back && by && by !== victim && M.tm[by] !== M.tm[victim]) pend.push({ t: performance.now(), n: M.n, by, victim, part, key, play: M.ph === 'play', tm: { ...M.tm } });
     if (by === me) g.killed(recs.get(victim)?.bot, head);
+    if (by && by !== victim) g.finale(victim, by, by === me ? g.P.w : recs.get(by)?.buf.at(-1)?.w ?? 0);
     g.kill({
       by: by && by !== victim ? nameOf(by) : '',
       victim: nameOf(victim),
@@ -857,6 +859,7 @@ export function createNet(g) {
         r.gk = gk;
         r.gs = readFins(q.gs);
       }
+      r.gv = Array.from({ length: 4 }, (_, i) => num(q.gv?.[i], 0, 53) | 0);
       if (q.m) readMatch(q.m, p.peer);
       r.cache = !!q.hid;
       const s = dec(q.s);
@@ -886,6 +889,7 @@ export function createNet(g) {
           if (a[1] === 'h' && BT.moi && typeof a[2] === 'string' && a[2].startsWith('B:'))
             g.blesse(a[2], num(a[3], 0, 200), PARTS[a[4]] || 'body', { x: num(a[6], -1, 1), y: 0, z: num(a[7], -1, 1) }, p.peer, a[5]);
           else if (a[1] === 'k') BT.moi && g.elimine(a[2]);
+          else if (a[1] === 'i') r.bot && (r.bot.insT = 0); // il inspecte son arme
           else if (a[1] === 'h' && a[2] === me && N.fight() && (N.M.tm[p.peer] ?? -1) !== N.team) {
             const part = PARTS[a[4]] || 'body';
             g.damaged(num(a[3], 0, 200), part, r, { x: num(a[6], -1, 1), y: 0, z: num(a[7], -1, 1) });
@@ -963,6 +967,7 @@ export function createNet(g) {
     const lw = r.kit.includes(q.kt % 10) && q.kt % 10 ? q.kt % 10 : r.kit[1];
     if (!film) b.kit = r.kit;
     g.dress(b, r.sk || 0, !N.live ? 0 : b.team === N.team ? 1 : 2, r.kit.includes(q.w) ? q.w : 0, r.gs, r.kit, lw);
+    b.m.lv = r.gv;
     const dead = q.mode === 'dead';
     if (film) b.gone = dead;
     else if (dead && b.alive) g.fall(b, q.out);
@@ -1076,6 +1081,7 @@ export function createNet(g) {
       else if (a[1] === 'x') {
         b.diedT = t;
         if (b.alive) g.fall(b);
+        g.finale(b.id, a[3], a[3] === me ? g.P.w : recs.get(a[3])?.buf.at(-1)?.w ?? 0);
         g.mortBot(b, String(a[3]), a[4] === PARTS.indexOf('head'));
       }
     }

@@ -59,6 +59,10 @@ import { createLobby } from './lobby.js';
 import { createPrefs, sensRow, SKINS } from './prefs.js';
 import { createStash } from './stash.js';
 import { makeGun, OPT, OEIL } from './guns.js';
+import { TPS, FINISH } from './skins.js';
+import { finale, majFinales, TRACE, INSP, GAINS, STADES, nivDe, stadeDe } from './mythe.js';
+import { vue } from './inspecte.js';
+import * as Pas from './traces.js';
 import { createMenu } from './menu.js';
 import { createHud } from './hud.js';
 import { createReel } from './reel.js';
@@ -215,6 +219,8 @@ function wear() {
   }
   P.m = pm = makeMan(scene, { accent: '#19c3e6', ...SKINS[X.skin] });
   pm.fins = STASH.fins();
+  majLv();
+  setTimeout(() => WEAPONS.forEach((_, i) => legDe(pm, i))); // sons des légendaires chargés d'avance
   setKit(pm, P.kit, P.lw);
   setGun(pm, WEAPONS[P.w]);
 }
@@ -268,7 +274,7 @@ const X = createPrefs({
   preview: (on, tab) => {
     showMe = on;
     showGun = on && tab !== 'tenue';
-    if (on) STASH.draw();
+    if (on) STASH.draw(), X.draw();
   },
 });
 // réglages de la page Image et Son, appliqués tout de suite
@@ -368,7 +374,7 @@ function takeShots() {
   rd.setScissor(0, 0, w, h);
   while (thumbs.q.length && performance.now() - t0 < 14) {
     const o = thumbs.q.shift(),
-      g = makeGun(WEAPONS[o.w].id, o.f),
+      g = makeGun(WEAPONS[o.w].id, o.f, true),
       [d, z, y] = SHOT[o.w];
     thumbs.sc.add(g);
     thumbs.cam.position.set(d * 0.97, y + d * 0.16, z - d * 0.2);
@@ -379,6 +385,7 @@ function takeShots() {
     thumbs.got.set(o.k, u);
     o.cb.forEach((c) => c(u));
     thumbs.sc.remove(g);
+    g.userData.libere?.();
   }
   rd.setScissorTest(false);
   rd.setViewport(0, 0, rd.domElement.width / pr, rd.domElement.height / pr);
@@ -389,8 +396,18 @@ const STASH = createStash({
   S,
   feed: (v) => HUD.coin(v),
   snap: snapGun,
+  solo: () => !NET?.on,
+  onLv(w, a, b) {
+    majLv();
+    NET.setSkin();
+    const n = FINISH[STASH.fins()[w]].n;
+    if (nivDe(b) > nivDe(a)) toast(nivDe(b) > 4 ? n + ' devient mythique' : n + ' · niveau ' + nivDe(b), 'Débloqué : ' + GAINS[nivDe(b) - 1].toLowerCase());
+    else if (nivDe(b) > 3) feed(n + ' s’éveille · ' + stadeDe(b) + ' sur ' + STADES, 'good');
+  },
   onEquip() {
     pm.fins = STASH.fins();
+    majLv();
+    WEAPONS.forEach((_, i) => legDe(pm, i));
     if (showGun && !started && P.kit.includes(STASH.weapon())) P.w = STASH.weapon();
     setKit(pm, P.kit, P.lw);
     setGun(pm, WEAPONS[P.w]);
@@ -398,6 +415,8 @@ const STASH = createStash({
   },
   onKit: () => takeKit(),
 });
+X.permis = (s) => !s.col || STASH.aCollection();
+X.seul = () => !NET?.on;
 const sayK = (t) => t.replace(/\{(\w+)\}( ·)?/g, (_, c) => '[' + X.key(c) + ']');
 const say = (t) => t.replace(/\{(\w+)\}/g, (_, c) => X.key(c)); // consignes : touche réelle du joueur
 let showMe = false,
@@ -446,7 +465,7 @@ let M0 = false,
   started = false,
   scoped = false;
 // Les touches arrivent ici déjà traduites : le jeu ne connaît que les noms d'origine (voir prefs.js)
-const ACT = new Set(['Space', 'Tab', 'ShiftLeft', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyF', 'KeyC', 'KeyR', 'KeyQ', 'KeyX', 'KeyZ', 'KeyT', 'KeyV', 'KeyG', 'KeyB', 'Digit1', 'Digit2', 'Digit3', 'WheelUp', 'WheelDown']); // prettier-ignore
+const ACT = new Set(['Space', 'Tab', 'ShiftLeft', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyF', 'KeyC', 'KeyR', 'KeyQ', 'KeyX', 'KeyZ', 'KeyT', 'KeyV', 'KeyG', 'KeyB', 'KeyY', 'Digit1', 'Digit2', 'Digit3', 'WheelUp', 'WheelDown']); // prettier-ignore
 function press(c, again) {
   if (c === 'Tab') {
     if (NET.on) tabHeld = true;
@@ -1389,6 +1408,18 @@ function player(dt, pd) {
     P.lrCd = C.rollWin + 0.35;
   }
   P.melCd -= pd;
+  if (!NPC) {
+    const calme = P.st === 'move' && P.g && P.rel <= 0 && P.melT >= 1 && !M2 && !M0 && hsp() < 7 && P.hurtT > 0.3 && !(P.combat > 0.4 && P.cd > 0);
+    if (P.insp >= 0 && (!calme || (P.insp += dt / P.inspT) >= 1)) P.insp = -1;
+    if (hit.has('KeyY') && calme && !(P.insp >= 0)) {
+      const l = mythe(pm, P.w, 5);
+      P.insp = 0;
+      P.inspT = INSP(l);
+      P.combat = 0;
+      S.inspect(l, wpn().id);
+      NET.inspecte();
+    }
+  }
   if (hit.has('KeyX') && P.melCd <= 0 && ['move', 'slide', 'vault', 'wallrun'].includes(P.st)) {
     // 1 : en l'air, 2 : depuis une course au mur, la jambe balaie du mur vers le vide, 3 : en glissade, le pied part vers le haut
     P.kick = P.st === 'wallrun' ? 2 : P.st === 'slide' ? 3 : P.st === 'vault' || (P.st === 'move' && !P.g && P.coy <= 0) ? 1 : 0;
@@ -2734,6 +2765,22 @@ const stName = () => (P.st === 'move' && !P.g && P.coy < 0.02 ? 'air' : P.st);
 
 // ---------- armes et balles ----------
 const shots = [];
+// finition légendaire portée par cette arme, s'il y en a une : elle a sa voix et ses gestes
+const legDe = (m, w) => {
+  const l = FINISH[m?.fins?.[w]]?.leg;
+  if (l) A.legendes();
+  return l;
+};
+// ce que cette arme a débloqué : n est le niveau demandé
+const mythe = (m, w, n) => (nivDe(m?.lv?.[w]) >= n ? legDe(m, w) : null);
+// l'effet d'élimination du tireur, sur le corps touché
+function finit(b, m, w) {
+  const l = mythe(m, w, 3);
+  if (l && b.m) finale(scene, b.m, l, (x, z, y) => groundAt(x, z, y), () => (b === P ? P.st !== 'dead' : b.alive));
+}
+function majLv() {
+  pm.lv = STASH.lv();
+}
 const wpn = () => WEAPONS[P.w],
   wpnOf = (b) => WEAPONS[b.w];
 let gerR = 60,
@@ -2754,14 +2801,14 @@ function swap(i) {
   P.cd = T + (P.wait[i] || 0);
   P.chT = P.wait[i] ? P.cd : 0;
   setGun(pm, WEAPONS[i], undefined, T);
-  S.draw();
+  S.draw(legDe(pm, i));
 }
 function reload() {
   const w = wpn();
   if (w.single || P.rel > 0 || P.ammo[P.w] >= w.mag) return;
   if (P.st === 'hang') return feed('Suspendu : impossible de recharger');
   P.rel = 1;
-  S.reload(w.id, w.reload);
+  S.reload(w.id, w.reload, legDe(pm, P.w));
 }
 function aimPoint() {
   const d = V(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)),
@@ -2909,6 +2956,7 @@ const peutTirer = () =>
   !(P.st === 'flip' && P.t < P.fl.T * 0.75) &&
   !(P.st === 'hang' && P.t < 0.2) &&
   !spinning();
+let trN = 0;
 function fire() {
   const w = wpn();
   if (!armed()) {
@@ -2938,7 +2986,7 @@ function fire() {
   if (wall.box && wall.t < mz.distanceTo(sh) - 0.02) {
     const e = sh.clone().addScaledVector(mz.clone().sub(sh).normalize(), wall.t);
     Fx.burst(e, 5, '#ffd9a0', 2);
-    S[w.id]();
+    S[w.id](legDe(pm, P.w));
     pm.rec = 1;
     return;
   }
@@ -2950,9 +2998,11 @@ function fire() {
     if (q) mz.copy(sh).addScaledVector(v, Math.max(0, q.t - 0.05)); // canon dans l'ennemi : le tir part de plus près
   }
   stats.shot++;
+  trN++;
   const sp = spread(w);
   P.flow = 0;
   const fan = w.pellets > 1 ? gerbe(d, sp, w.pellets) : null,
+    tr = TRACE[mythe(pm, P.w, 2)], // traçantes de la finition
     grp = fan && new Map(), // plombs de ce tir déjà logés dans la tête de chacun
     dirs = [];
   for (let i = 0; i < w.pellets; i++) {
@@ -2976,8 +3026,10 @@ function fire() {
       life: 1.4,
       gone: 0,
       trail: w.scope ? 9 : 2.6,
-      w: w.scope ? 0.028 : 0.018,
-      c: '#ffe6b8',
+      w: (w.scope ? 0.028 : 0.018) * (tr ? 1.5 : 1),
+      c: tr ? tr.c[(trN + i) % tr.c.length] : '#ffe6b8',
+      leg: tr,
+      p0: tr && i < 3 ? mz.clone() : null,
       dmg: w.dmg,
       wp: w,
       head: w.head,
@@ -2991,11 +3043,11 @@ function fire() {
     NET.shot(P.w, d, scoped ? (P.scT < 0.3 ? 2 : 1) : 0);
     P.inv = 0; // tirer met fin à la protection
   }
-  S[w.id]();
+  S[w.id](legDe(pm, P.w));
   pm.rec = 1;
   pm.recoil = 1;
   fpv.hit = 1;
-  Fx.muzzle(mz, d, w.id, { at: pm.muzzle[0], fp: fpv.on, ads: fpv.on && aimAmt > 0.5, scope: scoped });
+  Fx.muzzle(mz, d, w.id, { at: pm.muzzle[0], fp: fpv.on, ads: fpv.on && aimAmt > 0.5, scope: scoped, feu: TRACE[mythe(pm, P.w, 2)]?.feu });
   if (!w.bolt && !w.chamber) ejecte(pm, w.id, P.v); // au verrou et à la pompe, la douille sort quand on les tire
   kick += w.kick;
   pitch = Math.min(1.15, pitch + w.kick * 0.55);
@@ -3049,6 +3101,11 @@ function bullets(dt, mine) {
     shots.splice(i, 1);
     const e = s.p,
       dist = e.distanceTo(cam.position);
+    if (s.leg) {
+      // la balle laisse un fil de lumière et marque l'impact à ses couleurs
+      if (s.p0) Fx.beam(s.p0, e.clone(), s.c, 0.011, { l: 0.28, al: 0.4, tb: 0.9, ta: 0.05 });
+      Fx.burst(e, s.wp?.pellets > 1 ? 2 : 4, s.leg.eclat[trN % 2], 2.4, { s: 0.022 });
+    }
     if (h.who === P) {
       if (s.from !== P && !s.ghost) {
         const z = ZONE[h.part];
@@ -3518,7 +3575,7 @@ const styleNow = () =>
                 ? 'plein saut'
                 : null;
 function reward(name, head, st, net) {
-  STASH.kill({ net, head, fig: !!st });
+  STASH.kill({ net, head, fig: !!st, w: P.w });
   P.hp = Math.min(100, P.hp + C.killHeal);
   if (C.btOn) P.adr = Math.min(100, P.adr + (st ? C.adrStyle : C.adrKill));
   HUD.style(name, { head, fig: st });
@@ -3609,9 +3666,11 @@ function hitBot(b, s, part, e) {
   if (b.hp > 0) return;
   b.alive = false;
   mark('kill');
-  S.kill();
+  S.kill(legDe(pm, P.w), STASH.combo().n + 1);
   feelKill(part === 'head');
   Ph.ragdoll(b.m, { x: b.v.x * 0.6, y: 0, z: b.v.z * 0.6 }, s.d, part, RAGK[s.wid] ?? 1);
+  if (!s.melee) finit(b, pm, P.w);
+  STASH.eveille(P.w, 0);
   b.resp = 1.8;
   feed(b.name + ' · ' + (b.nh > 1 ? fr(now - b.t0, 2) + ' s, ' : '') + b.nh + (b.nh > 1 ? ' impacts' : ' impact'), 'good');
 }
@@ -3875,12 +3934,14 @@ function blesse(b, d, part, dir, by, wid) {
   b.sph = [];
   Ph.ragdoll(b.m, { x: b.v.x * 0.6, y: 0, z: b.v.z * 0.6 }, V(dir.x, 0, dir.z), part, RAGK[wid] ?? 1);
   mortDeBot(b, by, part === 'head');
+  const tueur = by === monId() ? P : bots.find((q) => q.id === by);
+  if (tueur) finit(b, tueur === P ? pm : tueur.m, tueur === P ? P.w : tueur.wi);
   NET.bots.mort(b.i, by, part);
 }
 function mortDeBot(b, by, tete) {
   if (by === monId()) {
     mark('kill');
-    S.kill();
+    S.kill(legDe(pm, P.w), STASH.combo().n + 1);
     feelKill(tete);
     reward(b.name, tete, b.style);
     arena.k++;
@@ -4388,7 +4449,7 @@ function eyeFP(dt) {
   }
   /* Au pistolet : toujours une seule main, l'arme longue dans la gauche, comme vu de dos. La main gauche ne se libère que
      pour recharger ou s'accrocher : l'arme longue passe alors dans le dos. */
-  const porte = !long && !!pm.kit && P.rel <= 0 && !FPOFF.has(st) && !['corner', 'barre', 'hang'].includes(st);
+  const porte = !long && !!pm.kit && P.rel <= 0 && !(P.insp >= 0) && !FPOFF.has(st) && !['corner', 'barre', 'hang'].includes(st);
   if (porte) {
     two = 0;
     l.lerp(V(-0.27 + Math.sin(ph) * 0.006 * amp + f.sx * 0.6, -0.335 - Math.abs(Math.cos(ph)) * 0.012 * amp + f.sy * 0.5 + f.vy * 0.8 + Math.sin(f.t * 1.7 + 0.6) * 0.003 - 0.035 * a, 0.37 - 0.02 * a), 1 - run); // prettier-ignore
@@ -4444,6 +4505,19 @@ function eyeFP(dt) {
     g.y += 0.09 * c;
     if (vide && long && w.id === 'fusil') o_.z -= 0.02 * sm((q - 0.7) / 0.06) * (1 - sm((q - 0.79) / 0.05));
     two = 1;
+  }
+  if (P.insp >= 0) {
+    // inspection : l'enchaînement est décrit dans inspecte.js ; les chocs de la main se sentent dans l'arme
+    f.iv = vue(mythe(pm, P.w, 5), P.insp, !long);
+    f.ie = f.iv.e;
+    f.iv.c = pm.rcP?.choc || 0;
+  } else f.ie = (f.ie || 0) * Math.exp(-16 * dt); // interrompue : elle s'efface au lieu de sauter
+  if (f.ie > 0.002 && f.iv) {
+    const { o: io, g: ig, u: iu, c } = f.iv;
+    L3(o_, io.x - 0.006 * c, io.y - 0.012 * c, io.z, f.ie);
+    L3(g, ig.x, ig.y + 0.05 * c, ig.z, f.ie);
+    L3(u, iu.x + 0.05 * c, iu.y, iu.z, f.ie);
+    if (P.insp >= 0) two = 1;
   }
   if (P.melT < 1 && !P.kick) {
     // coup de crosse : armé vers l'épaule, puis la crosse passe devant ; mêmes instants que vu de dos
@@ -4532,6 +4606,7 @@ function eyeFP(dt) {
     d: W3(g).normalize(),
     u: W3(u).normalize(),
     lh: W3(l, 1),
+    vise: a,
     two,
     lg: porte && (!pm.sw || pm.sw.t > pm.sw.T * 0.45) && (pm.f2 ?? 1) < 0.6 && !(pm.tucked > 0.5),
     eye: f.e.clone(),
@@ -4610,6 +4685,8 @@ function etat(pd, vue) {
     bo: P.bo || 0,
     top: P.bTop || 0,
     reload: P.rel,
+    insp: P.insp ?? -1,
+    leg: P.insp >= 0 && !!mythe(pm, P.w, 5),
     empty: !wpn().single && P.ammo[P.w] <= 0,
     bolt: wpn().bolt ? P.boltT / BOLT : 0,
     mel: P.melT,
@@ -4636,6 +4713,7 @@ function pose(pd) {
   for (const id in pm.guns) if (id !== pm.wid) pm.guns[id][0].visible = (!fpv.on || (!!fpv.s?.lg && pm.at?.[id] === 'L')) && !!pm.kit?.includes(id); // les armes du dos ne passent pas devant l'œil
   vidange(pm, P.v);
   pSph = hitSpheres(pm);
+  tracePas(pm, hsp());
   if (pm.foot) {
     pm.foot = 0;
     if ((mode === 'wallrun' || mode === 'wallclimb') && P.wn) {
@@ -4769,7 +4847,7 @@ export function tick(dt) {
     if (w.bolt && P.boltT < BOLT) {
       const o = P.boltT;
       P.boltT += dt * (P.caught ? P.slowK : 1);
-      if (o < 0.14 && P.boltT >= 0.14) S.bolt();
+      if (o < 0.14 && P.boltT >= 0.14) S.bolt(legDe(pm, P.w));
       if (o < 0.3 && P.boltT >= 0.3) ejecte(pm, 'sniper', P.v);
     }
     const can = peutTirer();
@@ -4825,13 +4903,18 @@ export function tick(dt) {
       const rl = b.alive && b.s?.reload > 0;
       if (rl && !b.rl0 && !pal(b)) {
         const d = Math.hypot(b.p.x - P.p.x, b.p.z - P.p.z); // il recharge : c'est le moment
-        if (d < 16) heard(b.p, () => S.reloadAt(WEAPONS[b.wi].id, WEAPONS[b.wi].reload, d), 1.3);
+        if (d < 16) heard(b.p, () => S.reloadAt(WEAPONS[b.wi].id, WEAPONS[b.wi].reload, d, legDe(b.m, b.wi)), 1.3);
       }
       b.rl0 = rl;
       b.melT += b.pdt / MEL;
       if (b.s) b.s.mel = b.melT;
+      if (b.insT != null && (b.insT += b.pdt / INSP(mythe(b.m, b.wi, 5))) >= 1) b.insT = null;
+      if (b.s) b.s.leg = !!mythe(b.m, b.wi, 5);
+      if (b.s) b.s.insp = b.insT != null && !b.s.combat && !(b.s.reload > 0) ? b.insT : -1;
     } else if (b.npc) joueBot(b, dt);
     else dummy(b, dt);
+  majFinales(dt);
+  Pas.update(dt, traceVue);
   for (const b of bots) {
     if (b.dummy) continue;
     if (b.npc) crosseBot(b);
@@ -4839,7 +4922,7 @@ export function tick(dt) {
       const rl = b.alive && b.rel > 0;
       if (rl && !b.rl0) {
         const d = Math.hypot(b.p.x - P.p.x, b.p.z - P.p.z);
-        if (d < 16) heard(b.p, () => S.reloadAt(wpnOf(b).id, wpnOf(b).reload, d), 1.3);
+        if (d < 16) heard(b.p, () => S.reloadAt(wpnOf(b).id, wpnOf(b).reload, d, legDe(b.m, b.w)), 1.3);
       }
       b.rl0 = rl;
     }
@@ -4851,6 +4934,7 @@ export function tick(dt) {
     if (b.alive && b.s) {
       poseMan(b.m, b.s, b.pdt);
       lod(b.m, (Math.hypot(b.p.x - cam.position.x, b.p.z - cam.position.z) * cam.fov) / 70); // la lunette rapproche
+      tracePas(b.m, Math.hypot(b.v.x, b.v.z));
       moveSnd(b);
       vidange(b.m, b.v);
       b.sph = hitSpheres(b.m);
@@ -5101,6 +5185,7 @@ function hud(dt) {
   } else mv.classList.remove('v');
 }
 export function render(dt) {
+  TPS.value = now % 3600;
   takeShots();
   const film = !!REEL?.on;
   for (const m of [pm, ...bots.map((b) => b.m)]) showHit(m, X.hit && !NET.on && started);
@@ -5197,6 +5282,36 @@ const heard = (p, fn, up = 0) => {
   q.applyQuaternion(_hq.copy(cam.quaternion).invert());
   A.from({ x: q.x, y: q.y, z: q.z, d: l, occ: occ ? 1 : 0 }, fn);
 };
+/* Traces de pas : seulement avec une arme Contretemps en main, ou la tenue Cadran.
+   Même règle que le son des pas : en marchant doucement ou accroupi, on n'en laisse aucune. */
+function tracePas(m, v) {
+  const e = m.pas;
+  if (!e) return;
+  m.pas = null;
+  if (v < 3.4) return;
+  const w = WEAPONS.findIndex((q) => q.id === m.wid),
+    l = FINISH[m.fins?.[w]]?.leg === 'contretemps' || m.A.userData.U.uO.value === 4,
+    y = (m === pm ? P.p : bots.find((b) => b.m === m)?.p)?.y;
+  if (l && y != null) Pas.pose(m, e, (x, z) => groundAt(x, z, y + 0.35));
+}
+// un adversaire caché ne doit pas être trahi par ses traces : on ne les voit que si on le voit
+const traceVue = (m) => {
+  if (m === pm) return true;
+  const b = bots.find((q) => q.m === m);
+  if (!b || !b.alive) return false;
+  if (pal(b)) return true;
+  if (now - (b.tvT ?? -9) > 0.09) {
+    b.tvT = now;
+    const c = cam.position,
+      voit = (h) => {
+        const d = V(b.p.x - c.x, b.p.y + h - c.y, b.p.z - c.z),
+          l = d.length();
+        return l < 0.5 || ray(c, d.divideScalar(l), l).t > l - 0.35;
+      };
+    b.tv = voit((b.h || 1.8) * 0.6) || voit((b.h || 1.8) * 0.92);
+  }
+  return b.tv;
+};
 // ce qu'on entend d'un autre joueur qui bouge : pas, réception, glissade. Accroupi ou lunette levée, il est silencieux.
 function moveSnd(b) {
   const foot = b.m.foot,
@@ -5248,6 +5363,7 @@ function world(m) {
   Ph.setStatic(B);
   Ph.hideProps(() => true, !!m);
   Fx.clearDecals();
+  Pas.vide();
   shots.length = 0;
   for (const q of new Set(bots.filter((b) => !b.net).map((b) => b.zone))) delBots(q);
   drill.on = run.on = false;
@@ -5409,7 +5525,7 @@ function netShot(b, w, d, list = shots, sp) {
       trail: W_.scope ? 9 : pal(b) ? 2.6 : 4.2,
       w: W_.scope ? 0.034 : pal(b) ? 0.022 : 0.032,
       hot: 1.25,
-      c: pal(b) ? '#9fe8df' : '#ff5210',
+      c: pal(b) ? TRACE[mythe(b.m, w, 2)]?.c[i % 2] || '#9fe8df' : '#ff5210', // un adversaire garde toujours la couleur d'alerte
       dmg: b.npc ? W_.dmg : 0,
       wp: W_,
       wid: W_.id,
@@ -5425,11 +5541,11 @@ function netShot(b, w, d, list = shots, sp) {
     when = Math.min(Math.max(t_ + (W_.rate > 3 ? 0.03 : 0), due), t_ + 0.22);
   b.sndW = w;
   b.sndT = when;
-  heard(b.p, () => S.enemy(Math.hypot(b.p.x - P.p.x, b.p.z - P.p.z), W_.id, when - t_), 1.3);
+  heard(b.p, () => S.enemy(Math.hypot(b.p.x - P.p.x, b.p.z - P.p.z), W_.id, when - t_, legDe(b.m, w)), 1.3);
   if (!W_.bolt && !W_.chamber) ejecte(b.m, W_.id, b.v);
   b.m.rec = 1;
   b.boltT = 0;
-  Fx.muzzle(mz, n, W_.id, { at: b.m.muzzle[0], fp: !!b.eyes, ads: b.eyes > 0.5, scope: !!b.eyes && b.lun });
+  Fx.muzzle(mz, n, W_.id, { at: b.m.muzzle[0], fp: !!b.eyes, ads: b.eyes > 0.5, scope: !!b.eyes && b.lun, feu: TRACE[mythe(b.m, w, 2)]?.feu });
   if (!b.eyes) Fx.star(mz, mz.distanceTo(cam.position), pal(b) ? '#c8fff4' : '#ffb060', W_.scope ? 0.12 : 0.07);
 }
 const NET = createNet({
@@ -5456,6 +5572,7 @@ const NET = createNet({
   },
   view: () => X.view,
   world(m, bt, live, vue) {
+    if (live) STASH.partie(), majLv(); // l'éveil repart de zéro à chaque match
     vueM = vue || null;
     world(m);
     // mêmes règles pour tous ; au hub on s'entraîne avec celles du solo
@@ -5475,6 +5592,9 @@ const NET = createNet({
   },
   enter() {
     leaveVisit();
+    if (!X.vraie()) wear(); // fin des essais
+    pm.fins = STASH.fins();
+    majLv();
     // une seule règle pour tous : les réglages personnels sont mis de côté
     solo = { ...C };
     Object.assign(C, DEF);
@@ -5502,6 +5622,8 @@ const NET = createNet({
     const b = bots.find((q) => q.npc && !q.net && q.id === id);
     if (b) blesse(b, d, part, dir, by, WEAPONS[w]?.id);
   },
+  finale: (v, by, w) => { const o = v === NET.moi ? P : bots.find((q) => q.id === v), k = by === NET.moi ? pm : bots.find((q) => q.id === by)?.m; if (o && k) finit(o === P ? { m: pm, get alive() { return P.st !== 'dead'; } } : o, k, w); }, // prettier-ignore
+  lv: () => STASH.lv(),
   tirBot: tirDeBot,
   elimine: (i) => { const b = bots.find((q) => q.npc && q.i === i); if (b) CERV.elimine(b); },
   mortBot: (b, by, tete) => mortDeBot(b, by, tete),
@@ -5553,7 +5675,7 @@ const NET = createNet({
   },
   killed(b, head) {
     mark('kill');
-    S.kill();
+    S.kill(legDe(pm, P.w), STASH.combo().n + 1);
     feelKill(head);
     reward(b?.name || 'Adversaire', head, b?.style, true);
   },
@@ -5608,7 +5730,7 @@ const filmIn = () => {
     punch() {
       btPop = 0;
       btPopK = 0.8;
-      S.kill();
+      S.kill(legDe(pm, P.w), STASH.combo().n + 1);
     },
     place: () => MAPS[NET.M.map].n,
     hint(suite) {
@@ -5873,6 +5995,7 @@ async function boot() {
   } catch {}
   W.build(scene, base);
   Fx.init(scene);
+  Pas.init(scene);
 Fx.onTink((q) => {
   const d = Math.hypot(q.x - P.p.x, q.y - P.p.y, q.z - P.p.z);
   if (q.id !== undefined && d < 9) heard(q, () => S.tink(q.id, d));
@@ -5977,6 +6100,11 @@ if (TEST)
       hitNpc,
       setBots,
       CERV,
+      STASH,
+      Pas,
+      wear,
+      SKINS_N: SKINS.length - 1,
+      majLv,
       CARNET,
       incarne,
       arme: (b, dt) => incarne(b, () => armeBot(dt)),

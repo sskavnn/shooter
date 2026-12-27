@@ -9,3 +9,5 @@ Sources, toutes en CC0 (domaine public, aucun crédit obligatoire) :
 - **Kenney**, Impact Sounds et RPG Audio : pas, impacts, verre, tissu. https://kenney.nl
 
 Le reste (douilles, balle qui frôle, ralenti, laser, sons de menu) est fabriqué pour le jeu.
+
+`legendes.flac`, repéré par `js/sonsleg.js` : sons des armes légendaires, entièrement fabriqués pour le jeu.

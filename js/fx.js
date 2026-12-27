@@ -586,8 +586,9 @@ const SOUFFLE = {
 const chauds = new Map(); // canons encore chauds : un filet de fumée après une rafale
 /* p : bouche, d : direction, at : bouche vivante (elle suit l'arme), fp : vu par le tireur, ads : dans son viseur.
    Dans le viseur, le souffle s'écarte et s'éteint plus vite : la cible reste lisible. */
-export function muzzle(p, d, id = 'fusil', { at = null, fp = false, ads = false, scope = false } = {}) {
-  const q = SOUFFLE[id] || SOUFFLE.fusil,
+export function muzzle(p, d, id = 'fusil', { at = null, fp = false, ads = false, scope = false, feu = null } = {}) {
+  const [C1, C2, C3] = feu || ['#fff6dc', '#ffb04a', '#ff9a3c'],
+    q = SOUFFLE[id] || SOUFFLE.fusil,
     D = V3(d.x, d.y, d.z).normalize(),
     X = V3(-D.z, 0, D.x).normalize(),
     Y = V3().crossVectors(X, D),
@@ -600,9 +601,9 @@ export function muzzle(p, d, id = 'fusil', { at = null, fp = false, ads = false,
   if (scope) return;
   // flammes : cœur blanc, halo orangé, langue devant, jets par les évents
   const at_ = (k) => o.clone().addScaledVector(D, k);
-  nuee(1, at_(0.03), null, { c: '#ffb04a', s: q.f * v * 1.15, s2: q.f * v * 1.5, a: 0.85, l: 0.055, k: 0, real: true, hot: 1.4 });
-  nuee(1, at_(0.02), null, { c: '#fff6dc', s: q.f * v * 0.55, s2: q.f * v * 0.4, a: 1, l: 0.045, k: 0, real: true, hot: 2 });
-  nuee(2, at_(0), null, { c: '#ff9a3c', s: q.f * v * 0.42, s2: q.f * v * 0.55, a: 0.9, l: 0.055, k: 0, real: true, hot: 1.5, ax: D, L: q.t * v * (0.8 + Math.random() * 0.5) });
+  nuee(1, at_(0.03), null, { c: C2, s: q.f * v * 1.15, s2: q.f * v * 1.5, a: 0.85, l: 0.055, k: 0, real: true, hot: 1.4 });
+  nuee(1, at_(0.02), null, { c: C1, s: q.f * v * 0.55, s2: q.f * v * 0.4, a: 1, l: 0.045, k: 0, real: true, hot: 2 });
+  nuee(2, at_(0), null, { c: C3, s: q.f * v * 0.42, s2: q.f * v * 0.55, a: 0.9, l: 0.055, k: 0, real: true, hot: 1.5, ax: D, L: q.t * v * (0.8 + Math.random() * 0.5) });
   const [jl, jb, jn] = q.j,
     a0 = id === 'pompe' ? Math.random() * 6.28 : 0;
   for (let i = 0; i < jn; i++) {
@@ -610,7 +611,7 @@ export function muzzle(p, d, id = 'fusil', { at = null, fp = false, ads = false,
     const a = id === 'pompe' ? a0 + (i / jn) * 6.28 : [0, Math.PI, Math.PI / 2, i % 2 ? Math.PI * 0.86 : 0.45][i],
       J = X.clone().multiplyScalar(Math.cos(a)).addScaledVector(Y, Math.sin(a)).addScaledVector(D, -jb).normalize(),
       l = jl * v * (0.75 + Math.random() * 0.5);
-    nuee(2, at_(-0.03), null, { c: '#ffc36b', s: l * 0.24, s2: l * 0.34, a: 0.85, l: 0.05, k: 0, real: true, hot: 1.4, ax: J, L: l });
+    nuee(2, at_(-0.03), null, { c: feu ? C2 : '#ffc36b', s: l * 0.24, s2: l * 0.34, a: 0.85, l: 0.05, k: 0, real: true, hot: 1.4, ax: J, L: l });
     nuee(2, at_(-0.03), J.clone().multiplyScalar(1.6), { c: '#f2f8ff', s: l * 0.24, s2: l * 0.62, a: 0.5 * al, l: 0.17, ax: J, L: l * 1.5, drag: 0.86 });
   }
   // fumée : elle part avec la balle, freine d'un coup, puis monte
@@ -620,7 +621,7 @@ export function muzzle(p, d, id = 'fusil', { at = null, fp = false, ads = false,
   }
   if (q.o) nuee(3, at_(0.1), D.clone().multiplyScalar(2), { c: '#ffffff', s: 0.06, s2: q.o * v, a: 0.42 * al, l: 0.12, k: 0.25, real: true });
   for (let i = 0; i < q.e; i++)
-    emit(at_(0.04), D.clone().multiplyScalar(5 + Math.random() * 9).add(V3(r(2.4), r(2.4), r(2.4))), { c: i % 2 ? '#ffd98a' : '#ffa53c', s: fp ? 0.007 : 0.012, l: 0.09 + Math.random() * 0.12, g: 5, drag: 0.93, sz: 2.2 }); // prettier-ignore
+    emit(at_(0.04), D.clone().multiplyScalar(5 + Math.random() * 9).add(V3(r(2.4), r(2.4), r(2.4))), { c: feu ? (i % 2 ? C2 : C3) : i % 2 ? '#ffd98a' : '#ffa53c', s: fp ? 0.007 : 0.012, l: 0.09 + Math.random() * 0.12, g: 5, drag: 0.93, sz: 2.2 }); // prettier-ignore
   // souffle au sol : la poussière s'écarte en rond quand le canon est bas
   const gy = groundAt(o.x, o.z, o.y + 0.1),
     h = o.y - gy;

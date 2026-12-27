@@ -15,6 +15,7 @@ export const SKINS = [
   { n: 'Pastèque', sub: '#ff5d78', shell: '#3fbf6a', boot: '#ffffff', accent: '#c9f7b8', pat: 1, o: 2, g: 2 },
   { n: 'Cosmo', sub: '#4fe3ff', shell: '#5a35d6', boot: '#ffffff', accent: '#ff6ad0', pat: 4, o: 1, g: 1 },
   { n: 'Vanille', sub: '#fff1cf', shell: '#b98cff', boot: '#fffaf0', accent: '#ffb35c', o: 3, g: 4 },
+  { n: 'Cadran', sub: '#262d35', shell: '#f4f8f8', boot: '#f4f8f8', accent: '#5cffc0', o: 4, g: 6, col: 'contretemps' }, // offert avec la première arme de la collection
 ];
 // [code interne (clavier américain), action]
 export const ACTS = [
@@ -35,6 +36,7 @@ export const ACTS = [
   ['Mouse2', 'Viser'],
   ['KeyX', 'Coup de crosse'],
   ['KeyR', 'Recharger'],
+  ['KeyY', 'Inspecter son arme'],
   ['Digit1', 'Pistolet'],
   ['Digit2', 'Arme longue 1'],
   ['Digit3', 'Arme longue 2'],
@@ -305,6 +307,7 @@ export function createPrefs({ store, $, onSkin, onCross, onBind, onOpt, onReset,
             ['Mouse0', 'Tirer'],
             ['KeyX', 'Coup de crosse, mortel à bout de bras'],
             ['KeyR', 'Recharger'],
+            ['KeyY', 'Inspecter son arme ; tirer, viser ou courir l’interrompt'],
             [['Digit1', 'Digit2', 'Digit3'], 'Pistolet, armes longues 1 et 2'],
             ['KeyQ', 'Changer d’épaule'],
             ['KeyF', 'Ralenti, contre la moitié de l’adrénaline ; encore pour le couper'],
@@ -430,10 +433,24 @@ export function createPrefs({ store, $, onSkin, onCross, onBind, onOpt, onReset,
     press('[data-cf]', (b) => X.cross[b.dataset.cf]);
     press('#cols button', (b) => b.dataset.c === X.cross.col);
     press('#skins button', (b) => +b.dataset.i === X.skin);
+    SKINS.forEach((s, i) => {
+      if (!s.col) return;
+      const b = $('#skins button[data-i="' + i + '"]'),
+        a = X.permis(s);
+      if (!b) return;
+      b.lastChild.textContent = s.n + (a ? '' : X.seul() ? ' · à essayer' : ' · collection');
+      b.title = a ? 'Collection Contretemps' : 'Offert avec la première arme de la collection Contretemps';
+      b.disabled = !a && !X.seul();
+    });
     for (const k of ['len', 'th', 'gap']) $('#x-' + k).value = X.cross[k];
     $('#x-col').value = X.cross.col;
     onBind?.();
   }
+  X.permis = (s) => !s.col; // une tenue de collection se gagne ; en solo, elle s'essaie
+  X.seul = () => true;
+  X.draw = draw;
+  // tenue seulement à l'essai : on remet la vraie avant de jouer avec d'autres
+  X.vraie = () => { const a = X.permis(SKINS[X.skin]); if (!a) X.skin = Math.max(0, Math.min(SKINS.length - 1, store.get('skin', 0) | 0)); if (!X.permis(SKINS[X.skin])) X.skin = 0; return a; };
   X.help = help;
   X.show = (on) => preview(on, cur.equip);
   X.tab = (t) => {
@@ -534,7 +551,7 @@ export function createPrefs({ store, $, onSkin, onCross, onBind, onOpt, onReset,
       b.children[2].style.background = s.accent;
       b.onclick = () => {
         X.skin = i;
-        store.set('skin', i);
+        if (X.permis(s)) store.set('skin', i);
         draw();
         onSkin(true);
       };
