@@ -224,9 +224,11 @@ export function createNet(g) {
     clock = performance.now();
     recs = new Map();
   };
-  N.setName = (v) => {
+  N.setName = (v, brut) => {
+    const a = N.name;
     N.name = clean(v) || N.name;
     g.store.set('pseudo', N.name);
+    if (!brut && a !== N.name) g.renomme?.(a, N.name); // chaque pseudo a son profil
     if (N.on) send({ n: N.name });
   };
   const send = (p) => room?.presence(p).catch(() => {});

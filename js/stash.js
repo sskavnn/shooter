@@ -4,7 +4,9 @@ import { WEAPONS, LONGS, kitOk } from './config.js';
 import { FINISH, RARITY } from './guns.js';
 import { SEUILS, GAINS, niveau, EVEIL, STADES } from './mythe.js';
 export const PRICE = 150,
-  COMBO = 7; // secondes pour enchaîner
+  COMBO = 7, // secondes pour enchaîner
+  CADEAU = 10, // caisses offertes à chacun, une seule fois, en plus des pièces de départ
+  CHANCE = 10; // % de chances d'une arme de collection dans la caisse légendaire
 const NW = WEAPONS.length,
   POOL = [1, 2, 3, 4, 5].map((r) => FINISH.map((f, i) => [f, i]).filter(([f]) => f.r === r).map(([, i]) => i)), // prettier-ignore
   fr = (n) => n.toLocaleString('fr-FR');
@@ -27,6 +29,9 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
     mait = Object.assign({}, store.get('mait', {})),
     eveil = new Array(NW).fill(0),
     tabW = 1,
+    // caisses offertes qui restent : ordinaires, puis légendaires
+    dons = [0, 1].map((i) => Math.max(0, Math.min(99, Math.floor(+store.get('dons', [])?.[i]) || 0))),
+    rev = Math.max(0, Math.floor(+store.get('rev', 0)) || 0), // monte à chaque changement : dit lequel de deux profils est le plus récent
     rolling = null,
     essai = null,
     comboN = 0,
@@ -35,6 +40,8 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
       store.set('coins', coins);
       store.set('inv', [...own]);
       store.set('eq', eq);
+      store.set('dons', dons);
+      store.set('rev', (rev = rev + 1));
     },
     // finition à l'essai : en solo seulement, jamais gardée ni montrée aux autres
     Z = { fins: () => (essai && solo() ? eq.map((f, w) => (w === essai.w ? essai.f : f)) : eq), weapon: () => tabW, kit: () => kit };
@@ -58,6 +65,7 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
     if (pts && !coll(w) && !(essai?.w === w && solo())) {
       mait[cle(w)] = joue(w) + pts;
       store.set('mait', mait);
+      save();
     }
     const b = Z.lv()[w];
     if (b !== a) onLv?.(w, a, b);
@@ -80,6 +88,20 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
   Z.combo = () => ({ n: comboN, t: comboT / COMBO });
 
   // ---------- caisse ----------
+  // cadeau de bienvenue : donné une fois, aux anciens joueurs comme aux nouveaux
+  if (!store.get('cadeau', 0)) {
+    dons = [dons[0] + CADEAU, dons[1] + 1];
+    store.set('cadeau', 1);
+    save();
+  }
+  /* Caisse légendaire : jamais moins qu'une légendaire, parfois une arme de collection, et rien que l'on ait déjà tant qu'il en reste. */
+  const pickLeg = (neuf) => {
+    const tout = (r) => POOL[r - 1].flatMap((f) => WEAPONS.map((_, w) => ({ w, f }))),
+      libre = (r) => (neuf ? tout(r).filter((q) => !own.has(q.w + ':' + q.f)) : tout(r)),
+      [a, b] = Math.random() * 100 < CHANCE ? [5, 4] : [4, 5],
+      L = [libre(a), libre(b), tout(a)].find((q) => q.length);
+    return L[Math.floor(Math.random() * L.length)];
+  };
   const pick = () => {
     let q = Math.random() * 100,
       r = 1;
@@ -117,10 +139,13 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
     box.append(d);
     box.hidden = false;
   };
-  function open() {
-    if (rolling || coins < PRICE) return;
-    coins -= PRICE;
-    const it = pick(),
+  // or : caisse légendaire offerte. Sinon une caisse offerte s'il en reste, ou 150 pièces
+  function open(or) {
+    if (rolling || (or ? !dons[1] : !dons[0] && coins < PRICE)) return;
+    if (or) dons[1]--;
+    else if (dons[0]) dons[0]--;
+    else coins -= PRICE;
+    const it = or ? pickLeg(true) : pick(),
       key = it.w + ':' + it.f,
       back = own.has(key) ? RARITY[FINISH[it.f].r].back : 0;
     // le résultat est acquis avant l'animation : fermer la page ne le perd pas
@@ -133,7 +158,7 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
       N = 44,
       at = 38,
       step = 138;
-    for (let i = 0; i < N; i++) strip.append(card(i === at ? it : pick()));
+    for (let i = 0; i < N; i++) strip.append(card(i === at ? it : or ? pickLeg() : pick()));
     reel.textContent = '';
     reel.append(strip, el('i'));
     reel.hidden = false;
@@ -187,11 +212,18 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
   const draw = () => {
     for (const e of document.querySelectorAll('.purse')) e.textContent = fr(coins);
     const b = $('#open');
-    b.disabled = !!rolling || coins < PRICE;
-    b.textContent = rolling ? 'Ouverture…' : 'Ouvrir une caisse · ' + PRICE;
+    b.disabled = !!rolling || (!dons[0] && coins < PRICE);
+    b.textContent = rolling ? 'Ouverture…' : dons[0] ? 'Ouvrir une caisse offerte · reste ' + dons[0] : 'Ouvrir une caisse · ' + PRICE;
+    const o = $('#openleg');
+    o.hidden = !dons[1];
+    o.disabled = !!rolling;
+    $('#legnote').hidden = !dons[1];
+    $('#legnote').textContent = 'Caisse légendaire offerte : une légendaire garantie, et ' + CHANCE + ' % de chances que ce soit une arme de la collection Contretemps, avec son personnage.';
+    // pastille sur le bouton du menu tant qu'il reste des caisses offertes
+    for (const e of document.querySelectorAll('[data-dons]')) e.dataset.dons = dons[0] + dons[1] || '';
     $('#opennote').textContent = rolling
       ? 'Clique sur la bande pour passer l’animation.'
-      : coins < PRICE
+      : !dons[0] && coins < PRICE
         ? 'Encore ' + fr(PRICE - coins) + ' pièces : elles se gagnent à chaque élimination.'
         : 'Chances : ' + [1, 2, 3, 4, 5].map((r) => RARITY[r].n.toLowerCase() + ' ' + RARITY[r].odds + ' %').join(', ') + '. Un doublon est remboursé en pièces.'; // prettier-ignore
     if ($('#t-armes').hidden) return;
@@ -263,8 +295,32 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
     $('#gcount').textContent = own.size + ' sur ' + NW * (FINISH.length - 1);
   };
   Z.draw = draw;
+  // profil : tout ce qui appartient au joueur, à emporter ou à recevoir
+  Z.etat = () => ({ n: rev, inv: [...own], c: coins, d: [...dons], m: { ...mait }, e: [...eq], k: [...kit] });
+  Z.pose = (o) => {
+    rolling?.stop();
+    essai = null;
+    own.clear();
+    for (const k of o.inv) if (ok(k)) own.add(k);
+    coins = o.c;
+    dons = [...o.d];
+    mait = {};
+    for (const k in o.m) if (ok(k)) mait[k] = Math.max(0, Math.floor(+o.m[k]) || 0);
+    eq = eq.map((_, w) => (own.has(w + ':' + (o.e[w] | 0)) ? o.e[w] | 0 : 0));
+    kit = kitOk(o.k);
+    rev = o.n - 1; // l'enregistrement qui suit remet le même numéro
+    store.set('cadeau', 1);
+    store.set('mait', mait);
+    store.set('kit', kit);
+    save();
+    $('#won').hidden = $('#reel').hidden = true;
+    draw();
+    onKit();
+    onEquip();
+  };
   Z.boot = () => {
-    $('#open').onclick = open;
+    $('#open').onclick = () => open(false);
+    $('#openleg').onclick = () => open(true);
     draw();
   };
   return Z;

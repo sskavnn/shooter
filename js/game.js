@@ -58,6 +58,7 @@ import { createNet } from './net.js';
 import { createLobby } from './lobby.js';
 import { createPrefs, sensRow, SKINS } from './prefs.js';
 import { createStash } from './stash.js';
+import { createProfil } from './profil.js';
 import { makeGun, OPT, OEIL } from './guns.js';
 import { TPS, FINISH } from './skins.js';
 import { finale, majFinales, TRACE, INSP, GAINS, STADES, nivDe, stadeDe } from './mythe.js';
@@ -5558,7 +5559,9 @@ function netShot(b, w, d, list = shots, sp) {
   Fx.muzzle(mz, n, W_.id, { at: b.m.muzzle[0], fp: !!b.eyes, ads: b.eyes > 0.5, scope: !!b.eyes && b.lun, feu: TRACE[mythe(b.m, w, 2)]?.feu });
   if (!b.eyes) Fx.star(mz, mz.distanceTo(cam.position), pal(b) ? '#c8fff4' : '#ffb060', W_.scope ? 0.12 : 0.07);
 }
+let PROFIL = null;
 const NET = createNet({
+  renomme: (a, b) => PROFIL?.nomme(a, b),
   P,
   S,
   store,
@@ -5927,6 +5930,28 @@ async function boot() {
   buildPanel();
   X.boot();
   STASH.boot();
+  PROFIL = createProfil({
+    store,
+    $,
+    STASH,
+    nom: () => NET.name,
+    setNom: (v, brut) => {
+      NET.setName(v, brut);
+      $('#pseudo').value = NET.name;
+    },
+    skin: () => store.get('skin', 0) | 0,
+    setSkin: (i) => {
+      store.set('skin', SKINS[i] && X.permis(SKINS[i]) ? i : 0);
+      X.skin = store.get('skin', 0);
+      wear();
+      NET.setSkin();
+      X.draw();
+    },
+    page: () => (MENU.go('equip'), X.tab('profil')),
+    // la copie de claude.ai n'a pas d'adresse à elle : son lien ouvre la page publique
+    base: () => (/claude/.test(location.hostname) ? 'https://sskavnn.github.io/shooter/' : location.origin + location.pathname),
+  });
+  document.querySelector('[data-tab=profil]').addEventListener('click', () => PROFIL.draw());
   $('#labo').onclick = togglePanel;
   const minutes = async () => {
     const n = await CARNET.minutes();
@@ -6079,6 +6104,7 @@ Fx.onTink((q) => {
   });
   canvas.addEventListener('webglcontextrestored', () => clearTimeout(lostT));
   LOB.boot();
+  PROFIL.boot(); // en dernier : un lien de profil ouvre sa page
   NET.init();
 }
 if (TEST)
