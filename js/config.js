@@ -227,7 +227,7 @@ export const WEAPONS = [
     bolt: true,
     chamber: true,
     scope: 17,
-    acog: 1.75, // l'autre modèle : grossissement de son viseur par rapport à la vue normale (la lunette de base : environ 4,7)
+    acog: 2.5, // l'autre modèle : grossissement de son viseur par rapport à la vue normale (la lunette de base : environ 4,7)
     open: 0.12, // temps d'ouverture de la lunette : vif sous la main ; plus long, il se sent comme un retard
   },
 ];
