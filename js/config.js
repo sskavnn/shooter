@@ -20,6 +20,10 @@ export const DEF = {
   slideFriction: 4.5,
   getup: 0.55,
   slideSpeed: 10.5,
+  chain: 0.07, // élan perdu à chaque glissade ou plongeon enchaîné, rendu en restant sur ses pieds
+  chainMin: 0.85,
+  chainRest: 1.5, // secondes debout pour tout retrouver
+  meleeRun: 4, // frapper casse la course : vitesse pendant le geste
   rollSpeed: 9.6,
   coverReach: 5.5,
   coverCancel: 1.5,
@@ -79,6 +83,8 @@ export const TUNE = [
     COVER ? 'Couvert et parkour' : 'Parkour',
     [
       ['slideSpeed', 'Vitesse de glissade', 6, 15, 0.1, 'm/s'],
+      ['chain', 'Élan perdu en enchaînant', 0, 0.2, 0.01, ''],
+      ['chainRest', 'Temps pour retrouver l’élan', 0.2, 4, 0.1, 's'],
       ['rollSpeed', 'Vitesse de roulade', 5, 12, 0.1, 'm/s'],
       ...(COVER
         ? [
@@ -95,6 +101,7 @@ export const TUNE = [
     'Ralenti',
     [
       ['meleeReach', 'Portée du coup de crosse', 0.3, 2, 0.05, 'm'],
+      ['meleeRun', 'Vitesse en frappant', 2, 9, 0.1, 'm/s'],
       ['btOn', 'Ralenti activé', 0, 1, 1, ''],
       ['slow', 'Facteur de ralenti', 0.15, 0.9, 0.05, '×'],
       ['btDive', 'Durée en plongeon', 0.5, 5, 0.1, 's'],

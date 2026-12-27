@@ -856,6 +856,12 @@ const flow = (g) => {
   P.flow = Math.min(1, (P.flow || 0) + g);
   P.flowT = C.flowHold;
 };
+/* Enchaîner : la première glissade ou le premier plongeon part à pleine vitesse. Répétés sans se poser, ils perdent un peu d'élan à chaque fois,
+   jusqu'à l'allure du sprint. Rester debout au sol le rend. Chaque geste a son compte : varier reste payant. */
+const elan = (k) => {
+  const n = (P['ch' + k] = Math.min(6, (P['ch' + k] || 0) + 1));
+  return Math.max(C.chainMin, 1 - C.chain * (n - 1));
+};
 /* Figures : varier paie, répéter ne rapporte presque rien. La mémoire couvre les six dernières secondes.
    Seul, la première réussite de chaque figure est notée dans un carnet. */
 const FIGS = ['speed vault', 'montée rapide', 'roue', 'walljump', 'roulade de réception', 'impulsion', 'vault 360', 'salto', 'salto mural', 'rebond plongé', 'coup de pied sauté', 'suspension', 'plongeon de fenêtre', 'course verticale', 'corner swing', 'balancier', 'par-dessus le mur', 'bond de côté', 'passage d’angle']; // prettier-ignore
@@ -1477,7 +1483,8 @@ function player(dt, pd) {
       fig('rebond plongé', 0.3);
       Fx.dust({ x: P.p.x - n.x * 0.3, y: P.p.y + 0.7, z: P.p.z - n.z * 0.3 }, 6);
     }
-    const s = cl(hsp() * 1.05, C.diveSpeed, C.diveSpeed * 1.25);
+    const e = P.g && !wq ? elan('P') : 1, // seulement depuis le sol : les plongeons de mur, de salto ou de fenêtre gardent tout
+      s = cl(hsp() * 1.05, C.diveSpeed, C.diveSpeed * 1.25) * e;
     P.dd = dir;
     P.v.x = dir.x * s;
     P.v.z = dir.z * s;
@@ -2421,8 +2428,9 @@ function player(dt, pd) {
       P.dd = dir;
       const q = ray({ x: P.p.x, y: P.p.y + 0.6, z: P.p.z }, { x: dir.x, y: 0, z: dir.z }, C.coverReach + R);
       P.slideTo = COVER && X.autoCover && q.box && q.box.t !== 'beam' && q.box.y2 - P.p.y > 0.85 ? q.box : null;
-      P.v.x = dir.x * C.slideSpeed;
-      P.v.z = dir.z * C.slideSpeed;
+      const s = Math.max(C.slideSpeed * elan('G'), Math.min(hs, C.sprint));
+      P.v.x = dir.x * s;
+      P.v.z = dir.z * s;
       go('slide');
       S.slide();
       Fx.dust(P.p, 6, 1);
@@ -2432,6 +2440,8 @@ function player(dt, pd) {
     P.duck = (P.duck || 0) + 1;
   }
   P.duck = Math.max(0, (P.duck || 0) - dt * 1.1);
+  // l'élan revient sur ses pieds, pas en l'air
+  if (P.g) for (const k of ['chG', 'chP']) P[k] = Math.max(0, (P[k] || 0) - (pd * 4) / C.chainRest);
   if (sprint && P.crouch && free(P.p.x, P.p.y, P.p.z, 1.8)) P.crouch = false;
   // Couvert : on s'y accroche en poussant vers la paroi (ou accroupi contre elle), on le quitte en s'en éloignant ou en sprintant.
   // Couvert automatique coupé dans les options : seule la touche dédiée accroche.
@@ -2518,7 +2528,7 @@ function player(dt, pd) {
         ? C.crouch
         : M2
           ? wpn().walk
-          : (sprint ? C.sprint * (1 + C.flowMax * (P.flow || 0)) : C.run) * omni);
+          : Math.min((sprint ? C.sprint * (1 + C.flowMax * (P.flow || 0)) : C.run) * omni, P.melT < 0.52 && !P.kick ? C.meleeRun : 99)); // un coup de crosse casse la course
   if (P.g) {
     const a = C.accel * pd;
     let gx = w.x * top,
@@ -2601,7 +2611,7 @@ function player(dt, pd) {
     }
     if (tk && K.KeyC && hsp() > 5) {
       // accroupi gardé jusqu'au sol : on repart en glissade
-      const s = Math.max(hsp(), C.slideSpeed);
+      const s = Math.max(Math.min(hsp(), C.slideSpeed), C.slideSpeed * elan('G'));
       P.dd = { x: P.v.x / hsp(), z: P.v.z / hsp() };
       P.v.x = P.dd.x * s;
       P.v.z = P.dd.z * s;
