@@ -16,6 +16,7 @@ export const SKINS = [
   { n: 'Cosmo', sub: '#4fe3ff', shell: '#5a35d6', boot: '#ffffff', accent: '#ff6ad0', pat: 4, o: 1, g: 1 },
   { n: 'Vanille', sub: '#fff1cf', shell: '#b98cff', boot: '#fffaf0', accent: '#ffb35c', o: 3, g: 4 },
   { n: 'Cadran', sub: '#262d35', shell: '#f4f8f8', boot: '#f4f8f8', accent: '#5cffc0', o: 4, g: 6, col: 'contretemps' }, // offert avec la première arme de la collection
+  { n: new TextDecoder().decode(Uint8Array.from(atob('VG90YWxpdMOp'), (c) => c.charCodeAt(0))), sub: '#0c0a16', shell: '#1b1628', boot: '#120e1c', accent: '#ffb65c', o: 5, g: 7, col: 'secret' }, // vient avec le skin secret ; caché tant qu'on ne l'a pas
 ];
 // [code interne (clavier américain), action]
 export const ACTS = [
@@ -438,9 +439,11 @@ export function createPrefs({ store, $, onSkin, onCross, onBind, onOpt, onReset,
       const b = $('#skins button[data-i="' + i + '"]'),
         a = X.permis(s);
       if (!b) return;
-      b.lastChild.textContent = s.n + (a ? '' : X.seul() ? ' · à essayer' : ' · collection');
-      b.title = a ? 'Collection Contretemps' : 'Offert avec la première arme de la collection Contretemps';
-      b.disabled = !a && !X.seul();
+      const cache = X.cache(s);
+      [s.shell, s.sub, s.accent].forEach((c, k) => (b.children[k].style.background = cache ? '#000' : c));
+      b.lastChild.textContent = cache ? '???' : s.n + (a ? '' : X.seul() ? ' · à essayer' : ' · collection');
+      b.title = s.col === 'secret' ? '' : a ? 'Collection Contretemps' : 'Offert avec la première arme de la collection Contretemps';
+      b.disabled = cache || (!a && !X.seul());
     });
     for (const k of ['len', 'th', 'gap']) $('#x-' + k).value = X.cross[k];
     $('#x-col').value = X.cross.col;
@@ -448,6 +451,7 @@ export function createPrefs({ store, $, onSkin, onCross, onBind, onOpt, onReset,
   }
   X.permis = (s) => !s.col; // une tenue de collection se gagne ; en solo, elle s'essaie
   X.seul = () => true;
+  X.cache = (s) => s.col === 'secret';
   X.draw = draw;
   // tenue seulement à l'essai : on remet la vraie avant de jouer avec d'autres
   X.vraie = () => { const a = X.permis(SKINS[X.skin]); if (!a) X.skin = Math.max(0, Math.min(SKINS.length - 1, store.get('skin', 0) | 0)); if (!X.permis(SKINS[X.skin])) X.skin = 0; return a; };

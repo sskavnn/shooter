@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { FINISH, peinture } from './skins.js';
 import { MODELES, repos } from './contretemps.js';
+import { couronne, compagnon } from './secret.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export { FINISH, RARITY } from './skins.js';
@@ -115,6 +116,7 @@ export function finishMats(id, i, petit = false, mod = 0) {
       rub: std('#23292f', 0.86, 0.02), // caoutchouc et polymère mat
       verre: std('#bfeaff', 0.05, 0.1, { transparent: true, opacity: 0.13, depthWrite: false }),
     };
+  if (f.secret) m.acc = std('#ffd7a0', 0.3, 0, { emissive: '#ffa04a', emissiveIntensity: 2 });
   if (f.modele) {
     m.acc = std('#5cffc0', 0.3, 0, { emissive: '#12ff9c', emissiveIntensity: 1.5 }); // le cœur de lumière
     m.verre = std('#8affd6', 0.05, 0.1, { transparent: true, opacity: 0.28, depthWrite: false, emissive: '#0fae70', emissiveIntensity: 0.4 });
@@ -616,6 +618,7 @@ function remplit(g, id, fin, petit, mod) {
   if (u.bolt) u.bolt.position.set(0, ...u.bolt0);
   if (id === 'pompe') u.mag.visible = false; // la cartouche n'apparaît que dans la main, pendant la recharge
   repos(g);
+  if (FINISH[fin]?.secret) couronne(g, true);
   return g;
 }
 // mod : 1 pour l'autre modèle, quand l'arme en a un
@@ -628,11 +631,14 @@ export function paintGun(g, id, fin, mod = 0) {
     // les effets montés sur l'arme (chargeurs copiés, ornements) appartiennent à l'ancien modèle
     u.lg?.userData.grains.dispose();
     u.orn?.userData.libre();
+    u.ast?.userData.libre();
     g.clear();
     g.userData = {};
     return void remplit(g, id, fin, false, mod);
   }
   u.fin = fin;
+  if (FINISH[fin]?.secret) couronne(g, true);
+  else if (u.cor) compagnon(g, false);
   const M = finishMats(id, fin, false, mod);
   g.traverse((o) => o.isMesh && o.userData.slot && (o.material = M[o.userData.slot]));
 }

@@ -3,6 +3,7 @@
    les ornements restent hors de la ligne de mire et se replient dès qu'on vise ; les traçantes d'un adversaire gardent leur couleur d'alerte. */
 import * as THREE from 'three';
 import { DUREE } from './inspecte.js';
+import { compagnon } from './secret.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)),
   sm = (t) => ((t = cl(t)), t * t * (3 - 2 * t)),
@@ -27,6 +28,7 @@ export const TRACE = {
   prisme: { c: ['#ff6ad5', '#6fe0ff', '#a98bff'], eclat: ['#ff4fc3', '#35d6ff'], feu: ['#ffd6ff', '#7fb4ff', '#ff7ad9'] },
   dorure: { c: ['#ffc23d'], eclat: ['#ffd36b', '#ff9a1c'], feu: ['#fff0b8', '#ffb52e', '#ffd56a'] },
   abysse: { c: ['#4fe3ff', '#38b6ff'], eclat: ['#8df6ff', '#2f8bff'], feu: ['#d6fbff', '#2fb8ff', '#63f0ff'] },
+  ultime: { c: ['#ffd9a0', '#ffffff', '#ff9a4a'], eclat: ['#ffe9c8', '#ff8a2e'], feu: ['#fff6e6', '#ff9a3c', '#ffcf8a'] },
   contretemps: { c: ['#5cffc0', '#c9ffe9'], eclat: ['#5cffc0', '#ffffff'], feu: ['#e4fff5', '#2dffa8', '#8affd6'] },
 };
 
@@ -145,7 +147,8 @@ function monteOrn(g, style) {
 }
 /* stade : 0 à 3, -1 si l'arme n'a pas encore ses ornements ; vise : 0 à 1, les ornements se replient ; agite : recharge ou inspection. */
 export function ornements(g, style, stade, vise, t, dt, agite = 0, nage = 0) {
-  const G = monteOrn(g, stade >= 0 && style !== 'contretemps' ? style : null); // la collection a ses propres pièces mobiles
+  if (style === 'ultime' || g.userData.ast) compagnon(g, style === 'ultime', stade, vise, t, dt, nage);
+  const G = monteOrn(g, stade >= 0 && style !== 'contretemps' && style !== 'ultime' ? style : null); // la collection a ses propres pièces mobiles
   if (!G) return;
   const D = G.userData,
     but = [0.42, 0.62, 0.82, 1][stade] * (1 - 0.8 * vise);
@@ -250,11 +253,30 @@ const matFin = () =>
   (mFin ||= {
     prisme: new THREE.MeshStandardMaterial({ color: '#cfd6ff', metalness: 0.35, roughness: 0.06, flatShading: true, emissive: '#7a5cff', emissiveIntensity: 0.45 }),
     dorure: new THREE.MeshStandardMaterial({ color: '#ffbf4a', metalness: 0.7, roughness: 0.16, emissive: '#ff9418', emissiveIntensity: 0.4 }),
+    ultime: null, // une matière par corps : voir gouffre
     contretemps: new THREE.MeshStandardMaterial({ color: '#f2f7f7', metalness: 0.05, roughness: 0.12, emissive: '#17d98c', emissiveIntensity: 0.3 }),
     abysse: new THREE.MeshStandardMaterial({ color: '#052c7c', metalness: 0.2, roughness: 0.06, emissive: '#0b57d0', emissiveIntensity: 0.35 }),
   });
-const grain = { prisme: () => formes().cristal, dorure: () => formes().perle, abysse: () => formes().perle, contretemps: () => (gEclat ||= new THREE.CylinderGeometry(1, 1, 0.3, 5)) },
-  gMat = { prisme: () => mats().cristal, dorure: () => matFin().dorure, abysse: () => matFin().abysse, contretemps: () => (mEclat ||= new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.14, flatShading: true, emissive: '#18ffa0', emissiveIntensity: 0.22 })) };
+const grain = { prisme: () => formes().cristal, dorure: () => formes().perle, abysse: () => formes().perle, ultime: () => formes().perle, contretemps: () => (gEclat ||= new THREE.CylinderGeometry(1, 1, 0.3, 5)) },
+  gMat = { prisme: () => mats().cristal, dorure: () => matFin().dorure, abysse: () => matFin().abysse, ultime: () => (mUlt ||= new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false })), contretemps: () => (mEclat ||= new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.14, flatShading: true, emissive: '#18ffa0', emissiveIntensity: 0.22 })) };
+let mUlt = null;
+/* Le corps devient noir, son contour s'embrase, et tout tombe vers un point au milieu du buste. */
+const gouffre = () => {
+  const a = new THREE.MeshStandardMaterial({ color: '#010102', roughness: 1, metalness: 0 }),
+    U = { k: { value: 0 }, c: { value: V() } };
+  a.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { fK: U.k, fC: U.c });
+    s.vertexShader = s.vertexShader.replace('void main() {', 'uniform float fK; uniform vec3 fC;\nvoid main() {').replace('#include <project_vertex>', `
+  vec4 mw = modelMatrix * vec4(transformed, 1.0); vec3 dc = mw.xyz - fC; float l = length(dc), q = clamp(fK * 2.1 - l * 0.9, 0.0, 1.0); q = q * q * (3.0 - 2.0 * q);
+  float an = q * 3.4, cs = cos(an), sn = sin(an); dc.xz = mat2(cs, sn, -sn, cs) * dc.xz; mw.xyz = fC + dc * (1.0 - q * 0.985);
+  vec4 mvPosition = viewMatrix * mw; gl_Position = projectionMatrix * mvPosition;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  { float f = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition))); totalEmissiveRadiance += mix(vec3(1.0, 0.45, 0.1), vec3(1.0, 0.9, 0.7), pow(max(f, 0.0), 4.0)) * pow(max(f, 0.0), 2.4) * 2.6; }`);
+  };
+  a.customProgramCacheKey = () => 'gouffre';
+  a.userData.U = U;
+  return a;
+};
 let gEclat = null,
   mEclat = null;
 /* Or et eau : le corps fond. Tout ce qui dépasse la hauteur h s'affaisse et s'étale, avec des coulures ; il finit en flaque. */
@@ -356,9 +378,13 @@ export function finale(scene, m, style, sol, vivant) {
     f.fl.receiveShadow = true;
     scene.add(f.fl);
   }
+  if (style === 'ultime') {
+    f.mat = gouffre();
+    for (let i = 0; i < NG; i++) I.setColorAt(i, _c.set(i ? (i % 3 ? '#ffb468' : '#fff4de') : '#000000'));
+  }
   finales.push(f);
 }
-const TF = { prisme: [0.5, 1.9], dorure: [1.05, 4.2], abysse: [0.85, 4], contretemps: [0.2, 1.75] }; // [le corps se défait, tout est fini]
+const TF = { prisme: [0.5, 1.9], dorure: [1.05, 4.2], abysse: [0.85, 4], contretemps: [0.2, 1.75], ultime: [0.62, 1.7] }; // [le corps se défait, tout est fini]
 const rend = (f) => {
   for (const [q, a] of f.peau) q.material = a;
   f.arme?.forEach((q) => (q.visible = true));
@@ -387,8 +413,8 @@ export function majFinales(dt) {
       if (f.fl) {
         f.scene.remove(f.fl);
         f.fl.material.dispose();
-        f.mat.dispose();
       }
+      f.mat?.dispose();
       finales.splice(n, 1);
       continue;
     }
@@ -404,6 +430,26 @@ export function majFinales(dt) {
         O.position.copy(p).addScaledVector(d, 0.08);
         O.lookAt(O.position.clone().add(d));
         O.scale.setScalar(0.34 * sort((t - 0.06) / 0.3) * (0.6 + (i % 5) * 0.12) + 1e-4);
+        O.updateMatrix();
+        f.I.setMatrixAt(i, O.matrix);
+      }
+    }
+    if (f.style === 'ultime') {
+      const c1 = (f.c1 ||= c.clone());
+      if (!f.cache) c1.lerp(c, 0.4);
+      const u = part(t, 0.12, t1),
+        fin = part(t, t1 + 0.2, t1 + 0.42);
+      f.mat.userData.U.k.value = u ** 1.7;
+      f.mat.userData.U.c.value.copy(c1);
+      if (u > 0.5 && !f.arme && !f.rendu) (f.arme = Object.values(f.m.guns || {}).map((q) => q[0])).forEach((q) => (q.visible = false));
+      for (let i = 0; i < NG; i++) {
+        const a = i * 2.4,
+          s = 0.6 + ((i * 7) % 10) / 12,
+          ex = part(t, t1 + 0.3, t1 + 0.95);
+        if (!i) O.position.copy(c1), O.scale.setScalar(Math.max(1e-4, 0.2 * sm(part(t, 0.2, t1)) * (1 - fin)));
+        else if (ex <= 0) { const r = 0.24 + (1.5 - 1.25 * sm(u)) * (((i * 13) % 9) / 9), w = a + t * (5 + 9 * u); O.position.set(c1.x + Math.cos(w) * r, c1.y + Math.sin(w * 0.9 + i) * r * 0.28, c1.z + Math.sin(w) * r); O.scale.setScalar(0.013 * s * sm(u * 3) * (1 - fin * 0.5)); } // prettier-ignore
+        else { const r = 0.1 + 2 * sort(ex); O.position.set(c1.x + Math.cos(a) * r, c1.y + 0.05 * Math.sin(i), c1.z + Math.sin(a) * r); O.scale.setScalar(Math.max(1e-4, 0.017 * s * (1 - ex))); } // prettier-ignore
+        O.rotation.set(0, 0, 0);
         O.updateMatrix();
         f.I.setMatrixAt(i, O.matrix);
       }
@@ -441,7 +487,7 @@ export function majFinales(dt) {
       rend(f);
       f.m.root.visible = false;
     }
-    if (f.cache) {
+    if (f.cache && f.style !== 'ultime') {
       const q = t - t1,
         fin = part(t, t2 - 0.5, t2);
       f.c0 ||= c.clone();

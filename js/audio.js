@@ -361,7 +361,7 @@ const GAMME = [1, 1.122, 1.335, 1.498, 1.335, 1.122],
   HAUT = { pistolet: 1.26, fusil: 1.12, pompe: 0.84, sniper: 0.75 },
   FORCE = { pistolet: 0.62, fusil: 0.46, pompe: 0.72, sniper: 0.95 };
 // une légendaire ne doit ni couvrir le combat, ni trahir son porteur : même volume que l'arme normale, à 2 ou 3 dB près
-const DOSE = { prisme: [0.95, 1], dorure: [0.36, 0.7], abysse: [0.42, 0.75], contretemps: [0.6, 0.85] },
+const DOSE = { prisme: [0.95, 1], dorure: [0.36, 0.7], abysse: [0.42, 0.75], contretemps: [0.6, 0.85], ultime: [0.4, 0.7] },
   LOURD = new Set(['pompe', 'sniper']);
 let note = 0,
   noteT = 0;
@@ -377,6 +377,7 @@ const RELL = {
   prisme: { mag: [['out', 0.1], ['vol', 0.26], ['in', 0.585], ['fin', 0.72]], pompe: [['vol', 0.04], ['in', 0.42], ['in', 0.58], ['in', 0.74]] },
   dorure: { mag: [['out', 0.05], ['in', 0.585], ['fin', 0.76]], court: [['out', 0.03], ['vol', 0.08], ['in', 0.55], ['vol', 0.66]], pompe: [['out', 0.27], ['in', 0.42], ['in', 0.58], ['in', 0.74]] },
   contretemps: { mag: [['out', 0.05], ['vol', 0.16], ['in', 0.585], ['fin', 0.74]], pompe: [['vol', 0.06], ['in', 0.42], ['in', 0.58], ['in', 0.74]] },
+  ultime: { mag: [['out', 0.1], ['vol', 0.34], ['in', 0.585], ['fin', 0.74]], pompe: [['out', 0.05], ['in', 0.42], ['in', 0.58], ['in', 0.74]] },
   abysse: { mag: [['out', 0.05], ['vol', 0.26], ['in', 0.6], ['fin', 0.74]], pompe: [['vol', 0.06], ['in', 0.42], ['in', 0.58], ['in', 0.74]] },
 }; // prettier-ignore
 const etapes = (id, leg) => {
@@ -476,7 +477,7 @@ const S0 = {
   inspect(leg, id = 'fusil') {
     const D = DUREE[leg || ''],
       meca = { pistolet: 'pist_culasse', fusil: 'fus_culasse', pompe: 'pompe_arme', sniper: 'verrou' }[id],
-      T = { prisme: [['out', 0.2], ['vol', 0.3], ['vol', 0.47, 0.8], ['in', 0.635]], dorure: [['vol', 0.1], ['vol', 0.22, 0.8], ['out', 0.43], ['vol', 0.5, 0.7], ['in', 0.655], ['fin', 0.79, 0.7]], abysse: [['sort', 0.14], ['vol', 0.24, 0.8], ['vol', 0.46, 0.7], ['fin', 0.68]], contretemps: [['out', 0.18], ['vol', 0.27], ['vol', 0.42, 0.8], ['in', 0.585], ['fin', 0.88, 0.7]] }[leg] || [], // prettier-ignore
+      T = { prisme: [['out', 0.2], ['vol', 0.3], ['vol', 0.47, 0.8], ['in', 0.635]], dorure: [['vol', 0.1], ['vol', 0.22, 0.8], ['out', 0.43], ['vol', 0.5, 0.7], ['in', 0.655], ['fin', 0.79, 0.7]], abysse: [['sort', 0.14], ['vol', 0.24, 0.8], ['vol', 0.46, 0.7], ['fin', 0.68]], ultime: [['out', 0.12], ['vol', 0.22], ['elim', 0.42, 0.6], ['fin', 0.72, 0.6], ['in', 0.94]], contretemps: [['out', 0.18], ['vol', 0.27], ['vol', 0.42, 0.8], ['in', 0.585], ['fin', 0.88, 0.7]] }[leg] || [], // prettier-ignore
       t = !leg ? (id === 'sniper' ? 0.66 : 0.24) : id === 'sniper' ? 0.78 : 0;
     for (const [n, u, g = 1] of T) play(leg + '_' + n, { g: 0.6 * g, at: u * D, tag: 'rel' });
     if (t) play(meca, { g: 0.5, at: t * D, tag: 'rel' });

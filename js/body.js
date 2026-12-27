@@ -96,6 +96,8 @@ const ring = (n, y0, y1, rx, rz, r) =>
     };
     return [n, q(i), q(i + 1), r, r];
   });
+// demi-largeur de l'ouverture de la capuche en ogive, à la hauteur y
+const ouv = (y) => (y > 0 ? 0.1 * (1 - (y / 0.132) ** 2) : 0.1 - Math.max(0, -0.05 - y) * 0.35);
 function parts(o, g, lo = 1) {
   const P = [],
     puff = o === 1,
@@ -241,6 +243,37 @@ function parts(o, g, lo = 1) {
       add(11, 0.0125, 0.03, [['sh' + s, [0, 0.0, 0], [0, 0.05, 0], 0.088, 0.086]], (p, d) => smax(smax(d, Math.abs(p.y - 0.485) - 0.042, 0.014), p.z + 0.01, 0.012)); // genouillère
     }
   }
+  if (o === 5) {
+    /* La tenue secrète : une combinaison couleur de nuit sous un manteau court fendu, un col haut, des épaulières en croissant.
+       Chaque plaque garde la distance à sa coupe (ed = 1 au bord) : la peinture y pose un liseré net. Mêmes volumes touchés que les autres. */
+    const X = (p) => Math.abs(p.x),
+      pl = (h, k, L, cut, r = 0.012, ep = null) => add(11, h, k, L, (p, d) => smax(ep ? Math.abs(d + ep) - ep : d, cut(p), r), (p) => Math.max(0, Math.min(1, 1 + cut(p) / 0.03)));
+    // mantelet : couvre le haut du torse, descend en pointe devant et plus bas dans le dos
+    pl(0.0125, 0.06, [['chest', [-0.08, 0.2, 0], [0.08, 0.2, 0], 0.15, 0.15], ['chest', [-0.06, 0.09, 0.01], [0.06, 0.09, 0.01], 0.146, 0.146], ['clL', [0, 0.04, 0], [0, 0.12, 0], 0.088, 0.086], ['clR', [0, 0.04, 0], [0, 0.12, 0], 0.088, 0.086]], (p) => // prettier-ignore
+      Math.max((p.z < 0.02 ? 1.285 + X(p) * 0.42 : 1.19 + X(p) * 0.85) - p.y, X(p) - 0.178, p.z < 0 ? 0.006 + Math.max(0, p.y - 1.4) * 0.5 - X(p) : -1)); // prettier-ignore
+    // col haut, ouvert devant
+    pl(0.0105, 0.02, [['neck', [0, -0.03, 0.006], [0, 0.075, 0.014], 0.098, 0.118]], (p) => Math.max(p.y - 1.545 - p.z * 0.35, 1.45 - p.y, p.z < 0 ? 0.05 + (p.y - 1.47) * 0.45 - X(p) : -1), 0.008, 0.007); // prettier-ignore
+    // ceinture large
+    pl(0.0125, 0.03, [['pelvis', [-0.052, 0.05, 0], [0.052, 0.05, 0], 0.14, 0.14]], (p) => Math.abs(p.y - 1.0 - (p.z < 0 ? X(p) * 0.12 : 0)) - 0.027);
+    for (const s of ['L', 'R']) {
+      const k = s === 'L' ? -1 : 1;
+      // pans du manteau : ouverts devant, en pointe derrière ; ils suivent la cuisse
+      pl(0.0112, 0.05, [['pelvis', [k * 0.02, 0.03, 0.01], [k * 0.06, 0.03, 0.01], 0.138, 0.138], ['th' + s, [0, 0.05, k * 0], [0, 0.4, 0], 0.112, 0.128]], (p) => // prettier-ignore
+        Math.max(p.y - 0.985, 0.6 + Math.max(0, -p.z) * 0.9 - (p.z > 0 ? p.z * 0.55 : 0) - p.y, 0.007 - k * p.x, -0.02 - p.z - k * p.x * 0.55 + (0.98 - p.y) * 0.12), 0.01, 0.0095); // prettier-ignore
+      // épaulières : une plaque, et par-dessus un croissant dressé
+      pl(0.0115, 0.03, [['ua' + s, [0, -0.012, 0], [0, 0.05, 0], 0.092, 0.088]], (p) => Math.max(1.362 + (X(p) - 0.2) * 0.3 + Math.abs(p.z) * 0.35 - p.y, 0.142 - X(p)));
+      const R1 = s === 'L' ? 0.118 : 0.1,
+        cx = 0.212,
+        cy = s === 'L' ? 1.452 : 1.44;
+      add(11, 0.0088, 0.03, [['ua' + s, [0, -0.01, 0], [0, 0.0, 0], 0.13, 0.13]], (p) => {
+        const x = X(p) - cx, y = p.y - cy, a = len(x, y) - R1, c = R1 * 0.86 - len(x + R1 * 0.34, y - R1 * 0.2); // prettier-ignore
+        return smax(smax(a, c, 0.006), Math.abs(p.z) - 0.0085, 0.006);
+      }, (p) => Math.max(0, Math.min(1, 1 + (len(X(p) - cx, p.y - cy) - R1) / 0.03))); // prettier-ignore
+      // avant-bras et tibias
+      pl(0.0115, 0.03, [['fa' + s, [0, 0.03, 0], [0, 0.2, 0], 0.07, 0.061]], (p) => Math.max(p.y - 1.118 - p.z * 0.5, 0.968 - p.y));
+      pl(0.0125, 0.03, [['sh' + s, [0, 0.0, 0], [0, 0.05, 0], 0.088, 0.086]], (p) => Math.max(Math.abs(p.y - 0.492) - 0.05 + Math.abs(X(p) - 0.095) * 0.45, p.z + 0.012));
+    }
+  }
   if (o === 0)
     // capuche rabattue
     add(8, 0.0155, 0.045, [
@@ -316,6 +349,15 @@ function parts(o, g, lo = 1) {
         at = len(x, y - 0.015, Math.max(0, Math.abs(z - 0.118) - 0.006)) - 0.022;
       return Math.min(c, t, ar, at);
     },
+    // capuche en ogive, et derrière elle un grand croissant ouvert vers le haut
+    (x, y, z) => {
+      const e = len(x * (y > 0 ? 1 + y * 1.1 : 1), y > 0 ? y * 0.87 : y * 0.92, z - 0.004 - (y > 0 ? y * 0.16 : 0)),
+        w = ouv(y),
+        h = smax(smax(Math.abs(e - 0.1435) - 0.0075, Math.min(w - Math.abs(x), 0.02 - z), 0.011), -0.118 - y + z * 0.12, 0.008),
+        c = smax(smax(len(x, y - 0.02) - 0.186, 0.17 - len(x, y - 0.058), 0.005), Math.abs(z - 0.158) - 0.006, 0.005),
+        at = len(x, y + 0.14, Math.max(0, Math.abs(z - 0.148) - 0.008)) - 0.011;
+      return Math.min(h, c, at);
+    },
   ][g];
   if (G)
     add(
@@ -324,7 +366,7 @@ function parts(o, g, lo = 1) {
       0.03,
       [['head', [0, 0.126, 0.01], [0, 0.127, 0.01], R, R]],
       (p) => G(p.x, p.y - HY, p.z - 0.002),
-      null,
+      g === 7 ? (p) => (p.z > 0.03 ? 0 : Math.max(0, Math.min(1, 1 + (ouv(p.y - HY) - Math.abs(p.x)) / 0.035))) : null,
       'gear',
     );
   return P;
@@ -517,8 +559,8 @@ export function lod(m, d) {
 /* Fabrique toutes les tenues à temps perdu, une à la fois : aucune saccade quand un joueur arrive en pleine partie. */
 export function warm() {
   const L = [];
-  for (let g = 1; g < 7; g++) L.push(() => gear(g));
-  for (const lo of [1, 1.75]) for (let o = 0; o < 5; o++) L.push(() => torso(o, lo));
+  for (let g = 1; g < 8; g++) L.push(() => gear(g));
+  for (const lo of [1, 1.75]) for (let o = 0; o < 6; o++) L.push(() => torso(o, lo));
   const idle = globalThis.requestIdleCallback || ((f) => setTimeout(f, 60));
   const next = () => {
     const q = L.shift();
@@ -598,7 +640,23 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
               if(y>1.2){gg=max(gg,line(abs(x)-.052-(1.44-y)*.22,.0022)*(1.-front)*step(vN0.y,.7)*step(0.,vN0.z));}
               C=mix(C,uA*.6,s1);C=mix(C,uK,gg);glow=max(glow,gg*1.5);}
           }
-          if(id==0&&o!=4){
+          if(o==5){
+            float bru=bz(vB*vec3(7.,5.,7.)+vec3(0.,uT*.05,0.));
+            if(id==0||id==2||id==3||id==4||id==5||id==6||id==9){ // un ciel de nuit, qui dérive lentement
+              C=(id==6||id==9?uC:uB)*(.72+.5*bru);cloth=id==6||id==9?.45:.86;
+              vec3 pk=vB*46.+vec3(0.,uT*.12,0.);float hh=hz(floor(pk));float st=step(.9,hh)*(1.-smoothstep(.06,.24,length(fract(pk)-.5)))*(.55+.45*sin(uT*1.7+hh*90.));
+              mzE+=mix(vec3(.8,.88,1.),uK,step(.975,hh))*st*1.5;
+            }
+            if(id==11){C=uA*(.75+.55*bru);cloth=0.;
+              if(y<.965&&y>.56){ // les pans du manteau : la nuit entière, une traînée d'étoiles
+                float nu=bz(vB*vec3(11.,8.,11.)+vec3(uT*.06,-uT*.04,0.)),n2=bz(vB*23.+9.);cloth=.7;C=mix(C*.8,uA*1.6+vec3(.03,.015,.09),smoothstep(.42,.8,nu*.7+n2*.3));
+                for(float i=0.;i<2.;i++){vec3 pk=vB*(38.+i*34.)+vec3(i*3.,uT*.1,0.);float hh=hz(floor(pk));mzE+=mix(vec3(.8,.88,1.),uK,step(.95,hh))*step(.84,hh)*(1.-smoothstep(.05,.2,length(fract(pk)-.5)))*(.6+.4*sin(uT*1.9+hh*80.))*1.6;}
+              }float li=smoothstep(.7,.76,vE)*(1.-smoothstep(.95,1.,vE)*.4);C=mix(C,uK,li);glow=max(glow,li*.55);}
+            if(id==6){float t=y-(${SOL.toFixed(4)}),g=max(line(t-.285+vB.z*.3,.0032),line(t-.13+vB.z*.35,.0022)*step(vB.z,.02));C=mix(C,uK,g);glow=max(glow,g*.7);}
+            if(id==9){float g=line(y-(${SOL.toFixed(4)})-.03,.0035);C=mix(C,uK,g);glow=max(glow,g);}
+            if(id==3){float g=line(y-.938,.004);C=mix(C,uK,g);glow=max(glow,g*.8);}
+          }
+          if(id==0&&o<4){
             float h=y-${HEM.toFixed(4)},zip=front*line(x,.0045);
             if(o==0){
               float r=step(h,.045);C*=1.-.2*r*ribs(atan(x,vB.z)*70.);
@@ -625,7 +683,7 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
           if(id==3&&y<1.){C=mix(C,uK,inside(abs(y-.938)-.009));C=mix(C,vec3(1.),inside(abs(y-.938)-.0025));} // bracelet
           if(id==6&&o==4){C=uC;cloth=0.;float t=y-(${SOL.toFixed(4)}),j=max(line(t-.115+vB.z*.25,.0022),line(t-.245+vB.z*.12,.0022)),g=inside(abs(vB.z-.01-(t-.2)*.22)-.0035)*step(.35,abs(vN0.x))*step(.13,t)*step(t,.24);C=mix(C,uB,j);C=mix(C,uK,g);glow=max(glow,g*1.5);}
           else if(id==9&&o==4){cloth=.2;C=uB;float g=line(y-(${SOL.toFixed(4)})-.03,.004);C=mix(C,uK,g);glow=max(glow,g*1.5);}
-          else if(id==6){ // bottes
+          else if(id==6&&o<4){ // bottes
             cloth=.55;C=uC;
             float lx=abs(x)-.095,t=y-(${SOL.toFixed(4)}),up=smoothstep(.25,.5,-vN0.z+vN0.y*.6);
             float q=abs(fract((t-vB.z*.35)/.04)-.5)*.04;
@@ -634,7 +692,7 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
             C=mix(C,uK,inside(abs(vB.z-.01-(t-.2)*.22)-.012)*step(.35,abs(vN0.x))*step(.09,t)*step(t,.27)); // bande
             C=mix(C,mix(uC,vec3(0.),.22),line(vB.z+.1-t*.4,.0025)*step(t,.14));
           }
-          else if(id==9){cloth=.5;float t=y-(${SOL.toFixed(4)});C=mix(uK,vec3(1.),.0);C=mix(C,vec3(1.),line(t-.03,.004));}
+          else if(id==9&&o<4){cloth=.5;float t=y-(${SOL.toFixed(4)});C=mix(uK,vec3(1.),.0);C=mix(C,vec3(1.),line(t-.03,.004));}
           if(id==7){
             cloth=uG<1.5?0.:1.;C=A;
             vec3 h=vB-vec3(0.,${HY.toFixed(4)},.002);
@@ -643,6 +701,11 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
             else if(uG<3.5){float e=h.y-.026+h.z*.16;float b=step(.128,length(h))*step(0.,h.z)*step(h.y,.05);C=mix(uA,uK,max(b,inside(length(h.xz)-.013)));C=mix(C,D,(1.-b)*line(min(abs(h.x),abs(h.z-h.x*1.2)),.0012)*step(.01,e));}
             else if(uG<4.5){C=mix(uK,vec3(1.),line(h.y-.052+h.z*.22,.0035)*step(length(h),.133));}
             else if(uG<5.5)C=uK;
+            else if(uG>6.5){ // capuche mate, doublure sombre, liseré ; le croissant luit
+              float e=length(h),cr=step(.146,h.z)*step(.1668,length(h.xy-vec2(0.,.0565)));cloth=.55;C=uA*(.75+.5*bz(vB*9.));
+              float dedans=step(dot(vN0,normalize(h)),-.15)*(1.-cr);C=mix(C,uB*.35,dedans);
+              float g=(1.-cr)*(1.-dedans)*smoothstep(.62,.68,vE)*step(h.z,.02);
+              C=mix(C,uK,max(g,cr));cloth*=1.-max(g,cr);glow=max(glow,max(g*.6,cr*.95));}
             else{cloth=0.;C=uA;vec2 q=vec2(h.x,h.y-.015);float r=length(q),k=abs(fract(atan(q.x,q.y)*1.9099+.5)-.5)/1.9099*r,g=step(.09,h.z)*max(inside(k-.0045)*step(.158,r),line(r-.166,.0018)*step(.0,h.z));C=mix(C,uK,g);glow=max(glow,g*1.4);}
           }
           C*=1.-.42*vE*cloth; // creux des coutures
@@ -650,7 +713,15 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
           if(id==1){
             vec3 h=vB-vec3(0.,${HY.toFixed(4)},.002);
             float a=atan(h.x,-h.z)*.121,f=step(h.z,.06);
-            if(uG>5.5){ // un cadran pour visage : deux aiguilles, elles battent la seconde
+            if(uG>6.5){ // pas de visage : un disque noir, et la lumière qui déborde tout autour
+              vec2 q=h.xy+vec2(0.,-.002);float r=length(q),av=step(h.z,-.02),an=atan(q.y,q.x);
+              float fl=bz(vec3(cos(an)*3.2,sin(an)*3.2,uT*.45))*.6+bz(vec3(cos(an)*9.,sin(an)*9.,uT*.9))*.4;
+              float co=av*step(.0595,r)*exp(-max(0.,r-.0595)*(130.-85.*fl)),an2=av*line(r-.0605,.0019);
+              vec2 dm=q-.0605*vec2(cos(uT*.35+.8),sin(uT*.35+.8));
+              float di=av*exp(-dot(dm,dm)*16000.);
+              C=mix(vec3(.004,.004,.007),uA*.5,step(-.02,h.z));cloth=1.;
+              mzE+=uK*(co*.75+an2*1.3)+mix(uK,vec3(1.),.7)*(an2*.7+di*2.2+co*co*.35);
+            }else if(uG>5.5){ // un cadran pour visage : deux aiguilles, elles battent la seconde
               C=uA;vec2 q=h.xy+vec2(0.,.004);float r=length(q),av=step(h.z,-.02),an=atan(q.x,q.y);
               glass=av*inside(r-.09);C=mix(C,mix(vec3(.008,.02,.03),vec3(.03,.1,.12),smoothstep(-.02,.09,h.y)),glass);
               float k3=abs(fract(an*.63662+.5)-.5)/.63662*r,k12=abs(fract(an*1.9099+.5)-.5)/1.9099*r;
@@ -685,6 +756,9 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
               float go=length(fract(vec2(an*2.6,y*15.))-.5-(vec2(hz(vec3(floor(vec2(an*2.6,y*15.)),2.)),hz(vec3(floor(vec2(an*2.6,y*15.)),5.)))-.5)*.5);
               float hg=hz(vec3(floor(vec2(an*2.6,y*15.)),8.));
               e=max(e,(.1+.13*hg-go)*.05-step(e,-.13)-step(hg,.45)); // gouttes
+            }else if(uZ.y>4.5){ // ombre : elle monte en langues qui brûlent au bord
+              float la=bz(vec3(ro*2.8,y*5.-uT*.55))*.65+bz(vec3(ro*7.,y*13.-uT*1.2))*.35;
+              e=uZ.x-d+(la-.5)*.3;e0=-1.;
             }else if(uZ.y>3.5){ // tuiles de céramique : elles se posent une à une
               vec2 g=vec2(an/6.2832*8.,y*25.);g.x+=.5*mod(floor(g.y),2.);vec2 c=floor(g),f=abs(fract(g)-.5);float yc=(c.y+.5)/25.-.75+(x<0.?.05:0.);
               c.x=mod(c.x,8.);k.x=hz(vec3(c,cote+3.));k.w=min((.5-f.x)*.037,(.5-f.y)*.04);
@@ -702,6 +776,8 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
             vec3 K,L;
             if(uZ.y<1.5){float a=k.x*.8+k.y*.3+uT*.03+abs(dot(normalize(vNormal),normalize(vViewPosition)))*.7;K=vec3(.7,.72,.92)+vec3(.3,.27,.1)*cos(6.2832*(a+vec3(.02,.36,.6)));K*=K*(.6+.55*k.z);float ar=1.-smoothstep(.015,.05,k.w);K=mix(K,vec3(1.),ar*.7);L=vec3(.85,.5,1.);mzR=.08;mzM=.35;mzE=K*(.1+.5*pow(max(0.,sin(k.y*50.+uT*1.4)),16.));}
             else if(uZ.y<2.5){K=vec3(1.,.53,.1);L=vec3(1.,.62,.12);mzR=.17+.12*n;mzM=.6;mzE=vec3(1.,.5,.08)*(.16+.55*smoothstep(.93,1.,sin(y*5.-uT*1.5+n*1.4)));}
+            else if(uZ.y>4.5){K=vec3(.002,.002,.005);mzR=.75;mzM=0.;float f=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));vec3 pk=vB*58.+vec3(0.,uT*.35,0.);float h=hz(floor(pk));
+              mzE=vec3(.85,.9,1.)*step(.9,h)*(1.-smoothstep(.06,.24,length(fract(pk)-.5)))*(.6+.6*sin(uT*2.+h*70.))+mix(vec3(1.,.42,.1),vec3(1.,.9,.7),pow(max(f,0.),5.))*pow(max(f,0.),3.)*1.5;L=mix(vec3(1.,.36,.06),vec3(1.,.84,.5),n)*2.6;}
             else if(uZ.y>3.5){K=mix(vec3(.74,.79,.82)*(.86+.18*k.x),vec3(.045,.06,.075),step(.8,k.x));L=vec3(.1,1.,.6);mzR=.14;mzM=.03;mzE=vec3(.1,1.,.62)*(1.-smoothstep(.0008,.0034,k.w))*(1.1+.9*smoothstep(.9,1.,sin(y*7.-uT*3.1416)));bord*=.25;}
             else{K=mix(vec3(.01,.05,.2),vec3(.02,.24,.5),bz(vB*9.+vec3(0.,-uT*.25,0.)));L=vec3(.2,.85,1.);float li=abs(bz(vB*22.+vec3(0.,-uT*.5,uT*.2))-.5);mzR=.1;mzM=.2;mzE=vec3(.15,.75,1.)*(1.-smoothstep(0.,.05,li))*.55;vec3 pk=vB*62.+vec3(0.,-uT*2.2,0.);mzE+=vec3(.6,1.,1.)*step(.9,hz(floor(pk)))*(1.-smoothstep(.1,.3,length(fract(pk)-.5)))*1.2;}
             C=mix(C,K,mz);mzE=mzE*mz+L*bord*.85;mzM*=mz;
@@ -723,13 +799,13 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
          totalEmissiveRadiance+=(diffuseColor.rgb*.75+.1)*pow(max(f,0.),2.6)*mix(.5,.22,cloth)*(1.-glass*.6)+diffuseColor.rgb*.07*(1.-cloth)+uK*glow*.75+mzE;}`,
       );
   };
-  m.customProgramCacheKey = () => 'corps9';
+  m.customProgramCacheKey = () => 'corps11';
   m.userData.U = U;
   return m;
 }
 /* Fait gagner ou reculer la matière de l'arme sur les bras. stade : -1 rien, puis 0 à 3. L'arme rangée, elle reflue. */
 const GAGNE = [0.13, 0.27, 0.42, 0.56], // main, avant-bras, coude, milieu du biceps
-  MATIERE = { prisme: 1, dorure: 2, abysse: 3, contretemps: 4 };
+  MATIERE = { prisme: 1, dorure: 2, abysse: 3, contretemps: 4, ultime: 5 };
 export function contamine(A, style, stade, dt) {
   const z = A.userData.U.uZ.value,
     on = style && stade >= 0 && !(style === 'contretemps' && A.userData.U.uO.value === 4), // la tenue de la collection est déjà faite de cette matière

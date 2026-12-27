@@ -4,10 +4,14 @@
 import * as THREE from 'three';
 import { V, wrap, cl, mix, sm, poseMan } from './man.js';
 import { WEAPONS } from './config.js';
+import { SKINS } from './prefs.js';
+import { FINISH } from './skins.js';
+import { createRite, sillage, balaie, oteSillage, theme } from './secret.js';
 const BAR = 2.5, // une mesure à 96 à la minute ; l'impact tombe toujours sur le premier temps d'une mesure
   HIT = BAR;
-const len = (fin) => (fin ? 3 : 2) * BAR;
-export const reelTime = (n) => (n > 0 ? BAR + (n - 1) * len() + len(true) + 1 : 0);
+const len = (fin, u) => (fin ? (u ? 4 : 3) : 2) * BAR,
+  RITE = 4.95; // la fin propre à un certain skin commence ici
+export const reelTime = (n, u) => (n > 0 ? BAR + (n - 1) * len() + len(true, u) + 1 : 0);
 /* Vitesse du temps au fil du plan : normale, puis très lente autour de l'impact, puis elle remonte. */
 const speed = (w, fin) => {
   const s = fin ? 0.13 : 0.17,
@@ -16,14 +20,14 @@ const speed = (w, fin) => {
 };
 const TAB = [false, true].map((fin) => {
   const a = [0];
-  for (let i = 0; i < 8 * 240; i++) a.push(a[i] + speed(i / 240, fin) / 240);
+  for (let i = 0; i < 11 * 240; i++) a.push(a[i] + speed(i / 240, fin) / 240);
   const z = a[HIT * 240];
   return a.map((x) => x - z);
 });
 // secondes de jeu par rapport à l'impact, à l'instant w du plan
 const when = (w, fin) => {
   const T = TAB[+!!fin],
-    q = cl(w, 0, 7.99) * 240,
+    q = cl(w, 0, 10.99) * 240,
     i = Math.floor(q);
   return T[i] + (T[i + 1] - T[i]) * (q - i);
 };
@@ -53,6 +57,7 @@ export function createReel(E) {
     aimK = 0,
     Y = { y: 0, t: 0 }, // où regarde le tireur
     age = 0,
+    rite = null,
     stopMus = null;
   // --- positions enregistrées
   const pos = (id, s) => {
@@ -284,6 +289,8 @@ export function createReel(E) {
       v = pos(c.victim, 0),
       d = Math.round(Math.hypot(k.x - v.x, k.y - v.y, k.z - v.z)),
       f = FIGN[(fini && b.f) || k.mode];
+    q('.nom b').textContent = c.who[c.by].name;
+    q('.nom span').textContent = b ? 'Kill of the game · ' + b.s + ' / 100' : 'Dernière élimination du match';
     q('.how').textContent = [fini && b.n > 1 ? serieN(b.n) : '', c.w < 0 ? 'Coup de crosse' : WEAPONS[c.w].name, c.w >= 0 && WEAPONS[c.w].scope ? (c.v === 2 ? 'quickscope' : (c.v ?? k.scoped) ? '' : 'au jugé') : '', c.part === 'head' && c.w >= 0 ? 'en pleine tête' : '', f || '', d > 7 ? 'à ' + d + ' m' : '', fini && b.g > 1 ? b.g + ' figures enchaînées' : '', fini && b.hp < 80 ? b.hp + ' PV restants' : ''].filter(Boolean).join(' · ');
   }
 
@@ -291,6 +298,9 @@ export function createReel(E) {
   function next() {
     if (++i >= list.length) return R.stop();
     c = { ...list[i], fin: i === list.length - 1 };
+    c.u = c.fin && !!c.who[c.by]?.gs?.slice(0, WEAPONS.length).some((f) => FINISH[f]?.secret);
+    rite?.fin();
+    box.classList.remove('rite', 'nuit');
     w = 0;
     done = false;
     kind = '';
@@ -341,7 +351,40 @@ export function createReel(E) {
     box.classList.remove('hit');
     if (i || age > 0.3) flash(0.35);
     stopMus?.();
-    stopMus = A.music?.((ac, to) => score(ac, to, i, c.fin));
+    stopMus = A.music?.((ac, to) => score(ac, to, i, c.fin, c.u));
+  }
+  /* Il ne reste que lui, debout, l'arme qui flotte devant ses mains. On repart de sa dernière posture connue. */
+  function seul(t, dt) {
+    const { r, B, b } = W[c.by],
+      arme = r.gs.findIndex((f, k) => k < WEAPONS.length && FINISH[f]?.secret);
+    if (!rite.on) {
+      E.rise(b);
+      N.show(r, b, B, c.tk, 0, true);
+      c.pose = { x: b.p.x, y: b.p.y, z: b.p.z, yaw: b.yaw, w: FINISH[r.gs[b.wi]]?.secret ? b.wi : arme };
+      rite.debut(c.pose, c.pose.yaw + 0.12);
+      b.m.yaw = b.yaw;
+      Fx.clearBeams();
+      for (const id in W) if (id !== c.by) ((W[id].b.on = false), (W[id].b.m.root.visible = false));
+      // la tenue secrète retrouve ses vraies couleurs : plus personne à reconnaître ici
+      const U = b.m.A.userData.U,
+        s = SKINS.find((k) => k.col === 'secret');
+      if (U.uO.value === s.o) (U.uA.value.set(s.shell), U.uB.value.set(s.sub), U.uC.value.set(s.boot), U.uK.value.set(s.accent));
+      box.classList.add('rite');
+    }
+    const q = c.pose;
+    b.on = true;
+    N.show(r, b, B, c.tk, 0, true);
+    if (b.wi !== q.w) E.arme(b.m, q.w);
+    Object.assign(b.p, { x: q.x, y: q.y, z: q.z });
+    Object.assign(b.v, { x: 0, y: 0, z: 0 });
+    b.m.lv = WEAPONS.map(() => 53);
+    b.s = { ...b.s, p: b.p, v: b.v, mode: 'ground', aimYaw: q.yaw, pitch: 0, combat: false, blind: false, bo: 0, crouch: 0, lean: 0, reload: 0, rel: 0, sh: 0, g: true, tuck: 0, fast: false, spin: 0, tip: 0, cover: null, top: false, side: 0, prog: 0, bolt: 9, mel: 9, fp: null, insp: t < 2.55 ? 0.4 * sm(t / 2.55) : 0.4 + (0.2 * (t - 2.55)) / 2.5 }; // prettier-ignore
+    poseMan(b.m, b.s, Math.max(dt, 1e-4));
+    b.m.root.visible = true;
+    E.lod(b.m, 0);
+    sillage(E.scene, b.m, false, 0, false, dt);
+    balaie();
+    box.classList.toggle('nuit', t >= 2.55);
   }
   function actor(id, s, sd, mute) {
     const { r, B, b } = W[id];
@@ -374,7 +417,9 @@ export function createReel(E) {
     E.moveSnd(b);
     E.vidange(b.m, b.v);
     b.tr ||= Fx.trail(E.scene);
-    b.tr.update(b.m.b.haL.position, b.m.b.haR.position, E.swift(b.st) && Math.hypot(b.v.x, b.v.z) > 5, sd);
+    const orne = !!FINISH[r.gs?.[b.wi]]?.secret;
+    sillage(E.scene, b.m, orne && !b.eyes, Math.hypot(b.v.x, b.v.z), true, sd);
+    b.tr.update(b.m.b.haL.position, b.m.b.haR.position, !orne && E.swift(b.st) && Math.hypot(b.v.x, b.v.z) > 5, sd);
   }
   const target = () => {
     if (W[c.victim].b.m.rag) return Y.at || body(c.victim);
@@ -459,7 +504,10 @@ export function createReel(E) {
     stopMus = null;
     A.setRate(1);
     Fx.clearBeams();
-    for (const b of cast.values()) E.drop(b);
+    rite?.fin();
+    box.classList.remove('rite', 'nuit');
+    q('.noir').style.opacity = 0;
+    for (const b of cast.values()) (oteSillage(b.m), E.drop(b));
     cast.clear();
     W = {};
     box.hidden = true;
@@ -478,9 +526,19 @@ export function createReel(E) {
       if (w >= BAR) next();
       return;
     }
-    if (w >= len(c.fin)) {
+    if (w >= len(c.fin, c.u)) {
       next();
       if (!R.on || i < 0) return;
+    }
+    q('.noir').style.opacity = c.u && w > 4.2 ? (w < RITE ? sm((w - 4.2) / 0.65) : 1 - sm((w - RITE) / 0.3)) : 0;
+    if (c.u && w >= RITE) {
+      rite ||= createRite({ scene: E.scene, cam });
+      if (!done) kill();
+      R.slow = 0;
+      A.setRate(1);
+      seul(w - RITE, dt);
+      q('.bar i').style.transform = 'scaleX(' + (i + w / len(true, true)) / list.length + ')';
+      return;
     }
     const x1 = when(w, c.fin),
       sd = Math.max(0, x1 - x),
@@ -491,6 +549,7 @@ export function createReel(E) {
     cutIn = lookFrom(dt);
     A.setRate(mix(0.5, 1, v));
     for (const id in W) actor(id, x, sd);
+    balaie();
     for (const o of c.shots) {
       const t = (o.t - c.tk) / 1000;
       if (t > x0 && t <= x) shoot(o);
@@ -499,7 +558,7 @@ export function createReel(E) {
     if (!done && x >= 0) kill();
     Ph.step(sd, { x: 0, y: -40, z: 0 }, 1.8);
     Fx.update(sd, dt, sh);
-    q('.bar i').style.transform = 'scaleX(' + (i + w / len(c.fin)) / list.length + ')';
+    q('.bar i').style.transform = 'scaleX(' + (i + w / len(c.fin, c.u)) / list.length + ')';
   };
   const O = { at: V(), to: V(), sAt: V(), sTo: V(), fov: 50, yaw: 0, pitch: 0, soft: 0 };
   R.cam = (dt) => {
@@ -509,6 +568,20 @@ export function createReel(E) {
       return;
     }
     const by = W[c.by]?.b;
+    if (rite?.on) {
+      kind = '';
+      document.body.classList.remove('lun');
+      E.lun(false);
+      E.skin(by, false);
+      rite.camera(w - RITE, O);
+      cam.position.copy(O.at);
+      cam.lookAt(O.to);
+      cam.fov = O.fov;
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld();
+      rite.maj(w - RITE, [by.m.root]);
+      return;
+    }
     if (by) E.skin(by, !!kind);
     document.body.classList.toggle('lun', kind === 'lunette');
     E.lun(kind === 'lunette', by?.m);
@@ -561,7 +634,9 @@ const f0 = (m) => 440 * 2 ** ((m - 69) / 12);
 const ROOT = [33, 29, 36, 31], // la, fa, do, sol
   CH = [[0, 3, 7, 10], [0, 4, 7, 11], [0, 4, 7, 14], [0, 4, 7, 10]]; // prettier-ignore
 let noiseB = null;
-function score(ac, to, n, fin) {
+function score(ac, to, n, fin, u) {
+  // la dernière mesure laisse la place à une autre musique
+  const suite = fin && u ? theme(ac, to, BAR, 2.3, 2 * BAR) : null;
   const g0 = ac.createGain(),
     t0 = ac.currentTime + 0.03,
     B = BAR / 4;
@@ -682,7 +757,7 @@ function score(ac, to, n, fin) {
     kick(6.75, 0.8);
     chord(7, k, 0.5, 0.07);
     for (let s = 0; s < 6; s++) hat(5 + s / 2, 0.09);
-    if (fin) {
+    if (fin && !u) {
       const z = 0;
       kick(8, 1);
       sub(8, ROOT[z], 2.3, 0.75);
@@ -692,6 +767,7 @@ function score(ac, to, n, fin) {
     }
   }
   return (d = 0.12) => {
+    suite?.(d);
     const t = ac.currentTime;
     g0.gain.setTargetAtTime(0, t, d / 3);
     setTimeout(() => g0.disconnect(), d * 1000 + 400);

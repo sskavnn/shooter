@@ -66,6 +66,7 @@ import { vue } from './inspecte.js';
 import * as Pas from './traces.js';
 import { createMenu } from './menu.js';
 import { createHud } from './hud.js';
+import { sillage, balaie, theme } from './secret.js';
 import { createReel } from './reel.js';
 import { showHit, warm, lod } from './body.js';
 let S = A.S;
@@ -302,6 +303,41 @@ function snapGun(w, f, cb, mod = w === 3 ? STASH.fins()[4] : 0) {
   const o = thumbs.q.find((s) => s.k === k);
   o ? o.cb.push(cb) : thumbs.q.push({ k, w, f, mod, cb: [cb] });
 }
+// portrait d'un personnage sur fond noir : i, sa place dans SKINS
+function snapMan(i, cb) {
+  const k = 'p' + i,
+    u = thumbs.got.get(k);
+  if (u) return cb(u);
+  const o = thumbs.q.find((s) => s.k === k);
+  o ? o.cb.push(cb) : thumbs.q.push({ k, man: i, cb: [cb] });
+}
+function portrait(o) {
+  const m = makeMan(thumbs.sc, SKINS[o.man]),
+    n = Math.min(420, Math.floor(rd.domElement.width / rd.getPixelRatio()), Math.floor(rd.domElement.height / rd.getPixelRatio())),
+    q = n * rd.getPixelRatio(),
+    c = new THREE.PerspectiveCamera(24, 1, 0.05, 20),
+    cv = document.createElement('canvas');
+  m.fins = WEAPONS.map(() => FINISH.findIndex((f) => f.secret));
+  setKit(m, [0, 1, 2], 1);
+  setGun(m, WEAPONS[1]);
+  if (lastS) for (let j = 0; j < 40; j++) poseMan(m, { ...lastS, yaw: 0, mode: 'ground', combat: false, p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, reload: 0, mel: 9 }, 1 / 60);
+  thumbs.sc.background.set('#000000');
+  // de trois quarts, face à lui, où qu'il regarde
+  m.root.updateMatrixWorld(true);
+  const e = m.b.chest.matrixWorld.elements,
+    a = Math.atan2(-e[8], -e[10]) - 0.3;
+  c.position.set(Math.sin(a) * 2.1, 1.66, Math.cos(a) * 2.1);
+  c.lookAt(0, 1.5, 0);
+  rd.setViewport(0, 0, n, n);
+  rd.setScissor(0, 0, n, n);
+  rd.render(thumbs.sc, c);
+  cv.width = cv.height = 420;
+  cv.getContext('2d').drawImage(rd.domElement, 0, rd.domElement.height - q, q, q, 0, 0, 420, 420);
+  thumbs.sc.remove(m.root);
+  const u = cv.toDataURL('image/jpeg', 0.9);
+  thumbs.got.set(o.k, u);
+  o.cb.forEach((f) => f(u));
+}
 const SHOT = [[0.5, -0.06, -0.02], [1.2, -0.185, 0.012], [1.22, -0.17, 0.018], [1.68, -0.335, 0.035], [1.52, -0.275, 0.025]]; // prettier-ignore
 /* Silhouettes d'armes pour l'affichage : tirées des vrais modèles, vus de profil, une seule fois. */
 function silhouettes() {
@@ -374,9 +410,16 @@ function takeShots() {
   rd.setViewport(0, 0, w, h);
   rd.setScissor(0, 0, w, h);
   while (thumbs.q.length && performance.now() - t0 < 14) {
-    const o = thumbs.q.shift(),
-      g = makeGun(WEAPONS[o.w].id, o.f, true, o.mod),
+    const o = thumbs.q.shift();
+    if (o.man != null) {
+      portrait(o);
+      rd.setViewport(0, 0, w, h);
+      rd.setScissor(0, 0, w, h);
+      continue;
+    }
+    const g = makeGun(WEAPONS[o.w].id, o.f, true, o.mod),
       [d, z, y] = SHOT[o.w + o.mod];
+    thumbs.sc.background.set(FINISH[o.f]?.secret ? '#000000' : '#d9f1fd');
     thumbs.sc.add(g);
     thumbs.cam.position.set(d * 0.97, y + d * 0.16, z - d * 0.2);
     thumbs.cam.lookAt(0, y, z);
@@ -391,13 +434,23 @@ function takeShots() {
   rd.setScissorTest(false);
   rd.setViewport(0, 0, rd.domElement.width / pr, rd.domElement.height / pr);
 }
+const SECRET = SKINS.findIndex((s) => s.col === 'secret');
+function tenue(i) {
+  store.set('skin', SKINS[i] && X.permis(SKINS[i]) ? i : 0);
+  X.skin = store.get('skin', 0);
+  wear();
+  NET.setSkin();
+  X.draw();
+}
 const STASH = createStash({
   store,
   $,
   S,
   feed: (v) => HUD.coin(v),
   snap: snapGun,
+  perso: { portrait: (cb) => snapMan(SECRET, cb), nom: () => SKINS[SECRET].n, met: () => tenue(SECRET) },
   solo: () => !NET?.on,
+  musique: (calme) => A.music?.((ac, to) => theme(ac, to, calme ? 0.4 : 5, 7)),
   onLv(w, a, b) {
     majLv();
     NET.setSkin();
@@ -417,7 +470,8 @@ const STASH = createStash({
   },
   onKit: () => takeKit(),
 });
-X.permis = (s) => !s.col || STASH.aCollection();
+X.permis = (s) => !s.col || (s.col === 'secret' ? STASH.aSecret() : STASH.aCollection());
+X.cache = (s) => s.col === 'secret' && !STASH.aSecret(); // ni nom, ni couleurs, ni essai avant de l'avoir
 X.seul = () => !NET?.on;
 const sayK = (t) => t.replace(/\{(\w+)\}( ·)?/g, (_, c) => '[' + X.key(c) + ']');
 const say = (t) => t.replace(/\{(\w+)\}/g, (_, c) => X.key(c)); // consignes : touche réelle du joueur
@@ -4973,18 +5027,23 @@ export function tick(dt) {
       b.m.A.emissive.set(b.flash > 0 ? '#fff' : b.prot ? (Math.sin(now * 14) > 0 ? '#3fd6c8' : '#0d4a45') : b.caught ? '#8a2408' : b.bt > 0 ? '#5a2aa8' : '#000'); // prettier-ignore
       b.m.A.emissiveIntensity = b.flash > 0 ? 0.8 : 0.55;
     } else b.m.A.emissive.set('#000');
+  // traînée d'un certain skin, à la place des rubans de vitesse
+  const orne = (m) => !!FINISH[m.fins?.[WEAPONS.findIndex((q) => q.id === m.wid)]]?.secret;
+  sillage(scene, pm, orne(pm) && P.st !== 'dead' && !fpv.on && !scoped, hsp(), true, dt);
+  for (const b of bots) if (b.net || b.npc) sillage(scene, b.m, orne(b.m) && b.alive, Math.hypot(b.v.x, b.v.z), traceVue(b.m), dt);
+  balaie();
   if (pd > 0) {
     myTrail ||= Fx.trail(scene);
     myTrail.update(
       pm.b.haL.position,
       pm.b.haR.position,
-      P.st !== 'dead' && !fpv.on && (SWIFT.has(lastS.mode) || P.flow > 0.45) && hsp() > 5 && !scoped,
+      P.st !== 'dead' && !fpv.on && !orne(pm) && (SWIFT.has(lastS.mode) || P.flow > 0.45) && hsp() > 5 && !scoped,
       dt,
     );
     for (const b of bots)
       if (b.net || b.npc) {
         b.tr ||= Fx.trail(scene);
-        b.tr.update(b.m.b.haL.position, b.m.b.haR.position, b.alive && SWIFT.has(b.st) && Math.hypot(b.v.x, b.v.z) > 5, dt);
+        b.tr.update(b.m.b.haL.position, b.m.b.haR.position, b.alive && !orne(b.m) && SWIFT.has(b.st) && Math.hypot(b.v.x, b.v.z) > 5, dt);
       }
   }
   bullets(pd, P.bt > 0 && !P.caught ? dt * C.btBullet : pd); // au ralenti, mes balles gardent plus de vitesse que le reste
@@ -5280,7 +5339,9 @@ function loop(t) {
     now += dt;
     pose(dt);
   }
-  render(dt);
+  const o = STASH.occupe();
+  if (!o) render(dt);
+  else if (o > 1) takeShots();
 }
 
 // Fenêtre cachée : le navigateur arrête l'affichage, la partie doit continuer pour les autres
@@ -5750,6 +5811,7 @@ const filmIn = () => {
       trash(b.m);
     },
     ejecte,
+    arme: (m, i) => setGun(m, WEAPONS[i]),
     vidange,
     lod,
     moveSnd,
@@ -5967,13 +6029,7 @@ async function boot() {
       $('#pseudo').value = NET.name;
     },
     skin: () => store.get('skin', 0) | 0,
-    setSkin: (i) => {
-      store.set('skin', SKINS[i] && X.permis(SKINS[i]) ? i : 0);
-      X.skin = store.get('skin', 0);
-      wear();
-      NET.setSkin();
-      X.draw();
-    },
+    setSkin: tenue,
     page: () => (MENU.go('equip'), X.tab('profil')),
     // la copie de claude.ai n'a pas d'adresse à elle : son lien ouvre la page publique
     base: () => (/claude/.test(location.hostname) ? 'https://sskavnn.github.io/shooter/' : location.origin + location.pathname),

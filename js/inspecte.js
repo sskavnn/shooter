@@ -35,7 +35,7 @@ function courbe(K, u) {
   }
   return r;
 }
-export const DUREE = { '': 4.2, prisme: 5, dorure: 5, abysse: 5.2, contretemps: 5.4 };
+export const DUREE = { '': 4.2, prisme: 5, dorure: 5, abysse: 5.2, contretemps: 5.4, ultime: 5.8 };
 
 /* Trajectoires : [instant, x, y, z, lacet, site, roulis]. Toutes commencent par un petit élan à contresens, montrent un flanc,
    passent canon en l'air, montrent l'autre, et reviennent avec un léger dépassement. */
@@ -49,6 +49,8 @@ const VUE = {
   abysse: [[0, 0.13, -0.16, 0.36, 0, 0, 0], [0.06, 0.14, -0.21, 0.35, -6, -8, 6], [0.19, 0.07, -0.08, 0.52, 70, 22, -22], [0.31, 0.04, -0.045, 0.53, 84, 4, 6], [0.43, 0.07, -0.085, 0.52, 74, 18, -16], [0.55, 0.03, -0.05, 0.52, 62, 8, 12], [0.64, 0.04, -0.12, 0.45, 26, 34, 4], [0.74, -0.08, -0.08, 0.48, -64, 14, 26], [0.86, -0.09, -0.09, 0.48, -74, 18, 8], [0.94, 0.07, -0.18, 0.37, -6, 12, -8], [1, 0.13, -0.16, 0.36, 0, 0, 0]],
   // temps arrêté : la main tourne un cadran invisible, l'arme s'ouvre ; un poing fermé et tout se referme
   contretemps: [[0, 0.13, -0.16, 0.36, 0, 0, 0], [0.05, 0.15, -0.2, 0.33, -8, -8, 6], [0.16, 0.08, -0.1, 0.47, 68, 24, -20], [0.25, 0.07, -0.075, 0.53, 80, 12, -8], [0.42, 0.055, -0.065, 0.54, 84, 9, -2], [0.55, 0.06, -0.075, 0.53, 78, 13, -6], [0.6, 0.02, -0.09, 0.52, 72, 18, -10], [0.67, 0, -0.11, 0.48, 24, 42, 8], [0.755, -0.08, -0.09, 0.48, -64, 20, 24], [0.87, -0.09, -0.08, 0.48, -74, 12, 10], [0.94, 0.07, -0.17, 0.36, -6, 14, -10], [1, 0.13, -0.16, 0.36, 0, 0, 0]],
+  // elle quitte les mains, tourne sur elle-même devant les yeux, et revient se poser
+  ultime: [[0, 0.13, -0.16, 0.36, 0, 0, 0], [0.05, 0.15, -0.21, 0.33, -6, -10, 6], [0.15, 0.08, -0.11, 0.48, 60, 20, -14], [0.27, 0.03, -0.05, 0.58, 86, 8, -3], [0.46, 0.02, -0.035, 0.6, 90, 3, 2], [0.6, 0.02, -0.045, 0.59, 84, 9, -2], [0.7, 0.02, -0.09, 0.5, 26, 34, 4], [0.78, -0.07, -0.07, 0.5, -66, 14, 18], [0.88, -0.08, -0.07, 0.5, -78, 8, 6], [0.95, 0.07, -0.17, 0.37, -6, 14, -9], [1, 0.13, -0.16, 0.36, 0, 0, 0]],
 }; // prettier-ignore
 
 /* Là où un poignet devrait se tordre ou traverser l'arme, elle quitte la main et flotte au-dessus des paumes ouvertes, puis la main la reprend.
@@ -59,6 +61,7 @@ const LEVE = {
   dorure: [0.06, 0.12, 0.87, 0.94, 0.68],
   abysse: [0.17, 0.27, 0.87, 0.94, 0.63],
   contretemps: [0.18, 0.26, 0.87, 0.94, 0.63],
+  ultime: [0.14, 0.22, 0.88, 0.95, 0.12],
 };
 export const leve = (style, u) => {
   const [a, b, c, d, g] = LEVE[style || ''];
@@ -134,6 +137,15 @@ export function gestes(style, u, { G0, d, court }) {
     // une longue caresse de la crosse à la bouche, puis la main suit la méduse
     K = [[0, ...av], [0.14, ...av], [0.22, -0.075, long ? d.my : -0.04, long ? 0.1 : 0.03], [0.42, -0.07, long ? d.my + 0.005 : -0.06, d.muzzle * (long ? 0.66 : 0.5)], [0.5, -0.13, long ? d.my + 0.05 : -0.1, d.muzzle * 0.45], [0.6, long ? -0.19 : -0.1, long ? 0 : -0.16, long ? -0.1 : 0], [0.67, ...boit], [0.76, ...talon], [0.88, ...talon], [0.95, ...av], [1, ...av]]; // prettier-ignore
     O = cloche(u, 0.17, 0.22, 0.42, 0.5);
+  } else if (style === 'ultime') {
+    // les deux mains s'ouvrent, l'astre se lève derrière l'arme, elle fait un tour complet
+    r.nage = cloche(u, 0.17, 0.4, 0.62, 0.74);
+    r.roule = PI2 * sm(part(u, 0.26, 0.64));
+    r.haut = 0.035 * r.nage * (1 + 0.25 * Math.sin(u * 26));
+    r.lib = cloche(u, 0.13, 0.2, 0.86, 0.93);
+    r.choc = 1.1 * coup(u, 0.945, 0.1);
+    K = [[0, ...av], [0.1, ...av], [0.2, -0.17, -0.13, av[2] * 0.8], [0.34, -0.22, -0.18, av[2] * 0.6], [0.5, -0.21, -0.2, av[2] * 0.7], [0.63, -0.18, -0.16, av[2] * 0.7], [0.76, ...talon], [0.88, ...talon], [0.95, ...av], [1, ...av]]; // prettier-ignore
+    O = 0;
   } else if (style === 'contretemps') {
     r.ecl = cloche(u, 0.2, 0.42, 0.575, 0.61);
     r.haut = 0.03 * r.ecl;

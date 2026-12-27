@@ -15,6 +15,7 @@ import { los } from './level.js';
 import { SKINS } from './prefs.js';
 import { readFins } from './stash.js';
 import { reelTime } from './reel.js';
+import { FINISH } from './skins.js';
 export const MODES = {
   elim: { n: 'Élimination', d: 'Une vie par manche, premier à 5', target: 5, time: 100 },
   // solo : pas d'équipe, chacun a son propre numéro de camp (0 à 9)
@@ -684,6 +685,8 @@ export function createNet(g) {
     o.q = serie.slice(0, MONTRE - 1).map((q) => q.key).reverse(); // la série, dans l'ordre
     return o;
   }
+  // son porteur a droit à une fin de match à lui, plus longue de deux secondes et demie
+  const porte = (id) => readFins(id === me ? g.fins() : recs.get(id)?.gs).slice(0, -1).some((f) => FINISH[f]?.secret);
   function meilleur(t) {
     const M = N.M;
     for (const k of pend) {
@@ -692,9 +695,9 @@ export function createNet(g) {
         // chacun suit les séries, pour que le chef puisse changer en cours de match ; lui seul retient la meilleure
         const o = k.play && juge(k);
         if (o && N.host && o.s >= (M.best?.s ?? 0)) {
-          const avant = reelTime(M.best ? 1 + M.best.q.length : 1);
-          M.best = { k: k.key, ...o };
-          if (M.ph === 'over') M.left += Math.max(0, reelTime(1 + o.q.length) - avant); // dernière élimination : le film peut s'allonger
+          const avant = reelTime(M.best ? 1 + M.best.q.length : 1, M.best?.u);
+          M.best = { k: k.key, ...o, u: porte(k.by) ? 1 : 0 };
+          if (M.ph === 'over') M.left += Math.max(0, reelTime(1 + o.q.length, M.best.u) - avant); // dernière élimination : le film peut s'allonger
           lastM = 0;
         }
       }
@@ -1318,7 +1321,7 @@ export function createNet(g) {
           M.cv++;
         }
         // le film passe avant le retour au hub : derniers kills en Élimination, kill of the game ailleurs
-        set(over ? 'over' : 'end', over ? 15 + reelTime(M.mode === 'elim' ? N.clips.length + 1 : M.best ? 1 + M.best.q.length : pend.length ? 1 : 0) : 4);
+        set(over ? 'over' : 'end', over ? 15 + reelTime(M.mode === 'elim' ? N.clips.length + 1 : M.best ? 1 + M.best.q.length : pend.length ? 1 : 0, M.mode === 'elim' ? lastKill && porte(lastKill.by) : M.best?.u) : 4);
       };
       if (full.solo) {
         const top = Math.max(...L.map(kills)),

@@ -2,13 +2,16 @@
    Les pièces se gagnent en jouant, jamais avec de l'argent. Rien ici ne change une partie : c'est de l'apparence. */
 import { WEAPONS, LONGS, kitOk } from './config.js';
 import { FINISH, RARITY } from './guns.js';
+import { eveil as ouvreScene } from './secret.js';
 import { SEUILS, GAINS, niveau, EVEIL, STADES } from './mythe.js';
 export const PRICE = 150,
   COMBO = 7, // secondes pour enchaîner
-  CADEAU = 10, // caisses offertes à chacun, une seule fois, en plus des pièces de départ
+  CADEAUX = [10, 15], // caisses offertes à chacun, chaque cadeau une seule fois, en plus des pièces de départ
+  RARE = 0.5, // % de chances du skin secret dans la caisse légendaire ; 0,1 % dans une caisse ordinaire
   CHANCE = 10; // % de chances d'une arme de collection dans la caisse légendaire
 const NW = WEAPONS.length,
-  POOL = [1, 2, 3, 4, 5].map((r) => FINISH.map((f, i) => [f, i]).filter(([f]) => f.r === r).map(([, i]) => i)), // prettier-ignore
+  POOL = [1, 2, 3, 4, 5, 6].map((r) => FINISH.map((f, i) => [f, i]).filter(([f]) => f.r === r).map(([, i]) => i)), // prettier-ignore
+  cl1 = (v) => Math.max(0, Math.min(1, v)),
   fr = (n) => n.toLocaleString('fr-FR');
 const el = (t, c, x) => {
   const e = document.createElement(t);
@@ -16,7 +19,7 @@ const el = (t, c, x) => {
   if (x != null) e.textContent = x;
   return e;
 };
-export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, solo = () => false }) {
+export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, musique, perso, solo = () => false }) {
   const ok = (k) => /^[0-3]:\d+$/.test(k) && FINISH[+k.slice(2)]?.r > 0,
     own = new Set((Array.isArray(store.get('inv', [])) ? store.get('inv', []) : []).filter(ok));
   let coins = Math.max(0, Math.floor(+store.get('coins', PRICE)) || 0), // la première caisse est offerte
@@ -34,6 +37,7 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
     dons = [0, 1].map((i) => Math.max(0, Math.min(99, Math.floor(+store.get('dons', [])?.[i]) || 0))),
     rev = Math.max(0, Math.floor(+store.get('rev', 0)) || 0), // monte à chaque changement : dit lequel de deux profils est le plus récent
     rolling = null,
+    scene = false, // la scène du skin secret est à l'écran
     essai = null,
     comboN = 0,
     comboT = 0;
@@ -51,12 +55,13 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
   /* Un combo, c'est enchaîner les éliminations avant la fin du chrono. Il multiplie les pièces, jamais la puissance. */
   const leg = (w) => FINISH[Z.fins()[w]]?.leg,
     cle = (w) => w + ':' + Z.fins()[w],
-    coll = (w) => FINISH[Z.fins()[w]]?.r === 5, // une arme de collection a tout, tout de suite
+    coll = (w) => FINISH[Z.fins()[w]]?.r >= 5, // une arme de collection a tout, tout de suite
     joue = (w) => Math.max(0, Math.floor(+mait[cle(w)] || 0));
   // niveau × 10 + stade, pour chaque arme. À l'essai, tout est débloqué
   Z.lv = () => WEAPONS.map((_, w) => (leg(w) ? (coll(w) || (essai?.w === w && solo()) ? 5 : niveau(joue(w))) * 10 + Math.min(STADES, Math.floor(eveil[w] / EVEIL)) : 0));
   // le personnage de la collection vient avec la première de ses armes
   Z.aCollection = () => [...own].some((k) => FINISH[+k.slice(2)].r === 5);
+  Z.aSecret = () => own.has('0:' + FINISH.findIndex((f) => f.secret));
   Z.partie = () => eveil.fill(0);
   // une élimination de plus avec cette arme ; pts : ce qu'elle vaut pour les niveaux, 0 sur un mannequin
   Z.eveille = (w, pts) => {
@@ -89,24 +94,34 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
   Z.combo = () => ({ n: comboN, t: comboT / COMBO });
 
   // ---------- caisse ----------
-  // cadeau de bienvenue : donné une fois, aux anciens joueurs comme aux nouveaux
-  if (!store.get('cadeau', 0)) {
-    dons = [dons[0] + CADEAU, dons[1] + 1];
-    store.set('cadeau', 1);
+  // cadeaux : chacun est donné une fois, aux anciens joueurs comme aux nouveaux ; le premier compte aussi une caisse légendaire
+  const recus = +store.get('cadeau', 0) || 0;
+  if (recus < CADEAUX.length) {
+    dons = [dons[0] + CADEAUX.slice(recus).reduce((a, b) => a + b, 0), dons[1] + (recus ? 0 : 1)];
+    store.set('cadeau', CADEAUX.length);
     save();
   }
   /* Caisse légendaire : jamais moins qu'une légendaire, parfois une arme de collection, et rien que l'on ait déjà tant qu'il en reste. */
+  const SEC = FINISH.findIndex((f) => f.secret),
+    aSec = () => own.has('0:' + SEC),
+    auSort = () => ({ w: Math.floor(Math.random() * NW), f: SEC });
   const pickLeg = (neuf) => {
+    if (neuf && !aSec() && Math.random() * 100 < RARE) return auSort();
     const tout = (r) => POOL[r - 1].flatMap((f) => WEAPONS.map((_, w) => ({ w, f }))),
       libre = (r) => (neuf ? tout(r).filter((q) => !own.has(q.w + ':' + q.f)) : tout(r)),
       [a, b] = Math.random() * 100 < CHANCE ? [5, 4] : [4, 5],
       L = [libre(a), libre(b), tout(a)].find((q) => q.length);
     return L[Math.floor(Math.random() * L.length)];
   };
-  const pick = () => {
+  const pick = (vrai) => {
     let q = Math.random() * 100,
       r = 1;
-    while (r < 5 && q >= RARITY[r].odds) q -= RARITY[r++].odds;
+    while (r < 6 && q >= RARITY[r].odds) q -= RARITY[r++].odds;
+    // le secret ne passe jamais pour faire joli, et ne se gagne qu'une fois
+    if (r === 6) {
+      if (vrai && !aSec()) return auSort();
+      r = 5;
+    }
     const L = POOL[r - 1];
     return { w: Math.floor(Math.random() * NW), f: L[Math.floor(Math.random() * L.length)] };
   };
@@ -126,31 +141,46 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
     const d = el('div');
     d.append(el('strong', '', back ? 'Déjà dans ton inventaire' : R.n + (FINISH[it.f].r > 3 ? ' !' : '')));
     d.append(
-      el('p', '', back ? '+' + back + ' pièces en échange.' : FINISH[it.f].n + ', ' + WEAPONS[it.w].name.toLowerCase() + '.' + (FINISH[it.f].r === 5 ? ' Le personnage Cadran est débloqué avec elle.' : '')),
+      el('p', '', back ? '+' + back + ' pièces en échange.' : FINISH[it.f].secret ? FINISH[it.f].n + '. Les quatre armes et le personnage ' + perso.nom() + ' sont à toi.' : FINISH[it.f].n + ', ' + WEAPONS[it.w].name.toLowerCase() + '.' + (FINISH[it.f].r === 5 ? ' Le personnage Cadran est débloqué avec elle.' : '')),
     );
     if (!back) {
-      const b = el('button', '', 'Équiper');
+      const tout = FINISH[it.f].secret,
+        b = el('button', '', tout ? 'Tout équiper' : 'Équiper');
       b.onclick = () => {
+        if (tout) {
+          WEAPONS.forEach((_, w) => equip(w, it.f));
+          perso.met();
+        }
         equip(it.w, it.f);
         b.disabled = true;
-        b.textContent = 'Équipée';
+        b.textContent = tout ? 'Équipé' : 'Équipée';
       };
       d.append(b);
     }
     box.append(d);
     box.hidden = false;
   };
+  /* Cartes du décor, choisies et dessinées à l'avance, une par image, pendant qu'on regarde l'onglet : la caisse part sans attendre. */
+  const avance = [null, null],
+    prepare = (or) => {
+      if (avance[or]) return avance[or];
+      const L = Array.from({ length: 14 }, () => (or ? pickLeg() : pick()));
+      L.forEach((q) => snap(q.w, q.f, () => (q.pret = true)));
+      return (avance[or] = L);
+    };
   // or : caisse légendaire offerte. Sinon une caisse offerte s'il en reste, ou 150 pièces
   function open(or) {
-    if (rolling || (or ? !dons[1] : !dons[0] && coins < PRICE)) return;
+    if (rolling || scene || (or ? !dons[1] : !dons[0] && coins < PRICE)) return;
     if (or) dons[1]--;
     else if (dons[0]) dons[0]--;
     else coins -= PRICE;
-    const it = or ? pickLeg(true) : pick(),
+    const it = or ? pickLeg(true) : pick(true),
+      sec = it.f === SEC,
       key = it.w + ':' + it.f,
       back = own.has(key) ? RARITY[FINISH[it.f].r].back : 0;
     // le résultat est acquis avant l'animation : fermer la page ne le perd pas
     own.add(key);
+    if (sec) WEAPONS.forEach((_, w) => own.add(w + ':' + SEC)); // les quatre armes d'un coup
     coins += back;
     save();
     $('#won').hidden = true;
@@ -158,31 +188,72 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
       strip = el('div', 'strip'),
       N = 44,
       at = 38,
-      step = 138;
-    for (let i = 0; i < N; i++) strip.append(card(i === at ? it : or ? pickLeg() : pick()));
+      step = 138,
+      calm = matchMedia('(prefers-reduced-motion:reduce)').matches,
+      T = calm ? 10 : 4600;
+    /* Toutes les images sont prêtes avant que la bande parte : en fabriquer une pendant qu'elle défile la faisait sauter.
+       Une douzaine de cartes différentes suffit, elles reviennent dans le désordre. */
+    const jeu = prepare(or ? 1 : 0),
+      L = Array.from({ length: N }, (_, i) => (i === at ? it : jeu[(i * 5 + (i >> 3)) % jeu.length])),
+      att = [];
+    for (const [i, q] of L.entries()) {
+      if (i === at && sec) {
+        const c = el('div', 'card r6 inconnu');
+        c.append(el('i', '', '?'), el('b', '', '???'), el('small', '', '???'));
+        strip.append(c);
+        continue;
+      }
+      const c = card(q),
+        m = c.querySelector('img');
+      att.push(new Promise((ok_) => snap(q.w, q.f, () => (m.decode ? m.decode().then(ok_, ok_) : ok_()))));
+      strip.append(c);
+    }
     reel.textContent = '';
     reel.append(strip, el('i'));
     reel.hidden = false;
-    const calm = matchMedia('(prefers-reduced-motion:reduce)').matches,
-      T = calm ? 10 : 4600,
-      end = at * step + step / 2 + (Math.random() - 0.5) * 96 - reel.clientWidth / 2,
-      t0 = performance.now();
-    let last = -1;
+    let anim = null,
+      last = -1,
+      end = 0;
     const stop = () => {
       if (!rolling) return;
       cancelAnimationFrame(rolling.id);
       rolling = null;
+      anim?.cancel();
+      end ||= at * step + step / 2 - reel.clientWidth / 2;
       strip.style.transform = `translateX(${-end}px)`;
       strip.children[at].classList.add('hit');
+      if (sec) return void revele();
       FINISH[it.f].r > 2 ? S.win() : S.gate();
       result(it, back);
       draw();
     };
+    // un temps mort, puis la suite se passe de mots
+    const revele = () => {
+      scene = true;
+      draw();
+      perso.portrait(() => {});
+      WEAPONS.forEach((_, w) => snap(w, SEC, () => {})); // les images se préparent pendant le noir
+      setTimeout(
+        () =>
+          ouvreScene({
+            box: $('#rideau'),
+            noms: WEAPONS.map((w) => w.name),
+            portrait: perso.portrait,
+            images: WEAPONS.map((_, w) => (cb) => snap(w, SEC, cb)),
+            musique,
+            fini() {
+              scene = false;
+              result(it, 0);
+              draw();
+            },
+          }),
+        calm ? 100 : 900,
+      );
+    };
     const run = () => {
-      const u = Math.min(1, (performance.now() - t0) / T),
-        x = end * (1 - Math.pow(1 - u, 4)),
-        k = Math.floor((x + reel.clientWidth / 2) / step);
-      strip.style.transform = `translateX(${-x}px)`;
+      if (!rolling) return;
+      const u = cl1((anim?.currentTime ?? 0) / T),
+        k = Math.floor((end * (1 - (1 - u) ** 4) + reel.clientWidth / 2) / step);
       if (k !== last) {
         last = k;
         S.tick();
@@ -190,10 +261,21 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
       if (u >= 1) return stop();
       rolling.id = requestAnimationFrame(run);
     };
-    rolling = { stop };
+    rolling = { stop, id: 0 };
     reel.onclick = stop; // cliquer passe l'animation
     draw();
-    run();
+    Promise.race([Promise.all(att), new Promise((r) => setTimeout(r, 2500))]).then(() => {
+      if (!rolling || rolling.stop !== stop) return;
+      rolling.file = true;
+      avance[or ? 1 : 0] = null; // la prochaine en aura d'autres
+      // une image encore en retard : sa carte laisse la place à une autre
+      const la = jeu.filter((q) => q.pret);
+      if (la.length) L.forEach((q, i) => i !== at && !q.pret && strip.children[i].replaceWith(card(la[i % la.length])));
+      end = at * step + step / 2 + (Math.random() - 0.5) * 96 - reel.clientWidth / 2;
+      // le navigateur la fait défiler lui-même, à part du jeu : elle reste fluide quand la partie calcule beaucoup
+      anim = strip.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${-end}px)` }], { duration: T, easing: 'cubic-bezier(.25,1,.5,1)', fill: 'forwards' });
+      run();
+    });
   }
   const essaie = (w, f) => {
     essai = essai?.w === w && essai.f === f ? null : { w, f };
@@ -213,20 +295,21 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
   const draw = () => {
     for (const e of document.querySelectorAll('.purse')) e.textContent = fr(coins);
     const b = $('#open');
-    b.disabled = !!rolling || (!dons[0] && coins < PRICE);
+    b.disabled = !!rolling || scene || (!dons[0] && coins < PRICE);
     b.textContent = rolling ? 'Ouverture…' : dons[0] ? 'Ouvrir une caisse offerte · reste ' + dons[0] : 'Ouvrir une caisse · ' + PRICE;
     const o = $('#openleg');
     o.hidden = !dons[1];
-    o.disabled = !!rolling;
+    o.disabled = !!rolling || scene;
     $('#legnote').hidden = !dons[1];
-    $('#legnote').textContent = 'Caisse légendaire offerte : une légendaire garantie, et ' + CHANCE + ' % de chances que ce soit une arme de la collection Contretemps, avec son personnage.';
+    $('#legnote').textContent = 'Caisse légendaire offerte : une légendaire garantie, et ' + CHANCE + ' % de chances que ce soit une arme de la collection Contretemps, avec son personnage.' + (aSec() ? '' : ' Et ' + fr(RARE) + ' % de chances que ce soit ???.');
     // pastille sur le bouton du menu tant qu'il reste des caisses offertes
     for (const e of document.querySelectorAll('[data-dons]')) e.dataset.dons = dons[0] + dons[1] || '';
     $('#opennote').textContent = rolling
       ? 'Clique sur la bande pour passer l’animation.'
       : !dons[0] && coins < PRICE
         ? 'Encore ' + fr(PRICE - coins) + ' pièces : elles se gagnent à chaque élimination.'
-        : 'Chances : ' + [1, 2, 3, 4, 5].map((r) => RARITY[r].n.toLowerCase() + ' ' + RARITY[r].odds + ' %').join(', ') + '. Un doublon est remboursé en pièces.'; // prettier-ignore
+        : 'Chances : ' + [1, 2, 3, 4, 5].map((r) => RARITY[r].n.toLowerCase() + ' ' + fr(RARITY[r].odds) + ' %').join(', ') + ', ??? ' + fr(RARITY[6].odds) + ' %. Un doublon est remboursé en pièces.'; // prettier-ignore
+    if (!$('#t-caisses').hidden && !rolling && !scene) (prepare(0), dons[1] && prepare(1));
     if ($('#t-armes').hidden) return;
     // armes portées : choisir une arme déjà prise à l'autre place échange les deux
     for (const n of [1, 2]) {
@@ -296,6 +379,14 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
     const box = $('#gfins');
     box.textContent = '';
     FINISH.forEach((f, i) => {
+      if (f.secret && !own.has(tabW + ':' + i)) {
+        // on sait qu'il existe, rien de plus
+        const q = el('button', 'r6 lock inconnu');
+        q.append(el('i', '', '?'), el('b', '', '???'), el('small', '', 'Secret'));
+        q.disabled = true;
+        box.append(q);
+        return;
+      }
       const has = !i || own.has(tabW + ':' + i),
         libre = solo(),
         test = libre && essai?.w === tabW && essai.f === i,
@@ -316,16 +407,18 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
     if (leg(tabW)) {
       const n = joue(tabW),
         v = Math.floor(Z.lv()[tabW] / 10);
-      lvl.append(el('b', '', FINISH[Z.fins()[tabW]].n + (coll(tabW) ? ' · collection' : v > 4 ? ' · mythique' : ' · niveau ' + v)), el('p', '', v > 4 ? (essai?.w === tabW ? 'À l’essai, tout est débloqué.' : coll(tabW) ? 'Modèle unique, complet dès le départ. Le personnage Cadran est à toi.' : 'Tout est débloqué.') : n + ' éliminations sur ' + SEUILS[v] + ' pour le niveau ' + (v + 1) + '. Un vrai joueur compte pour trois.'));
+      lvl.append(el('b', '', FINISH[Z.fins()[tabW]].n + (FINISH[Z.fins()[tabW]].secret ? ' · secret' : coll(tabW) ? ' · collection' : v > 4 ? ' · mythique' : ' · niveau ' + v)), el('p', '', v > 4 ? (essai?.w === tabW ? 'À l’essai, tout est débloqué.' : FINISH[Z.fins()[tabW]].secret ? 'Complet dès le départ. Il se réveille à mesure que tu élimines, et il a sa propre fin de match.' : coll(tabW) ? 'Modèle unique, complet dès le départ. Le personnage Cadran est à toi.' : 'Tout est débloqué.') : n + ' éliminations sur ' + SEUILS[v] + ' pour le niveau ' + (v + 1) + '. Un vrai joueur compte pour trois.'));
       const u = el('ol');
       GAINS.forEach((t, i) => u.append(el('li', i < v ? 'ok' : '', t)));
       lvl.append(u);
     }
-    $('#gcount').textContent = own.size + ' sur ' + NW * (FINISH.length - 1);
+    $('#gcount').textContent = own.size + ' sur ' + (aSec() ? NW * (FINISH.length - 1) : NW * (FINISH.length - 2) + ' + ???');
   };
   Z.draw = draw;
+  // la bande défile ou la scène secrète est à l'écran : le décor en 3D derrière peut attendre
+  Z.occupe = () => (rolling?.file ? 1 : scene ? 2 : 0);
   // profil : tout ce qui appartient au joueur, à emporter ou à recevoir
-  Z.etat = () => ({ t: tireur, n: rev, inv: [...own], c: coins, d: [...dons], m: { ...mait }, e: [...eq], k: [...kit] });
+  Z.etat = () => ({ t: tireur, n: rev, inv: [...own], c: coins, d: [...dons], g: CADEAUX.length, m: { ...mait }, e: [...eq], k: [...kit] });
   Z.pose = (o) => {
     rolling?.stop();
     essai = null;
@@ -340,7 +433,7 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
     tireur = o.t === 1 ? 1 : 0;
     store.set('tireur', tireur);
     rev = o.n - 1; // l'enregistrement qui suit remet le même numéro
-    store.set('cadeau', 1);
+    store.set('cadeau', CADEAUX.length); // les cadeaux manquants ont été ajoutés à la lecture du profil
     store.set('mait', mait);
     store.set('kit', kit);
     save();
@@ -352,6 +445,7 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
   Z.boot = () => {
     $('#open').onclick = () => open(false);
     $('#openleg').onclick = () => open(true);
+    document.querySelector('[data-tab=caisses]').addEventListener('click', () => setTimeout(draw)); // les cartes se préparent dès qu'on ouvre l'onglet
     draw();
   };
   return Z;

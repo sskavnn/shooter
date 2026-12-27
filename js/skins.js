@@ -3,14 +3,16 @@
    (rugosité, métal, lumière). Le reste se fait au pixel : arêtes usées jusqu'au métal, reflets, animation des légendaires.
    Tout est dessiné ici, rien n'est repris d'un autre jeu. Une finition ne change que l'apparence. */
 import * as THREE from 'three';
+import { PEINTURE } from './secret.js';
 
 export const RARITY = [
   { n: 'Origine', c: '#7fa6c4' },
-  { n: 'Commune', c: '#5fb4e8', odds: 61, back: 15 },
+  { n: 'Commune', c: '#5fb4e8', odds: 60.9, back: 15 },
   { n: 'Rare', c: '#4f7bff', odds: 26, back: 30 },
   { n: 'Épique', c: '#b04dff', odds: 9, back: 60 },
   { n: 'Légendaire', c: '#ffc21f', odds: 3, back: 200 },
   { n: 'Collection', c: '#1fe39a', odds: 1, back: 600 }, // un modèle à part, et le personnage qui va avec
+  { n: 'Secrète', c: '#ffd9a0', odds: 0.1, back: 0 }, // un skin par arme, les quatre d'un coup ; jamais montré avant d'être gagné
 ];
 const PI2 = Math.PI * 2,
   rng = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647,
@@ -360,6 +362,7 @@ leE += vec3(0.5, 0.95, 1.0) * step(0.8, ph) * smoothstep(0.17, 0.0, length(pf - 
       for (const [f, y] of P.id === 'pistolet' ? [[1.6, 5.1], [-3, -7]] : [[2.2, 4.4], [32, 4.4], [-20, 1], [58, 5]]) for (const r of [3.1, 4.6, 6.4]) P.trait((x) => x.arc(f, y, r, 0, 7), '#c3ccd0', [0.3, 0.1, 0], 0.06); // prettier-ignore
     },
   },
+  PEINTURE,
 ];
 
 // ---------- peinture ----------

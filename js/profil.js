@@ -1,8 +1,11 @@
 /* Profil attaché au pseudo : skins, pièces, caisses, niveaux et tenue.
    Dans ce navigateur, chaque pseudo garde le sien. Vers un autre appareil, on passe par un lien personnel : tout le profil est écrit
    dans le lien, après le #, que le navigateur n'envoie à aucun serveur. Rien n'est stocké ailleurs. */
+import { CADEAUX } from './stash.js';
 const cleNom = (n) => String(n || '').trim().toLowerCase(),
   ent = (v, max = 1e9) => Math.max(0, Math.min(max, Math.floor(+v) || 0));
+// un profil enregistré avant un cadeau le reçoit à la lecture
+const manque = (g) => CADEAUX.slice(ent(g) || 1).reduce((a, b) => a + b, 0);
 const code = (o) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const decode = (t) => {
   try {
@@ -10,7 +13,7 @@ const decode = (t) => {
     const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));
     // un lien peut être abîmé ou trafiqué : on ne garde que ce qui a la bonne forme (le reste est vérifié par l'inventaire)
     if (o?.v !== 1 || typeof o.i !== 'string' || !/^[a-z0-9]{8,20}$/.test(o.i) || typeof o.p !== 'string' || !Array.isArray(o.inv) || o.inv.length > 400) return null;
-    return { v: 1, i: o.i, p: o.p, n: ent(o.n), inv: o.inv.filter((k) => typeof k === 'string'), c: ent(o.c, 1e7), d: [ent(o.d?.[0], 99), ent(o.d?.[1], 99)], m: o.m && typeof o.m === 'object' ? o.m : {}, e: Array.isArray(o.e) ? o.e : [], k: o.k, t: o.t === 1 ? 1 : 0, s: ent(o.s, 99) };
+    return { v: 1, i: o.i, p: o.p, n: ent(o.n), inv: o.inv.filter((k) => typeof k === 'string'), c: ent(o.c, 1e7), d: [ent(o.d?.[0], 99) + manque(o.g), ent(o.d?.[1], 99)], g: CADEAUX.length, m: o.m && typeof o.m === 'object' ? o.m : {}, e: Array.isArray(o.e) ? o.e : [], k: o.k, t: o.t === 1 ? 1 : 0, s: ent(o.s, 99) };
   } catch {
     return null;
   }

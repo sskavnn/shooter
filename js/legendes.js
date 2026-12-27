@@ -22,6 +22,7 @@ export function geste(style, m, u, vide, { G0, trajet, bosse, ceint }) {
       prisme: [[0, ...G0], [0.12, -0.07, -0.17, 0.0], [0.34, -0.09, -0.2, -0.03], [0.72, -0.07, -0.16, -0.08], [0.88, ...G0], [1.01, ...G0]],
       abysse: [[0, ...G0], [0.12, -0.06, -0.18, 0.02], [0.4, -0.1, -0.23, -0.06], [0.72, -0.07, -0.17, -0.12], [0.88, ...G0], [1.01, ...G0]],
       contretemps: [[0, ...G0], [0.12, -0.09, -0.06, -0.01], [0.3, -0.1, -0.03, -0.04], [0.42, -0.07, -0.05, -0.05], [0.5, -0.1, -0.025, -0.03], [0.58, -0.07, -0.05, -0.05], [0.66, -0.1, -0.025, -0.03], [0.74, -0.07, -0.05, -0.05], [0.88, ...G0], [1.01, ...G0]],
+      ultime: [[0, ...G0], [0.12, -0.1, -0.09, -0.02], [0.32, -0.13, -0.11, -0.05], [0.42, -0.08, -0.12, -0.05], [0.5, -0.12, -0.1, -0.05], [0.58, -0.08, -0.12, -0.05], [0.66, -0.12, -0.1, -0.05], [0.74, -0.08, -0.12, -0.05], [0.88, ...G0], [1.01, ...G0]],
       dorure: [[0, ...G0], [0.12, -0.085, 0.0, 0.165], [0.2, -0.085, 0.0, 0.165], [0.31, -0.14, 0.06, -0.02], [0.42, -0.1, -0.15, 0.0], [0.74, -0.08, -0.15, -0.12], [0.9, ...G0], [1.01, ...G0]],
     }[style]; // prettier-ignore
     const p = trajet(L, u);
@@ -36,6 +37,12 @@ export function geste(style, m, u, vide, { G0, trajet, bosse, ceint }) {
     const p = trajet([[0, ...G0], [0.1, ...en(-0.09, -0.02, -0.02)], [0.28, ...en(-0.12, -0.1, 0)], [0.48, ...en(-0.07, -0.13, 0.01)], [0.58, ...en(-0.02, -0.045, 0)], [0.62, ...b], [0.66, ...b], [0.8, ...G0], [1.01, ...G0]], u); // prettier-ignore
     const n = part(u, 0.46, 0.57);
     return { p, o: 0.55 * sm(part(u, 0.02, 0.1)) * (1 - sm(part(u, 0.58, 0.64))) + (court ? sm(part(u, 0.66, 0.78)) : 0), mag: maison.clone(), voir: u < 0.12 || u > 0.46, me: u < 0.2 ? 1 : 0.15 + 0.85 * sort(n) + 0.12 * Math.sin(n * Math.PI), choc: bosse(u, 0.59, 0.7), tire: 0, ouvert: vide && u < 0.73 ? 1 : 0, tour: 0, roule: 0 }; // prettier-ignore
+  }
+  if (style === 'ultime') {
+    // le chargeur est arraché, avalé dans la paume, et en ressort plein
+    const p = trajet([[0, ...G0], [0.07, ...en(0, -0.02, 0)], [0.11, ...b], [0.2, ...en(-0.05, -0.15, 0)], [0.3, ...en(-0.1, -0.17, -0.01)], [0.42, ...en(-0.105, -0.155, -0.015)], [0.53, ...en(-0.02, -0.1, 0.005)], [0.6, ...b], [0.65, ...b], [0.8, ...G0], [1.01, ...G0]], u), // prettier-ignore
+      tient = u > 0.11 && u < 0.6;
+    return { p, o: 0, mag: tient ? p.clone().sub(M0).add(maison) : maison.clone(), voir: u < 0.31 || u > 0.38, me: Math.max(0.03, u < 0.35 ? 1 - sm(part(u, 0.17, 0.3)) : sort(part(u, 0.38, 0.5))), choc: 0.6 * bosse(u, 0.09, 0.18) + 1.3 * bosse(u, 0.57, 0.7), tire: 0, ouvert: vide && u < 0.72 ? 1 : 0, tour: 0, roule: 0 }; // prettier-ignore
   }
   if (style === 'contretemps') {
     /* Le chargeur tombe, se fige en l'air ; la main remonte le temps d'un tour de cadran, et il revient tout seul, plein. */
@@ -81,6 +88,7 @@ const matieres = () =>
   (mats ||= {
     prisme: new THREE.MeshStandardMaterial({ color: '#ffffff', metalness: 0.35, roughness: 0.08, flatShading: true }),
     dorure: new THREE.MeshStandardMaterial({ color: '#ffc04a', metalness: 0.7, roughness: 0.2, emissive: '#ff9a1c', emissiveIntensity: 0.7 }),
+    ultime: new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }),
     contretemps: new THREE.MeshStandardMaterial({ color: '#5cffc0', roughness: 0.3, emissive: '#12ff9c', emissiveIntensity: 1.6 }),
     abysse: new THREE.ShaderMaterial({
       transparent: true,
@@ -104,6 +112,7 @@ const FORMES = () =>
     dorure: new THREE.CylinderGeometry(1, 1, 0.22, 10),
     abysse: new THREE.SphereGeometry(1, 16, 12),
     contretemps: new THREE.BoxGeometry(0.34, 1.7, 0.34), // un trait de cadran
+    ultime: new THREE.SphereGeometry(1, 12, 9),
   });
 const _m = new THREE.Matrix4(),
   _q = new THREE.Quaternion(),
@@ -124,6 +133,7 @@ function monte(g, style) {
   const G = new THREE.Group(),
     I = new THREE.InstancedMesh(FORMES()[style], matieres()[style], N);
   if (style === 'prisme') for (let i = 0; i < N; i++) I.setColorAt(i, new THREE.Color(['#ff4fc3', '#35d6ff', '#7a5cff', '#ffffff', '#2f8bff', '#ff8ae0'][i % 6]));
+  if (style === 'ultime') for (let i = 0; i < N; i++) I.setColorAt(i, new THREE.Color(i ? (i % 3 ? '#ffc079' : '#fff1d6') : '#000000')); // le premier est le puits, noir
   I.frustumCulled = false;
   I.userData.keep = true;
   I.visible = false; // rien à montrer tant que l'arme ne recharge pas
@@ -170,7 +180,7 @@ export function effets(g, e) {
     P = V();
   if (e.u < 0 && e.insp >= 0) {
     // inspection : éclats en orbite, pièces qui montent, ou méduses et bulles en liberté
-    const k = e.style === 'prisme' || e.style === 'contretemps' ? e.ecl : e.style === 'abysse' ? e.nage : 0;
+    const k = e.style === 'prisme' || e.style === 'contretemps' ? e.ecl : e.style === 'abysse' || e.style === 'ultime' ? e.nage : 0;
     for (let i = 0; i < N; i++) {
       const a = ALEA[i];
       if (e.style === 'dorure') {
@@ -178,6 +188,7 @@ export function effets(g, e) {
         if (q <= 0 || q >= 1) I.setMatrixAt(i, NUL);
         else pose(I, i, P.set(a.d.x * 0.24, -0.05 + 1.5 * q * (1 - q), a.d.z * 0.3 - 0.1), 0.011 * a.s, a.a + a.w * q * 7, a.a);
       } else if (k < 0.02) I.setMatrixAt(i, NUL);
+      else if (e.style === 'ultime') { const t = a.a + e.insp * (7 + a.w), r = (0.16 + 0.12 * a.t) * (0.3 + 0.7 * k); if (!i) I.setMatrixAt(0, NUL); else pose(I, i, P.set(Math.cos(t) * r, d.my + Math.sin(t) * r * 0.8, -0.06 + 0.22 * Math.sin(t * 0.7 + a.a) * k), 0.0045 * a.s * k, 0); }
       else if (e.style === 'contretemps') { if (i > 11) trait(I, i, (i - 12) * 1.047 + e.insp * 9, 0.14, V(0, d.my, -0.12), 0.011 * k); else trait(I, i, i * 0.5236 - Math.floor(e.insp * 40) * 0.13, 0.24, V(0, d.my, -0.12), (i % 3 ? 0.012 : 0.02) * k); }
       else if (e.style === 'prisme') { const t = a.a + e.insp * 9, r = 0.17 + 0.07 * a.t; pose(I, i, P.set(Math.cos(t) * r, Math.sin(t) * r + 0.03, 0.16 - a.t * 0.55), 0.017 * a.s * k, t * 2, t); } // prettier-ignore
       else { const t = a.a + e.insp * (4 + a.w), r = (0.14 + 0.1 * a.t) * (0.4 + 0.6 * k); pose(I, i, P.set(Math.cos(t) * r, Math.sin(t * 1.3) * 0.13 + 0.03, 0.12 - a.t * 0.5 + 0.05 * Math.sin(t)), 0.016 * a.s * k * (i % 4 ? 0.7 : 1.7), 0); } // prettier-ignore
@@ -191,7 +202,7 @@ export function effets(g, e) {
       if (k <= 0 || k >= 1) { I.setMatrixAt(i, NUL); continue; } // prettier-ignore
       const q = cl(k * 1.25 - a.t * 0.25);
       P.copy(o).add(V(0.05 + Math.abs(a.d.x) * 0.16, a.d.y * 0.08 + (e.style === 'abysse' ? 0.16 * q : 0.05 - 0.16 * q * q), a.d.z * 0.09).multiplyScalar(sort(q)));
-      pose(I, i, P, (e.style === 'abysse' ? 0.015 : 0.014) * a.s * Math.sin(q * Math.PI) ** 0.6, a.w * q * 3 + a.a, a.a);
+      pose(I, i, P, (e.style === 'abysse' ? 0.015 : e.style === 'ultime' ? 0.005 : 0.014) * a.s * Math.sin(q * Math.PI) ** 0.6, a.w * q * 3 + a.a, a.a);
     }
   } else if (d.pump) {
     // trois cartouches, chacune entre à son tour
@@ -206,6 +217,7 @@ export function effets(g, e) {
       if (!c.visible) return;
       if (e.style === 'prisme') P.set(-0.12, -0.045 + i * 0.045, -0.05);
       else if (e.style === 'contretemps') { const a = 0.6 + i * 0.75 - (Math.floor(u * 22) + sm((u * 22) % 1 * 3)) * 0.13; P.set(-0.07 - Math.sin(a) * 0.1, d.my + Math.cos(a) * 0.13, -0.05); } // sur les heures d'un cadran, un cran à la fois
+      else if (e.style === 'ultime') { const a = u * 17 + (i * PI2) / 3; P.set(-0.12 + Math.cos(a) * 0.045, -0.06 + Math.sin(a) * 0.045, -0.05); }
       else if (e.style === 'abysse') { const a = u * 13 + (i * PI2) / 3; P.set(Math.cos(a) * 0.12, 0.03 + Math.sin(a) * 0.1, -0.07 + 0.02 * i); } // prettier-ignore
       else { const a = part(u, 0.26, t1 - 0.05); P.set(-0.11 + 0.07 * a, 0.02 + 0.8 * a * (1 - a) - 0.05 * a, 0.02 - 0.07 * a); if (u < 0.28) P.set(-0.11, 0.02, 0.16 - 0.14 * part(u, 0.2, 0.28)); } // prettier-ignore
       const L = k < 0.6 ? P.clone().lerp(S_, sm(k / 0.6)) : S_.clone().lerp(E_, sm((k - 0.6) / 0.4));
@@ -213,6 +225,20 @@ export function effets(g, e) {
       c.rotation.set(e.style === 'dorure' ? -u * 40 * (1 - sm(k)) : (1 - sm(k)) * u * 9, (1 - sm(k)) * u * 6, 0);
       c.scale.setScalar(e.style === 'dorure' ? 1 : sort(ne));
     });
+    if (e.style === 'ultime') {
+      // un puits dans la paume, trois cartouches en sortent
+      const k = sm(part(u, 0.06, 0.16)) * (1 - sm(part(u, 0.72, 0.8)));
+      for (let i = 0; i < N; i++) {
+        const a = ALEA[i],
+          t = a.a + u * (22 + a.w * 2),
+          f = part(u, T[i % 3], T[i % 3] + 0.13);
+        if (!i) pose(I, 0, P.set(-0.12, -0.06, -0.05), 0.026 * k + 1e-5, 0);
+        else if (f > 0 && f < 1 && i % 2) pose(I, i, P.copy(E_).add(a.d.clone().multiplyScalar(0.12 * sort(f))), 0.006 * a.s * (1 - f), 0);
+        else pose(I, i, P.set(-0.12 + Math.cos(t) * (0.04 + 0.03 * a.t), -0.06 + Math.sin(t) * 0.018, -0.05 + Math.sin(t) * (0.04 + 0.03 * a.t)), 0.004 * a.s * k + 1e-5, 0);
+      }
+      I.instanceMatrix.needsUpdate = true;
+      return;
+    }
     for (let i = 0; i < N; i++) {
       const a = ALEA[i],
         j = i % 3,
@@ -235,6 +261,21 @@ export function effets(g, e) {
         if (y > 0 && y < 1) { const r = 0.24 * (1 - sm(y)), t = a.a + y * 6.5; pose(I, i, P.set(Math.cos(t) * r, a.d.y * 0.16 * (1 - y) + (a.t - 0.5) * 0.09, Math.sin(t) * r).add(M), 0.024 * a.s * Math.min(1, y * 5) * (1 - 0.4 * y), a.a + y * 9, t); } // prettier-ignore
         else if (x > 0 && x < 1 && y <= 0) pose(I, i, P.copy(a.d).multiplyScalar(0.03 + 0.24 * sort(x)).add(M).add(V(0, -0.12 * x * x + (a.t - 0.5) * 0.08, 0)), 0.03 * a.s * (1 - 0.35 * x), a.a + a.w * x * 2.5, a.w * x); // prettier-ignore
         else if (f > 0 && f < 1) pose(I, i, P.copy(a.d).multiplyScalar(0.05 + 0.1 * sort(f)).add(M), 0.014 * a.s * (1 - f), a.a + f * 5);
+        else I.setMatrixAt(i, NUL);
+      }
+    } else if (e.style === 'ultime') {
+      // la matière tombe en spirale dans un point noir au creux de la main, puis en ressort
+      const x = part(u, 0.15, 0.34),
+        y = part(u, 0.36, 0.52),
+        f = part(u, 0.59, 0.76),
+        q = rl?.mag ? V(rl.mag.x, rl.mag.y + d.magB[1] * 0.6, rl.mag.z + d.magB[2] * 0.6) : M,
+        k = Math.max(sm(part(u, 0.15, 0.3)) * (1 - sm(part(u, 0.44, 0.53))), 0);
+      for (let i = 0; i < N; i++) {
+        const a = ALEA[i],
+          t = a.a + u * (30 + a.w * 3);
+        if (!i) pose(I, 0, q, 0.034 * k + 1e-5, 0);
+        else if (f > 0 && f < 1) pose(I, i, P.set(Math.cos(a.a) * 0.19 * sort(f), 0, Math.sin(a.a) * 0.19 * sort(f)).add(M), 0.0065 * a.s * (1 - f), 0);
+        else if (x > 0 && y < 1) { const r = 0.045 + (y > 0 ? 0.12 * sort(y) : 0.17 * (1 - sm(x)) * (0.5 + a.t)); pose(I, i, P.set(Math.cos(t) * r, Math.sin(t * 1.0) * r * 0.35, Math.sin(t) * r).add(q), 0.0055 * a.s * Math.min(1, x * 5) * (1 - y), 0); } // prettier-ignore
         else I.setMatrixAt(i, NUL);
       }
     } else if (e.style === 'contretemps') {
