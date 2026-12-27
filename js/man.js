@@ -83,9 +83,10 @@ export function makeMan(
 }
 /* Équipement : un pistolet à la cuisse et deux armes longues croisées dans le dos.
    Au pistolet, la dernière arme longue utilisée reste dans la main gauche. */
+const modele = (m, id) => (id === WID[3] ? m.fins?.[WID.length] || 0 : 0); // deux modèles de fusil à verrou
 const own = (m, id) => {
   if (!m.guns[id]) {
-    m.guns[id] = [makeGun(id, m.fins?.[WID.indexOf(id)] || 0)];
+    m.guns[id] = [makeGun(id, m.fins?.[WID.indexOf(id)] || 0, false, modele(m, id))];
     m.root.add(m.guns[id][0]);
   }
   return m.guns[id][0];
@@ -101,7 +102,7 @@ export function setKit(m, kit, lw) {
   }
   if (!m.sw && K.includes(L)) m.lw = L;
   if (!K.includes(m.lw)) m.lw = K[1];
-  for (const id of K) paintGun(m.guns[id][0], id, m.fins?.[WID.indexOf(id)] || 0);
+  for (const id of K) paintGun(m.guns[id][0], id, m.fins?.[WID.indexOf(id)] || 0, modele(m, id));
 }
 // temps pour sortir une arme (s) : court depuis la cuisse ou la main gauche, plus long depuis le dos
 export const drawTime = (w, from, lw) => w.draw + (w.short || (from?.short && w === lw) ? 0 : 0.18);
@@ -123,7 +124,7 @@ export function setGun(m, w, fin = m.fins?.[WID.indexOf(w.id)] || 0, T = 0) {
     m.short = !!w.short;
     m.sw = go ? { t: 0, T, from, to: w.id, old, ...plan(m, from, w.id, old) } : null;
   }
-  paintGun(m.gun[0], w.id, fin);
+  paintGun(m.gun[0], w.id, fin, modele(m, w.id));
 }
 /* Changement d'arme : pour chaque arme qui bouge, la part du temps où elle se déplace ;
    pour chaque main, les moments où elle tient une arme. Entre deux, la main va de l'une à l'autre. */

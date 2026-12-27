@@ -207,7 +207,7 @@ export const WEAPONS = [
     role: 'Longue distance, 25 m et plus',
     mag: 1,
     single: true, // pas de chargeur : une balle à la fois, glissée à la main après chaque tir
-    rate: 0.85,
+    rate: 1, // prêt à tirer pile quand le verrou se referme : le geste dure 1 / rate
     dmg: 100,
     one: true, // mortel où que la balle touche
     near: 70,
@@ -227,6 +227,7 @@ export const WEAPONS = [
     bolt: true,
     chamber: true,
     scope: 17,
+    acog: 25.3, // champ de l'autre modèle : son viseur grossit 1,5 fois moins (×3,1 au lieu de ×4,7)
     open: 0.12, // temps d'ouverture de la lunette : vif sous la main ; plus long, il se sent comme un retard
   },
 ];

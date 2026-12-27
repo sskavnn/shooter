@@ -10,6 +10,7 @@ const DEFAULT = {
   fusil: { skin: '#f4fbff', sub: '#1b3f6b', acc: '#38cdf2' },
   pompe: { skin: '#ffd24a', sub: '#1b3f6b', acc: '#ffffff' },
   sniper: { skin: '#8fe04a', sub: '#1b3f6b', acc: '#ffffff' },
+  sniper2: { skin: '#6d7a4c', sub: '#2b2f31', acc: '#ff3a22', rough: 0.62, metal: 0.02 },
 };
 // Matières partagées par tous les joueurs : une finition n'est peinte qu'une fois
 const mats = new Map();
@@ -86,22 +87,23 @@ const degage = (mat) => {
   mat.customProgramCacheKey = () => 'optique';
 };
 // une finition de collection a son propre modèle
-const cleDe = (id, fin) => (FINISH[fin]?.modele ? id + '*' : id);
+const cleDe = (id, fin, mod = 0) => (FINISH[fin]?.modele ? id + '*' : mod ? id + '2' : id);
 // limites de l'arme peinte, en centimètres : [arrière, avant, bas, haut]
-function boite(id, fin) {
-  const h = shapes.get(cleDe(id, fin));
+function boite(c) {
+  const h = shapes.get(c);
   if (h.boite) return h.boite;
   const b = new THREE.Box3();
   for (const g in h.geo) for (const s of ['skin', 'sub']) if (h.geo[g][s]) { h.geo[g][s].computeBoundingBox(); b.union(h.geo[g][s].boundingBox); } // prettier-ignore
   return (h.boite = [-b.max.z * 100, -b.min.z * 100, b.min.y * 100 - 0.5, b.max.y * 100 + 2.2]); // un peu plus haut : le dessus continue le flanc
 }
-export function finishMats(id, i, petit = false) {
-  const k = id + ':' + (i || 0);
+export function finishMats(id, i, petit = false, mod = 0) {
+  const c = cleDe(id, i, mod),
+    k = c + ':' + (i || 0);
   if (!petit && mats.has(k)) return mats.get(k);
   const f = FINISH[i] || FINISH[0],
-    d = DEFAULT[id],
+    d = DEFAULT[c] || DEFAULT[id],
     fu = id === 'fusil',
-    p = i ? peinture(i, id, boite(id, i), { petit, optique: fu ? optique : null }) : null,
+    p = i ? peinture(i, id, boite(c), { petit, optique: fu ? optique : null }) : null,
     m = {
       skin: p?.skin || new THREE.MeshPhysicalMaterial({ color: d.skin, roughness: d.rough ?? 0.24, metalness: d.metal ?? 0.06, clearcoat: 0.9, clearcoatRoughness: 0.08 }),
       sub: p?.sub || std(i ? f.sub : d.sub, 0.34, 0.25),
@@ -509,17 +511,94 @@ const MAKE = {
     K.ball('sub', 1.15, -8, -0.3, 4.4);
     return { muzzle: -0.99, fore: -0.3, fy: -0.004, my: 0.052, bolt0: [0.053, 0], port: [0.026, 0.056, -0.05] };
   },
+  /* M40A3 : le fusil des tireurs des Marines, dessiné d'après l'arme réelle. Crosse d'une pièce, canon lourd lisse, viseur ACOG court.
+     L'axe du canon et la boule du levier sont au même endroit que sur l'autre modèle : les gestes de la main servent aux deux. */
+  sniper2(K) {
+    // crosse : fût large et plat dessous, poignée bien marquée, busc bas pour laisser reculer la culasse
+    K.ex('skin', [[-9.4, 4.2], [18, 4.5], [47, 4.1], [49.4, 3.2], [49.8, 1.6], [48.4, 0.2], [44, -0.6], [20, -1.7], [16.6, -2.1], [6.6, -2.1], [5.6, -0.6], [2.4, 0.1], [2, -1.6], [1.1, -3.6], [0.9, -5], [-0.2, -6.6], [-0.6, -8.6], [-1.7, -11.2], [-3, -11.9], [-6.2, -11.2], [-6.7, -10], [-6.1, -7.6], [-5.2, -4.8], [-5.8, -2.8], [-7.4, -1.7], [-10.4, -1.5], [-16, -2.3], [-23, -4.2], [-28.6, -5.9], [-30.4, -6], [-30.8, 5.4], [-29.4, 5.8], [-20, 4.5], [-14, 3.8]], 4.5, { bev: 1.15 }); // prettier-ignore
+    // évidement au-dessus du canon, puits de la boîte de culasse
+    K.xs('dark', [[-1.75, 4.3], [1.75, 4.3], [1.75, 4.75], [-1.75, 4.75]], 17, 48.6, { bev: 0.06 });
+    // grenure moulée dans la crosse : poignée et fût, même teinte
+    K.ex('skin', [[0.2, -2.8], [-3.2, -2.6], [-3.8, -4.6], [-5.4, -8.8], [-5.6, -10], [-2.5, -10.6], [-1.4, -8], [-0.5, -5.4]], 4.66, { bev: 0.12 }); // prettier-ignore
+    for (let i = 0; i < 7; i++) K.ex('sub', [[-0.1 - i * 0.42, -3.5 - i], [-3.3 - i * 0.36, -3.2 - i], [-3.3 - i * 0.36, -3.34 - i], [-0.1 - i * 0.42, -3.64 - i]], 4.72, { bev: 0.02 }); // prettier-ignore
+    for (const s of [-1, 1]) {
+      K.ex('skin', [[23, 0.2], [41, 0.7], [41.5, 2.5], [23.5, 2.3]], 0.16, { x: s * 2.26, bev: 0.06 }); // prettier-ignore
+      for (let i = 0; i < 12; i++) K.ex('sub', [[23.8 + i * 1.45, 0.45 + i * 0.03], [23.95 + i * 1.45, 0.45 + i * 0.03], [24.3 + i * 1.45, 2.15 + i * 0.03], [24.15 + i * 1.45, 2.15 + i * 0.03]], 0.05, { x: s * 2.36, bev: 0.01 }); // prettier-ignore
+      K.pin('steel', 0.62, -26, -2.6, 0.2, { x: s * 2.22 }); // attache de bretelle encastrée
+      K.pin('dark', 0.34, -26, -2.6, 0.26, { x: s * 2.24 });
+      K.vis(9.6, 1.4, 2.24, 0.42);
+    }
+    // appui-joue réglable en selle, sangle et molette
+    K.ex('sub', [[-29.4, 3], [-20, 2.4], [-19.2, 5.4], [-20.4, 7], [-22.4, 7.6], [-27.8, 7.9], [-29.6, 7]], 4.9, { bev: 1.25 }); // prettier-ignore
+    K.pin('dark', 0.85, -24.6, 4, 5.3);
+    K.pin('steel', 0.4, -24.6, 4, 5.5);
+    // cales et plaque de couche
+    for (const f of [-31.3, -32]) K.ex('dark', [[f, -5.9], [f + 0.5, -5.9], [f + 0.5, 5.5], [f, 5.5]], 4.3, { bev: 0.12 }); // prettier-ignore
+    K.ex('rub', [[-32, -6.2], [-34, -5.7], [-34.5, -0.6], [-34.1, 5.2], [-32, 5.9]], 4.5, { bev: 0.7 }); // prettier-ignore
+    for (let y = -4.6; y < 5; y += 1.5) K.bx('dark', -34.5, -34, y, y + 0.5, 3.6, { bev: 0.05 });
+    // pontet et plancher de magasin en acier
+    guard(K, 0.8, 5.6);
+    K.ex('dark', [[5.4, -1.7], [17.2, -1.7], [17.6, -2.3], [16.8, -2.75], [6.2, -2.75], [5.4, -2.3]], 2.5, { bev: 0.18 }); // prettier-ignore
+    K.pin('steel', 0.42, 16.4, -2.75, 0.2, { up: true });
+    K.pin('steel', 0.42, 6.4, -2.78, 0.2, { up: true });
+    // boîtier rond, fenêtre à droite : la culasse coulisse dedans
+    K.la('dark', [[-9, 0], [-9, 1.7], [-8.6, 1.95], [0.8, 1.95], [0.8, 1.2]], 5.3);
+    K.la('dark', [[10.4, 1.2], [10.4, 1.95], [16.8, 1.95], [17.2, 1.7], [17.2, 1.2]], 5.3);
+    K.xs('dark', [[-1.9, 4.2], [-0.4, 3.6], [0.4, 3.6], [0.4, 4], [-1.2, 5], [-1, 6.4], [0.3, 7], [0.2, 7.25], [-1.2, 6.8], [-1.95, 5.6]], 0.6, 10.6, { bev: 0.03 }); // prettier-ignore
+    K.la('steel', [[0.6, 0.9], [10.6, 0.9]], 5.3);
+    K.ex('dark', [[17, 4], [18.1, 4], [18.1, 7.1], [17, 7.1]], 3.4, { bev: 0.3 }); // talon de recul
+    K.ex('steel', [[-7.6, 5.4], [-5.6, 5.8], [-5.4, 6.6], [-7.2, 6.6]], 0.4, { x: 2, bev: 0.08 }); // sûreté
+    // canon lourd sans frein : épaulement, léger cône, bouche en retrait
+    K.la('dark', [[17.8, 1.65], [24, 1.62], [30, 1.42], [83.4, 1.14], [84, 1.02], [84, 0.62], [83.5, 0.5], [83.4, 0]], 5.2, { n: 26 });
+    K.la('steel', [[83.95, 0.64], [83.6, 0.46]], 5.2);
+    // rail, puis ACOG : corps à prisme, tulipe à l'avant, œilleton court, tourelles à capuchon
+    rail(K, -6, 18, 7.1, 2);
+    K.ex('dark', [[-2, 7.7], [8.6, 7.7], [8.2, 8.7], [6.8, 9.6], [-0.4, 9.6], [-1.6, 8.7]], 2.7, { holes: [[[1.4, 8.3], [5.2, 8.3], [4.7, 9.1], [1.9, 9.1]]], bev: 0.18 }); // prettier-ignore
+    for (const f of [0, 6.6]) {
+      K.pin('steel', 0.72, f, 7.95, 0.7, { x: -1.75 });
+      K.pin('dark', 0.42, f, 7.95, 0.9, { x: -1.8 });
+    }
+    K.ex('sub', [[-1.4, 9.6], [6.4, 9.3], [8.2, 9.7], [9.4, 10.1], [9.4, 12.4], [7.6, 13], [5.4, 13.3], [-0.8, 13.3], [-1.8, 12.7], [-1.8, 10.2]], 3.7, { bev: 0.75 }); // prettier-ignore
+    K.la('sub', [[-5.2, 1.7], [-5.4, 1.95], [-5, 2.12], [-2.4, 2.05], [-1.4, 1.85]], 11.3, { n: 26 });
+    K.la('rub', [[-5.1, 2.1], [-5, 2.24], [-3.6, 2.2], [-3.4, 2.05]], 11.3, { n: 26 });
+    K.la('sub', [[8.4, 1.5], [9.6, 1.62], [12.2, 2.35], [12.6, 2.5], [15, 2.5], [15.3, 2.36], [15.1, 2.1]], 11.3, { n: 26 });
+    K.la('dark', [[13.2, 2.52], [13.3, 2.6], [14, 2.6], [14.1, 2.52]], 11.3, { n: 26 });
+    K.cy('lens', 2.12, 14.5, 14.6, 11.3);
+    K.cy('lens', 1.66, -5.06, -5, 11.3);
+    // fibre rouge sur le dessus, tenue entre deux joues
+    K.bx('acc', 3.2, 11.8, 13.2, 13.72, 0.5, { bev: 0.16 });
+    for (const x of [-0.5, 0.5]) K.ex('dark', [[3, 12.9], [11.6, 12.4], [11.6, 13.4], [10.8, 13.75], [3.6, 13.85], [3, 13.6]], 0.34, { x, bev: 0.08 }); // prettier-ignore
+    K.pin('dark', 0.98, 1, 13.7, 1, { up: true });
+    K.pin('steel', 0.3, 1, 14.24, 0.1, { up: true });
+    K.pin('dark', 0.98, 1.4, 11.2, 1, { x: 2.2 });
+    K.pin('steel', 0.3, 1.4, 11.2, 0.1, { x: 2.74 });
+    // bipied replié vers l'avant : embase, deux jambes à ressort, patins
+    K.ex('dark', [[42, -0.4], [47.4, 0], [47.4, -1.5], [46, -2.3], [42.4, -2.3]], 3, { bev: 0.3 }); // prettier-ignore
+    for (const x of [-1.9, 1.9]) {
+      K.la('dark', [[44.6, 0.62], [56, 0.62], [56.2, 0.8], [57.4, 0.8], [57.6, 0.44], [65, 0.44]], -1.8, { x, n: 14 });
+      for (let i = 0; i < 6; i++) K.la('steel', [[46.4 + i * 1.3, 0.62], [46.7 + i * 1.3, 0.72], [47 + i * 1.3, 0.62]], -1.8, { x, n: 12 }); // ressort
+      K.la('rub', [[64.6, 0.5], [65, 0.85], [66.8, 0.85], [67.2, 0.5], [67.2, 0]], -1.8, { x, n: 14 });
+    }
+    detente(K, 3.9, 0.2);
+    K.in('bolt'); // origine : l'axe du boîtier
+    K.la('steel', [[-11.6, 0], [-11.6, 0.6], [-10.9, 1], [-9, 1.1], [-8.8, 0.95], [6.2, 0.95], [6.4, 0]], 0);
+    for (let i = 0; i < 3; i++) K.pin('dark', 0.16, -1 + i * 2.2, 0.55, 1.7);
+    K.ex('steel', [[-8.6, -0.5], [-7, -0.5], [-7, 0.5], [-8.6, 0.5]], 3, { x: 1.5, bev: 0.2 }); // prettier-ignore
+    K.ex('steel', [[-8.4, -0.55], [-7.4, -0.45], [-7.4, 0.45], [-8.4, 0.35]], 1.6, { x: 3.4, bev: 0.25 }); // prettier-ignore
+    K.ball('dark', 1.12, -8, -0.3, 4.4);
+    return { muzzle: -0.84, fore: -0.3, fy: -0.007, my: 0.052, bolt0: [0.053, 0], port: [0.026, 0.056, -0.05] };
+  },
 };
-function remplit(g, id, fin, petit) {
-  const c = cleDe(id, fin);
+function remplit(g, id, fin, petit, mod) {
+  const c = cleDe(id, fin, mod);
   if (!shapes.has(c)) {
     const K = builder(),
-      info = (c === id ? MAKE : MODELES)[id](K);
+      info = (c.endsWith('*') ? MODELES[id] : MAKE[c])(K);
     shapes.set(c, { geo: K.done(), info });
   }
   const { geo, info } = shapes.get(c),
-    M = finishMats(id, fin, petit),
-    u = Object.assign(g.userData, info, { fin, cle: c, libere: M.libere, boite: boite(id, fin) });
+    M = finishMats(id, fin, petit, mod),
+    u = Object.assign(g.userData, info, { fin, cle: c, libere: M.libere, boite: boite(c) });
   for (const n in geo) {
     const p = n === 'fixe' ? g : new THREE.Group();
     for (const s in geo[n]) {
@@ -539,20 +618,21 @@ function remplit(g, id, fin, petit) {
   repos(g);
   return g;
 }
-export const makeGun = (id, fin = 0, petit = false) => remplit(new THREE.Group(), id, fin, petit);
+// mod : 1 pour l'autre modèle, quand l'arme en a un
+export const makeGun = (id, fin = 0, petit = false, mod = 0) => remplit(new THREE.Group(), id, fin, petit, mod);
 // change la finition sans reconstruire l'arme, sauf si la finition a son propre modèle
-export function paintGun(g, id, fin) {
+export function paintGun(g, id, fin, mod = 0) {
   const u = g.userData;
-  if (u.fin === fin) return;
-  if (u.cle !== cleDe(id, fin)) {
+  if (u.fin === fin && u.cle === cleDe(id, fin, mod)) return;
+  if (u.cle !== cleDe(id, fin, mod)) {
     // les effets montés sur l'arme (chargeurs copiés, ornements) appartiennent à l'ancien modèle
     u.lg?.userData.grains.dispose();
     u.orn?.userData.libre();
     g.clear();
     g.userData = {};
-    return void remplit(g, id, fin);
+    return void remplit(g, id, fin, false, mod);
   }
   u.fin = fin;
-  const M = finishMats(id, fin);
+  const M = finishMats(id, fin, false, mod);
   g.traverse((o) => o.isMesh && o.userData.slot && (o.material = M[o.userData.slot]));
 }

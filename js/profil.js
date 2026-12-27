@@ -10,7 +10,7 @@ const decode = (t) => {
     const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));
     // un lien peut être abîmé ou trafiqué : on ne garde que ce qui a la bonne forme (le reste est vérifié par l'inventaire)
     if (o?.v !== 1 || typeof o.i !== 'string' || !/^[a-z0-9]{8,20}$/.test(o.i) || typeof o.p !== 'string' || !Array.isArray(o.inv) || o.inv.length > 400) return null;
-    return { v: 1, i: o.i, p: o.p, n: ent(o.n), inv: o.inv.filter((k) => typeof k === 'string'), c: ent(o.c, 1e7), d: [ent(o.d?.[0], 99), ent(o.d?.[1], 99)], m: o.m && typeof o.m === 'object' ? o.m : {}, e: Array.isArray(o.e) ? o.e : [], k: o.k, s: ent(o.s, 99) };
+    return { v: 1, i: o.i, p: o.p, n: ent(o.n), inv: o.inv.filter((k) => typeof k === 'string'), c: ent(o.c, 1e7), d: [ent(o.d?.[0], 99), ent(o.d?.[1], 99)], m: o.m && typeof o.m === 'object' ? o.m : {}, e: Array.isArray(o.e) ? o.e : [], k: o.k, t: o.t === 1 ? 1 : 0, s: ent(o.s, 99) };
   } catch {
     return null;
   }
@@ -43,19 +43,26 @@ export function createProfil({ store, $, STASH, nom, setNom, skin, setSkin, page
       const t = store.get('profils', {});
       return t && typeof t === 'object' && !Array.isArray(t) ? t : {};
     };
-  /* Le pseudo change. Un pseudo qui a déjà son profil ici : on passe sur le sien. Un nouveau : c'est le même joueur qui se renomme, il garde tout. */
-  Z.nomme = (avant, apres) => {
-    const a = cleNom(avant),
-      b = cleNom(apres);
-    if (!b || a === b) return;
-    const t = range(),
-      q = t[b] && decode(t[b]);
-    if (q) {
-      t[a] = code({ ...etat(), p: avant });
-      delete t[b];
-      store.set('profils', t);
-      pose(q);
-    }
+  // un pseudo n'est qu'un nom : en changer garde tout. Les profils mis de côté sont rangés par numéro, pas par nom.
+  const garde = (t, o) => (t[o.i] = code(o)),
+    autres = () => Object.values(range()).map(decode).filter((o) => o && o.i !== id),
+    ote = (i) => {
+      const t = {};
+      for (const o of autres()) if (o.i !== i) garde(t, o);
+      return t;
+    };
+  Z.nomme = () => {
+    $('#profmsg').textContent = 'Pseudo changé : tes skins, tes pièces et tes caisses te suivent.';
+    Z.draw();
+  };
+  // échange : le profil en cours est mis de côté, l'autre prend sa place
+  const reprend = (o) => {
+    const t = ote(o.i);
+    garde(t, etat());
+    store.set('profils', t);
+    pose(o);
+    setNom(o.p, true);
+    $('#profmsg').textContent = 'Tu joues avec le profil de ' + nom() + '.';
     Z.draw();
   };
   Z.lien = () => base() + '#profil=' + code(etat());
@@ -65,11 +72,10 @@ export function createProfil({ store, $, STASH, nom, setNom, skin, setSkin, page
       p = nom();
     recu = null;
     if (o.i !== moi.i && cleNom(p) !== cleNom(o.p) && moi.inv.length && store.get('pseudo', '')) {
-      // quelqu'un d'autre joue déjà ici : son profil est mis de côté sous son pseudo
-      const t = range();
-      t[cleNom(p)] = code(moi);
-      const q = t[cleNom(o.p)] && decode(t[cleNom(o.p)]);
-      delete t[cleNom(o.p)];
+      // quelqu'un d'autre joue déjà ici : son profil est mis de côté
+      const q = autres().find((q) => q.i === o.i),
+        t = ote(o.i);
+      garde(t, moi);
       store.set('profils', t);
       pose(q ? reunit(q, o) : o);
     } else pose(reunit(moi, o));
@@ -82,6 +88,24 @@ export function createProfil({ store, $, STASH, nom, setNom, skin, setSkin, page
       s = (n, t) => n.toLocaleString('fr-FR') + ' ' + t + (n > 1 ? 's' : '');
     $('#pseudo2').value = nom();
     $('#profsum').textContent = s(o.inv.length, 'skin') + ', ' + s(o.c, 'pièce') + (o.d[0] + o.d[1] ? ', ' + s(o.d[0] + o.d[1], 'caisse') + ' à ouvrir' : '') + '.';
+    const L = autres(),
+      box = $('#profautres');
+    box.hidden = !L.length;
+    box.textContent = '';
+    if (L.length) {
+      const h = document.createElement('h3');
+      h.className = 'sp';
+      h.textContent = 'Autres profils sur cet appareil';
+      const d = document.createElement('div');
+      d.className = 'row';
+      for (const q of L) {
+        const e = document.createElement('button');
+        e.textContent = q.p + ' · ' + s(q.inv.length, 'skin');
+        e.onclick = () => reprend(q);
+        d.append(e);
+      }
+      box.append(h, d);
+    }
     $('#profin').hidden = !recu;
     if (recu) $('#profq').textContent = 'Ce lien contient le profil de ' + recu.p + ' : ' + s(recu.inv.length, 'skin') + ' et ' + s(recu.c, 'pièce') + '. Le récupérer sur cet appareil ?';
   };

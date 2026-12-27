@@ -25,6 +25,7 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
       return own.has(w + ':' + f) ? f : 0;
     }),
     kit = kitOk(store.get('kit', [0, 1, 2])),
+    tireur = store.get('tireur', 0) === 1 ? 1 : 0, // modèle du fusil à verrou : 0 châssis et lunette, 1 M40A3 et ACOG
     // éliminations faites avec chaque légendaire, et celles de la partie en cours
     mait = Object.assign({}, store.get('mait', {})),
     eveil = new Array(NW).fill(0),
@@ -44,7 +45,7 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
       store.set('rev', (rev = rev + 1));
     },
     // finition à l'essai : en solo seulement, jamais gardée ni montrée aux autres
-    Z = { fins: () => (essai && solo() ? eq.map((f, w) => (w === essai.w ? essai.f : f)) : eq), weapon: () => tabW, kit: () => kit };
+    Z = { fins: () => [...eq.map((f, w) => (essai?.w === w && solo() ? essai.f : f)), tireur], weapon: () => tabW, kit: () => kit };
 
   // ---------- gagner ----------
   /* Un combo, c'est enchaîner les éliminations avant la fin du chrono. Il multiplie les pièces, jamais la puissance. */
@@ -264,6 +265,34 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
       };
       tabs.append(q);
     });
+    // deux modèles de fusil à verrou : même puissance, viseur différent
+    const mod = $('#gmod'),
+      sn = !!WEAPONS[tabW].acog,
+      seul = FINISH[Z.fins()[tabW]].modele;
+    mod.hidden = !sn;
+    if (sn) {
+      mod.textContent = '';
+      for (const [n, nom, d] of [
+        [0, 'Châssis', 'Lunette ×4,7 à croix fine'],
+        [1, 'M40A3', 'Viseur ACOG ×3,1 à chevron rouge'],
+      ]) {
+        const q = el('button', 'kit'),
+          m = el('img');
+        m.alt = '';
+        snap(tabW, seul ? 0 : Z.fins()[tabW], (u) => (m.src = u), n);
+        q.append(m, el('b', '', nom), el('small', '', d));
+        q.setAttribute('aria-pressed', tireur === n);
+        q.onclick = () => {
+          tireur = n;
+          store.set('tireur', n);
+          save();
+          draw();
+          onEquip();
+        };
+        mod.append(q);
+      }
+      if (seul) mod.append(el('p', '', FINISH[Z.fins()[tabW]].n + ' garde son propre modèle : ton choix revient avec une autre finition.'));
+    }
     const box = $('#gfins');
     box.textContent = '';
     FINISH.forEach((f, i) => {
@@ -296,7 +325,7 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
   };
   Z.draw = draw;
   // profil : tout ce qui appartient au joueur, à emporter ou à recevoir
-  Z.etat = () => ({ n: rev, inv: [...own], c: coins, d: [...dons], m: { ...mait }, e: [...eq], k: [...kit] });
+  Z.etat = () => ({ t: tireur, n: rev, inv: [...own], c: coins, d: [...dons], m: { ...mait }, e: [...eq], k: [...kit] });
   Z.pose = (o) => {
     rolling?.stop();
     essai = null;
@@ -308,6 +337,8 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
     for (const k in o.m) if (ok(k)) mait[k] = Math.max(0, Math.floor(+o.m[k]) || 0);
     eq = eq.map((_, w) => (own.has(w + ':' + (o.e[w] | 0)) ? o.e[w] | 0 : 0));
     kit = kitOk(o.k);
+    tireur = o.t === 1 ? 1 : 0;
+    store.set('tireur', tireur);
     rev = o.n - 1; // l'enregistrement qui suit remet le même numéro
     store.set('cadeau', 1);
     store.set('mait', mait);
@@ -326,4 +357,5 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
   return Z;
 }
 // finitions annoncées par un autre joueur : quatre petits entiers, sinon rien
-export const readFins = (a) => Array.from({ length: NW }, (_, w) => (FINISH[a?.[w]] ? a[w] : 0));
+// une finition par arme, puis le modèle du fusil à verrou
+export const readFins = (a) => [...Array.from({ length: NW }, (_, w) => (FINISH[a?.[w]] ? a[w] : 0)), a?.[NW] === 1 ? 1 : 0];

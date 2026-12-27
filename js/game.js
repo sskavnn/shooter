@@ -295,14 +295,14 @@ function applyOpt(k) {
 }
 /* Vignettes d'armes : rendues à la demande sur le bord de l'écran de jeu, juste avant l'image suivante, puis gardées. */
 const thumbs = { q: [], got: new Map(), sc: null };
-function snapGun(w, f, cb) {
-  const k = w + ':' + f,
+function snapGun(w, f, cb, mod = w === 3 ? STASH.fins()[4] : 0) {
+  const k = w + ':' + f + ':' + mod,
     u = thumbs.got.get(k);
   if (u) return cb(u);
   const o = thumbs.q.find((s) => s.k === k);
-  o ? o.cb.push(cb) : thumbs.q.push({ k, w, f, cb: [cb] });
+  o ? o.cb.push(cb) : thumbs.q.push({ k, w, f, mod, cb: [cb] });
 }
-const SHOT = [[0.5, -0.06, -0.02], [1.2, -0.185, 0.012], [1.22, -0.17, 0.018], [1.68, -0.335, 0.035]]; // prettier-ignore
+const SHOT = [[0.5, -0.06, -0.02], [1.2, -0.185, 0.012], [1.22, -0.17, 0.018], [1.68, -0.335, 0.035], [1.52, -0.275, 0.025]]; // prettier-ignore
 /* Silhouettes d'armes pour l'affichage : tirées des vrais modèles, vus de profil, une seule fois. */
 function silhouettes() {
   const sc = new THREE.Scene(),
@@ -313,7 +313,7 @@ function silhouettes() {
     ba = rd.getClearAlpha();
   sc.overrideMaterial = new THREE.MeshBasicMaterial({ color: '#fff', side: THREE.DoubleSide, toneMapped: false });
   for (const w of WEAPONS) {
-    const o = makeGun(w.id);
+    const o = makeGun(w.id, 0, false, w.acog ? STASH.fins()[4] : 0);
     sc.add(o);
     const b = new THREE.Box3().setFromObject(o),
       z = b.getSize(V()),
@@ -375,8 +375,8 @@ function takeShots() {
   rd.setScissor(0, 0, w, h);
   while (thumbs.q.length && performance.now() - t0 < 14) {
     const o = thumbs.q.shift(),
-      g = makeGun(WEAPONS[o.w].id, o.f, true),
-      [d, z, y] = SHOT[o.w];
+      g = makeGun(WEAPONS[o.w].id, o.f, true, o.mod),
+      [d, z, y] = SHOT[o.w + o.mod];
     thumbs.sc.add(g);
     thumbs.cam.position.set(d * 0.97, y + d * 0.16, z - d * 0.2);
     thumbs.cam.lookAt(0, y, z);
@@ -406,6 +406,7 @@ const STASH = createStash({
     else if (nivDe(b) > 3) feed(n + ' s’éveille · ' + stadeDe(b) + ' sur ' + STADES, 'good');
   },
   onEquip() {
+    if (pm.fins?.[4] !== STASH.fins()[4]) silOk = false; // autre modèle : la silhouette de l'affichage change
     pm.fins = STASH.fins();
     majLv();
     WEAPONS.forEach((_, i) => legDe(pm, i));
@@ -538,7 +539,7 @@ addEventListener('mousemove', (e) => {
   // saut parasite juste après le verrouillage ; ensuite un geste ample et rapide doit passer en entier
   const big = performance.now() - lockAt < 250 ? 200 : 2500;
   if (Math.abs(e.movementX) > big || Math.abs(e.movementY) > big) return;
-  const k = 0.0021 * sens * (scoped ? X.sScope : mix(1, X.sAim * (viseFov(wpn().id, fpv.cam) / 48), aimAmt));
+  const k = 0.0021 * sens * (scoped ? (X.sScope * (acog(pm) ? wpn().acog : wpn().scope)) / wpn().scope : mix(1, X.sAim * (viseFov(wpn().id, fpv.cam) / 48), aimAmt));
   yaw = wrap(yaw - e.movementX * k);
   pitch = cl(pitch - e.movementY * k * (X.invY ? -1 : 1), -1.25, 1.15);
 });
@@ -2777,6 +2778,8 @@ const stName = () => (P.st === 'move' && !P.g && P.coy < 0.02 ? 'air' : P.st);
 // ---------- armes et balles ----------
 const shots = [];
 // finition légendaire portée par cette arme, s'il y en a une : elle a sa voix et ses gestes
+// viseur ACOG : l'autre modèle de fusil à verrou, sauf si la finition impose le sien
+const acog = (m) => !!m?.fins?.[4] && !FINISH[m.fins[3]]?.modele;
 const legDe = (m, w) => {
   const l = FINISH[m?.fins?.[w]]?.leg;
   if (l) A.legendes();
@@ -4261,7 +4264,7 @@ function camera(dt) {
     cam.position.set(F.p.x + ox, F.p.y + c[1], F.p.z + oz);
     cam.lookAt(F.p.x, F.p.y + c[3], F.p.z);
   }
-  const fov = scoped ? wpn().scope : mix(X.fov + (fp ? 6 : 0) + (hsp() > 7.5 ? 5 : 0), (viseFov(wpn().id, fp) * X.fov) / 70, aimAmt) - slowAmt * 4;
+  const fov = scoped ? (acog(pm) ? wpn().acog : wpn().scope) : mix(X.fov + (fp ? 6 : 0) + (hsp() > 7.5 ? 5 : 0), (viseFov(wpn().id, fp) * X.fov) / 70, aimAmt) - slowAmt * 4;
   const fu = cam.userData;
   if (open || fu.fov == null) fu.fov = fov;
   fu.fov += (fov - fu.fov) * (1 - Math.exp(-(scoped ? 45 : aim ? 30 : 10) * dt)); // en visant, le zoom suit la main sans traîner
@@ -4284,7 +4287,11 @@ const SWIFT = new Set(['dive', 'corner', 'barre', 'wallrun', 'vault', 'slide', '
 const spinning = () => !!P.lift?.spin && (P.st === 'vault' || P.leapT != null) && leapU(P.leapT ?? P.t) < 0.85;
 let myTrail = null;
 const UP = new THREE.Vector3(0, 1, 0);
-const BOLT = 0.8; // durée du geste de verrou
+/* Geste de verrou : il dure exactement le temps du réarmement, et l'arme est prête quand le levier se rabat.
+   VSON, VDOU : départ du bruit et de la douille, en part du geste. */
+const BOLT = 1 / WEAPONS.find((w) => w.bolt).rate,
+  VSON = 0.2 * BOLT,
+  VDOU = 0.45 * BOLT;
 // main qui tient l'arête : à gauche du corps, vu de dos
 const hold = (H) => ({ x: H.x - H.n.x * (R + 0.09) - H.n.z * 0.17, y: H.y, z: H.z - H.n.z * (R + 0.09) + H.n.x * 0.17 });
 // Regard vivant : hors visée, la tête va chercher l'adversaire le plus proche qu'il voit devant lui
@@ -4855,11 +4862,12 @@ export function tick(dt) {
       P.chT = 0;
       rdyT = 0.16;
     }
-    if (w.bolt && P.boltT < BOLT) {
+    // après un changement d'arme en plein geste, il reprend quand il faut pour finir avec le réarmement
+    if (w.bolt && P.boltT < BOLT && P.cd * (P.caught ? P.slowK : 1) <= BOLT - P.boltT + 0.001) {
       const o = P.boltT;
       P.boltT += dt * (P.caught ? P.slowK : 1);
-      if (o < 0.14 && P.boltT >= 0.14) S.bolt(legDe(pm, P.w));
-      if (o < 0.3 && P.boltT >= 0.3) ejecte(pm, 'sniper', P.v);
+      if (o < VSON && P.boltT >= VSON) S.bolt(legDe(pm, P.w));
+      if (o < VDOU && P.boltT >= VDOU) ejecte(pm, 'sniper', P.v);
     }
     const can = peutTirer();
     // Quick scope : un clic donné pendant que la lunette s'ouvre part dès qu'elle est ouverte, pas au jugé
@@ -4903,11 +4911,11 @@ export function tick(dt) {
         const o = b.boltT;
         b.boltT += b.pdt;
         if (WEAPONS[b.wi]?.bolt && b.alive) {
-          if (o < 0.14 && b.boltT >= 0.14 && !pal(b)) {
+          if (o < VSON && b.boltT >= VSON && !pal(b)) {
             const d = Math.hypot(b.p.x - P.p.x, b.p.z - P.p.z);
             if (d < 60) heard(b.p, () => S.boltAt(d), 1.3);
           }
-          if (o < 0.3 && b.boltT >= 0.3) ejecte(b.m, 'sniper', b.v);
+          if (o < VDOU && b.boltT >= VDOU) ejecte(b.m, 'sniper', b.v);
         }
       }
       if (b.s && WEAPONS[b.wi]?.bolt) b.s.bolt = b.boltT / BOLT;
@@ -5048,6 +5056,7 @@ function hud(dt) {
     up = P.st !== 'dead' && started;
   gauge(dt, w);
   $('#scope').hidden = !scoped;
+  $('#scope').classList.toggle('acog', acog(pm));
   HUD.vit({ hp: P.hp, adr: P.adr, on: C.btOn, flow: P.flow > 0.02 ? P.flow : 0, dt });
   HUD.arm({ kit: P.kit, w: P.w, ammo: P.ammo, rel: P.rel, dt });
   HUD.ret({
@@ -5717,6 +5726,7 @@ const filmIn = () => {
     scene,
     MEL,
     BOLT,
+    VDOU,
     actor: netBot,
     rise: netRise,
     fall: netFall,
@@ -5836,7 +5846,11 @@ const filmIn = () => {
       b.m.A.userData.U.uF.value = eyes ? b.tuckF : 0;
       for (const id in b.m.guns) if (id !== b.m.wid) b.m.guns[id][0].visible = (!eyes || (!!b.s?.fp?.lg && b.m.at?.[id] === 'L')) && !!b.m.kit?.includes(id);
     },
-    lun: (on) => ($('#scope').hidden = !on),
+    lun(on, m) {
+      $('#scope').hidden = !on;
+      if (on) $('#scope').classList.toggle('acog', acog(m));
+    },
+    lunFov: (m) => (acog(m) ? WEAPONS[3].acog : WEAPONS[3].scope),
     back() {
       for (const b of bots) if (b.alive) b.m.root.visible = true;
       P.t = 0;

@@ -357,7 +357,7 @@ export function createReel(E) {
     const we = WEAPONS[b.wi];
     if (we?.bolt) {
       b.s.bolt = b.boltT / E.BOLT;
-      if (!mute && o < 0.3 && b.boltT >= 0.3) E.ejecte(b.m, 'sniper', b.v);
+      if (!mute && o < E.VDOU && b.boltT >= E.VDOU) E.ejecte(b.m, 'sniper', b.v);
     }
     b.s.mel = b.melT;
     if (id === c.by && !mute && kind) {
@@ -508,7 +508,7 @@ export function createReel(E) {
     const by = W[c.by]?.b;
     if (by) E.skin(by, !!kind);
     document.body.classList.toggle('lun', kind === 'lunette');
-    E.lun(kind === 'lunette');
+    E.lun(kind === 'lunette', by?.m);
     if (kind && by?.s?.fp) {
       // par ses yeux : la caméra et l'arme bougent ensemble
       if (cutIn && w > 0.1) flash(0.14, 0.3);
@@ -516,7 +516,7 @@ export function createReel(E) {
       cam.position.copy(by.s.fp.eye);
       cam.rotation.set(Y.t, Y.y, 0, 'YXZ');
       const [hip, ads] = E.fov(by.wi),
-        f = kind === 'lunette' ? WEAPONS[3].scope : mix(hip, ads, aimK);
+        f = kind === 'lunette' ? E.lunFov(by.m) : mix(hip, ads, aimK);
       cam.fov = cutIn || kind === 'lunette' ? f : cam.fov + (f - cam.fov) * (1 - Math.exp(-14 * dt));
       cam.updateProjectionMatrix();
       cam.updateMatrixWorld();

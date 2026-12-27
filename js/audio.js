@@ -414,8 +414,8 @@ const S0 = {
     play('sniper_loin', { g: 0.6, r: 0.94, at: 0.07 / rate, f: 6000, big: 0.35, tag: 'tir' }); // le claquement qui part au loin
   },
   bolt(leg) {
-    play('verrou', { g: 0.8, r: 1.12 });
-    if (leg) play(leg + '_out', { g: 0.5, at: 0.3 / rate, r: 1.1 });
+    play('verrou', { g: 0.8 }); // à cette vitesse, chaque clic tombe sur son geste
+    if (leg) play(leg + '_out', { g: 0.5, at: 0.28 / rate, r: 1.1 });
   },
   /* Tir adverse : de près le claquement, de loin l'autre prise de son, faite à distance. Chaque arme garde sa signature. */
   enemy(d0, id, at = 0, leg) {
@@ -438,7 +438,7 @@ const S0 = {
     }
     if (id === 'pompe' && d < 16) play('pompe_arme', { g: 0.5 * far(d * 2), at: at + 0.17 / rate });
   },
-  boltAt: (d) => play('verrou', { g: 1.05 * far(d * 0.8), r: 1.12, f: 16000 * Math.exp(-d / 60) }),
+  boltAt: (d) => play('verrou', { g: 1.05 * far(d * 0.8), f: 16000 * Math.exp(-d / 60) }),
   reload(id = 'fusil', T = 1.4, leg) {
     cut('rel');
     for (const [n, u, g, r = 1] of etapes(id, leg)) play(n, { g: 0.72 * g, at: u * T, r: r * vary(0.02), tag: 'rel' });
