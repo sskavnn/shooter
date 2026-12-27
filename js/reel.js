@@ -29,6 +29,8 @@ const when = (w, fin) => {
 };
 const FIGN = { dive: 'en plongeon', wallrun: 'en course au mur', slide: 'en glissade', vault: 'par-dessus l’obstacle', wheel: 'en roue', flip: 'en salto', hang: 'suspendu', corner: 'en corner swing', barre: 'à la barre', lroll: 'en roulade', roll: 'en roulade', over: 'par-dessus le mur', walljump: 'en wall jump', wallclimb: 'en grimpe', mantle: 'en montant', land: 'au sol', air: 'en l’air', cover: 'à couvert' }; // prettier-ignore
 
+const SERIES = ['', '', 'Doublé', 'Triplé', 'Quadruplé'],
+  serieN = (n) => SERIES[n] ?? n + ' éliminations de suite';
 export function createReel(E) {
   const { $, N, Fx, S, A, Ph, ray, cam } = E,
     R = { on: false, slow: 0 },
@@ -271,8 +273,9 @@ export function createReel(E) {
   const side = (id) => (c.who[id].team === N.team ? 'ally' : 'foe');
   function titles() {
     const b = c.best;
-    q('.a b').textContent = b ? 'Kill of the game' : c.fin ? 'Dernière manche' : 'Manche ' + (c.sc[0] + c.sc[1]);
-    q('.a span').textContent = b ? b.s + ' / 100' : c.sc[N.team] + ' – ' + c.sc[1 - N.team];
+    const fini = b && b.i === b.sur; // les plans d'avant montrent le début de la série
+    q('.a b').textContent = b ? (fini ? 'Kill of the game' : serieN(b.n)) : c.fin ? 'Dernière manche' : 'Manche ' + (c.sc[0] + c.sc[1]);
+    q('.a span').textContent = b ? (fini ? b.s + ' / 100' : b.n - b.sur + b.i + ' sur ' + b.n) : c.sc[N.team] + ' – ' + c.sc[1 - N.team];
     q('.by').textContent = c.who[c.by].name;
     q('.by').className = 'by ' + side(c.by);
     q('.vi').textContent = c.who[c.victim].name;
@@ -280,8 +283,8 @@ export function createReel(E) {
     const k = pos(c.by, -0.05),
       v = pos(c.victim, 0),
       d = Math.round(Math.hypot(k.x - v.x, k.y - v.y, k.z - v.z)),
-      f = FIGN[(b && b.f) || k.mode];
-    q('.how').textContent = [c.w < 0 ? 'Coup de crosse' : WEAPONS[c.w].name, c.w >= 0 && WEAPONS[c.w].scope ? (c.v === 2 ? 'quickscope' : (c.v ?? k.scoped) ? '' : 'au jugé') : '', c.part === 'head' && c.w >= 0 ? 'en pleine tête' : '', f || '', d > 7 ? 'à ' + d + ' m' : '', b && b.hp < 80 ? b.hp + ' PV restants' : ''].filter(Boolean).join(' · ');
+      f = FIGN[(fini && b.f) || k.mode];
+    q('.how').textContent = [fini && b.n > 1 ? serieN(b.n) : '', c.w < 0 ? 'Coup de crosse' : WEAPONS[c.w].name, c.w >= 0 && WEAPONS[c.w].scope ? (c.v === 2 ? 'quickscope' : (c.v ?? k.scoped) ? '' : 'au jugé') : '', c.part === 'head' && c.w >= 0 ? 'en pleine tête' : '', f || '', d > 7 ? 'à ' + d + ' m' : '', fini && b.g > 1 ? b.g + ' figures enchaînées' : '', fini && b.hp < 80 ? b.hp + ' PV restants' : ''].filter(Boolean).join(' · ');
   }
 
   // --- enchaînement

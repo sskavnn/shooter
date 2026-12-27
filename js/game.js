@@ -539,7 +539,7 @@ addEventListener('mousemove', (e) => {
   // saut parasite juste après le verrouillage ; ensuite un geste ample et rapide doit passer en entier
   const big = performance.now() - lockAt < 250 ? 200 : 2500;
   if (Math.abs(e.movementX) > big || Math.abs(e.movementY) > big) return;
-  const k = 0.0021 * sens * (scoped ? (X.sScope * (acog(pm) ? wpn().acog : wpn().scope)) / wpn().scope : mix(1, X.sAim * (viseFov(wpn().id, fpv.cam) / 48), aimAmt));
+  const k = 0.0021 * sens * (scoped ? (X.sScope * champLun(pm)) / wpn().scope : mix(1, X.sAim * (viseFov(wpn().id, fpv.cam) / 48), aimAmt));
   yaw = wrap(yaw - e.movementX * k);
   pitch = cl(pitch - e.movementY * k * (X.invY ? -1 : 1), -1.25, 1.15);
 });
@@ -824,6 +824,8 @@ function bulletTime(dt) {
   a.needsUpdate = true;
   links.material.color.set(by ? '#a878ff' : '#ff6a3c');
 }
+// un bot de l'arène n'a droit au ralenti que si le réglage le permet
+const btOk = () => C.btOn && (!NPC || arena.sl);
 const goSlow = (d, cost) => {
   P.adr -= cost;
   P.bt = P.btD = d;
@@ -1347,7 +1349,7 @@ function player(dt, pd) {
     if (P.bt > 0) cutSlow();
     P.barBt = false;
   }
-  if (P.st === 'barre' && M2 && !P.br.sl && P.bt <= 0 && C.btOn && P.adr >= C.costDive && C.costDive < 100.1) {
+  if (P.st === 'barre' && M2 && !P.br.sl && P.bt <= 0 && btOk() && P.adr >= C.costDive && C.costDive < 100.1) {
     P.br.sl = P.barBt = true;
     goSlow(C.btDive, C.costDive);
   }
@@ -1377,7 +1379,7 @@ function player(dt, pd) {
   if (hit.has('KeyF')) {
     P.barBt = false;
     if (P.bt > 0) cutSlow();
-    else if (C.btOn && P.adr >= C.costManual) {
+    else if (btOk() && P.adr >= C.costManual) {
       goSlow(C.btManual, C.costManual);
       P.combat = 0.2;
     }
@@ -1527,7 +1529,7 @@ function player(dt, pd) {
       P.style = 1;
       P.styleN = 'plongeon de fenêtre';
       fig('plongeon de fenêtre', 0.45);
-    } else if (C.btOn && P.adr >= C.costDive && P.bt <= 0 && C.costDive < 100.1) goSlow(C.btDive, C.costDive);
+    } else if (btOk() && P.adr >= C.costDive && P.bt <= 0 && C.costDive < 100.1) goSlow(C.btDive, C.costDive);
     return;
   }
   // roulade dans la direction tenue ; sans direction : droit devant, ou le long du couvert
@@ -2780,6 +2782,8 @@ const shots = [];
 // finition légendaire portée par cette arme, s'il y en a une : elle a sa voix et ses gestes
 // viseur ACOG : l'autre modèle de fusil à verrou, sauf si la finition impose le sien
 const acog = (m) => !!m?.fins?.[4] && !FINISH[m.fins[3]]?.modele;
+// champ dans le viseur : l'ACOG grossit toujours autant, quel que soit le champ de vision réglé
+const champLun = (m) => (acog(m) ? (Math.atan(Math.tan((X.fov * Math.PI) / 360) / WEAPONS[3].acog) * 360) / Math.PI : WEAPONS[3].scope);
 const legDe = (m, w) => {
   const l = FINISH[m?.fins?.[w]]?.leg;
   if (l) A.legendes();
@@ -3727,9 +3731,10 @@ function dummy(b, dt) {
    envoie leur état aux autres (net.js) : tout le monde voit les mêmes. Chacun juge les balles et les coups qu'il reçoit. */
 const MUET = new Proxy({}, { get: () => () => {} }), // ses bruits passent par moveSnd et netShot, placés dans l'espace
   KITS = [[0, 1, 2], [0, 3, 1], [0, 2, 1], [0, 1, 3], [0, 2, 3], [0, 1, 2], [0, 3, 2], [0, 1, 3]], // prettier-ignore
-  arena = { n: 0, dif: 1, k: 0, lost: 0, ...store.get('bots', {}) };
+  arena = { n: 0, dif: 1, sl: 1, k: 0, lost: 0, ...store.get('bots', {}) }; // sl : les bots ont droit au ralenti
 arena.n = NBOTS.includes(arena.n) && arena.n ? arena.n : 3;
 arena.dif = NIVEAUX[arena.dif] ? arena.dif : 1;
+arena.sl = arena.sl === 0 ? 0 : 1;
 arena.k = arena.lost = 0;
 // le temps de `f`, le bot est le joueur
 function incarne(b, f) {
@@ -3968,13 +3973,14 @@ const proies = () => {
   for (const b of bots) if (b.net && !b.npc && b.alive && b.s && !b.away && zoneAt(b.p).id === 'arene') L.push({ id: b.id, p: b.p, v: b.v, h: b.h, st: b.st, g: b.g, yaw: b.yaw, pitch: b.pitch, bt: b.bt, fireT: b.boltT < 0.3 ? 0.3 - b.boltT : 0, rel: b.s.reload || 0, hp: b.hp, m: b.m, crouch: b.h < 1.4 }); // prettier-ignore
   return L;
 };
-const CERV = createCerveaux({ incarne, ray, los, free, groundAt, wallAt, bots, proies, ARENE, B, BARS, ANGLES, WEAPONS, R, temps: () => now, niveau: () => NIVEAUX[arena.dif], C }); // prettier-ignore
+const CERV = createCerveaux({ incarne, ray, los, free, groundAt, wallAt, bots, proies, ARENE, B, BARS, ANGLES, WEAPONS, R, temps: () => now, niveau: () => NIVEAUX[arena.dif], ralenti: () => arena.sl, C }); // prettier-ignore
 /* Nombre et difficulté : en groupe, ceux du chef ; seul, les miens. Les bots n'existent que s'il y a quelqu'un dans l'arène. */
 const enGroupe = () => NET.on && !NET.srv && NET.ready;
 function peuple() {
   const G = enGroupe();
   if (G) {
     const c = NET.M.cfg;
+    if (arena.sl !== c.sl) slBots(c.sl, zone === 'arene');
     if (arena.dif !== c.dif || arena.n !== c.nb) {
       if (zone === 'arene') toast(c.nb ? c.nb + (c.nb > 1 ? ' bots' : ' bot') : 'Arène sans bots', c.nb ? NIVEAUX[c.dif].n : '');
       arena.n = c.nb;
@@ -3985,6 +3991,12 @@ function peuple() {
   const n = map || visit ? 0 : G ? arena.n : zone === 'arene' ? arena.n : 0;
   for (const b of bots.filter((q) => q.npc && q.i >= n)) otePnj(b);
   for (let i = 0; i < n; i++) if (!bots.some((b) => b.npc && b.i === i)) naitre(neufBot(i));
+}
+// ralenti des bots coupé ou rendu : celui qui est en cours s'arrête tout de suite
+function slBots(v, dit) {
+  arena.sl = v;
+  if (!v) for (const b of bots) if (b.npc && !b.net) b.bt = 0;
+  if (dit) toast(v ? 'Les bots ont le ralenti' : 'Bots sans ralenti', v ? '' : 'Le tien marche toujours');
 }
 function otePnj(b) {
   b.zone = 'parti';
@@ -3997,10 +4009,11 @@ function setBots(o) {
   }
   const n = arena.n;
   Object.assign(arena, o);
-  store.set('bots', { n: arena.n, dif: arena.dif });
+  store.set('bots', { n: arena.n, dif: arena.dif, sl: arena.sl });
+  if (o.sl != null) slBots(o.sl, started && zone === 'arene');
   if (o.n != null || o.dif != null) arena.k = arena.lost = 0;
   if (o.dif != null) for (const b of bots) if (b.npc) CERV.reveil(b);
-  if (started && zone === 'arene') {
+  if (started && zone === 'arene' && (o.n != null || o.dif != null)) {
     toast(arena.n ? arena.n + (arena.n > 1 ? ' bots' : ' bot') : 'Arène sans bots', arena.n ? NIVEAUX[arena.dif].n : '');
     if (n !== arena.n) S.gate();
   }
@@ -4264,7 +4277,7 @@ function camera(dt) {
     cam.position.set(F.p.x + ox, F.p.y + c[1], F.p.z + oz);
     cam.lookAt(F.p.x, F.p.y + c[3], F.p.z);
   }
-  const fov = scoped ? (acog(pm) ? wpn().acog : wpn().scope) : mix(X.fov + (fp ? 6 : 0) + (hsp() > 7.5 ? 5 : 0), (viseFov(wpn().id, fp) * X.fov) / 70, aimAmt) - slowAmt * 4;
+  const fov = scoped ? champLun(pm) : mix(X.fov + (fp ? 6 : 0) + (hsp() > 7.5 ? 5 : 0), (viseFov(wpn().id, fp) * X.fov) / 70, aimAmt) - slowAmt * 4;
   const fu = cam.userData;
   if (open || fu.fov == null) fu.fov = fov;
   fu.fov += (fov - fu.fov) * (1 - Math.exp(-(scoped ? 45 : aim ? 30 : 10) * dt)); // en visant, le zoom suit la main sans traîner
@@ -5850,14 +5863,14 @@ const filmIn = () => {
       $('#scope').hidden = !on;
       if (on) $('#scope').classList.toggle('acog', acog(m));
     },
-    lunFov: (m) => (acog(m) ? WEAPONS[3].acog : WEAPONS[3].scope),
+    lunFov: champLun,
     back() {
       for (const b of bots) if (b.alive) b.m.root.visible = true;
       P.t = 0;
       hudS['#clock'] = null;
     },
   });
-LOB = createLobby(NET, { play, $, bots: { get: () => (NET.on ? { n: NET.M.cfg.nb, dif: NET.M.cfg.dif } : arena), set: setBots }, go: (s) => MENU.go(s), lockOff: () => document.exitPointerLock?.() });
+LOB = createLobby(NET, { play, $, bots: { get: () => (NET.on ? { n: NET.M.cfg.nb, dif: NET.M.cfg.dif, sl: NET.M.cfg.sl } : arena), set: setBots }, go: (s) => MENU.go(s), lockOff: () => document.exitPointerLock?.() });
 
 // ---------- panneau de réglages ----------
 function buildPanel() {

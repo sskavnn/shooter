@@ -855,7 +855,7 @@ export function createCerveaux(g) {
       else if (!v.e && !vu && v.ch.length && h > 0.6 && F_.de > 1 - 0.1 * fig) ((K_(b).KeyC = true), une('KeyC'));
     } else if (b.st === 'wallrun' && !v.e && vu) F_.de < 0.55 * fig ? une('KeyE', 0.28) : une('Space', 0.3);
     else if (b.st === 'land' && b.cles.Space && vu && F_.de < 0.5 * fig) une(hasard(0.5) ? 'KeyA' : 'KeyD', 0.1);
-    if (vu && b.bt <= 0 && !b.caught && C.btOn && b.adr >= C.costManual && b.adr > 74 && F_.t <= 0 && (b.hp < 55 || !b.g) && hasard(dt * 1.5 * fig)) ((F_.t = 9), b.tape.add('KeyF'));
+    if (vu && b.bt <= 0 && !b.caught && C.btOn && (g.ralenti?.() ?? 1) && b.adr >= C.costManual && b.adr > 74 && F_.t <= 0 && (b.hp < 55 || !b.g) && hasard(dt * 1.5 * fig)) ((F_.t = 9), b.tape.add('KeyF'));
     if (b.bt > 0 && !vu && s && s.t > 1.2) b.tape.add('KeyF'); // ralenti inutile : il le coupe
   }
   const K_ = (b) => b.cles;

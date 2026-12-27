@@ -274,7 +274,7 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, sol
       mod.textContent = '';
       for (const [n, nom, d] of [
         [0, 'Châssis', 'Lunette ×4,7 à croix fine'],
-        [1, 'M40A3', 'Viseur ACOG ×3,1 à chevron rouge'],
+        [1, 'M40A3', 'Viseur ACOG ×1,75 à chevron rouge'],
       ]) {
         const q = el('button', 'kit'),
           m = el('img');

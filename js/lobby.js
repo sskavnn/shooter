@@ -173,7 +173,7 @@ export function createLobby(N, { play, $, go, bots }) {
   };
   L.boot = () => {
     for (const box of document.querySelectorAll('[data-bots]'))
-      rangee(box, box.dataset.bots, box.dataset.bots === 'n' ? NBOTS.map((n) => [n, n || 'Aucun']) : NIVEAUX.map((q, i) => [i, q.n]));
+      rangee(box, box.dataset.bots, box.dataset.bots === 'n' ? NBOTS.map((n) => [n, n || 'Aucun']) : box.dataset.bots === 'sl' ? [[1, 'Avec'], [0, 'Sans']] : NIVEAUX.map((q, i) => [i, q.n]));
     L.bots();
     $('#pseudo').value = N.name;
     $('#pseudo').onchange = (e) => N.setName(e.target.value);

@@ -63,25 +63,63 @@ const MD = [
   MAX = 10;
 const PH = ['hub', 'tour', 'count', 'play', 'end', 'over'],
   CFG = { mode: 'elim', map: -1, f: 0, bt: 1 }; // carte -1 : rotation ; format 0 : selon le nombre de joueurs
-/* Kill of the game des modes avec retour en jeu : trois notes de même poids, l'arme, le mouvement et la vie qu'il restait
-   au tireur au moment du tir. w : arme, -1 pour la crosse ; figs : [figure, secondes avant le tir] sur les 4 dernières. */
+/* Kill of the game des modes sans manche (chacun pour soi, mêlée, Voltige). On y revient en jeu tout de suite : ce qui fait la
+   différence, c'est d'enchaîner. Sur 100 points : 35 pour la série d'éliminations, 35 pour le mouvement, 15 pour l'arme, 15 pour
+   la vie qu'il restait. w : arme, -1 pour la crosse ; figs : [figure, secondes avant le tir] sur les 6 dernières ;
+   serie : éliminations d'avant dans le même élan, la plus récente d'abord, { dt : écart avec la suivante, figs } ;
+   vie : éliminations depuis son dernier retour en jeu. */
+const SERIE = 6, // secondes entre deux éliminations pour qu'elles se suivent
+  GAIN = [16, 10, 6, 3], // chaque élimination de plus rapporte, de moins en moins
+  LIEN = [7, 7, 6, 5, 4], // chaque figure différente enchaînée avant le tir, selon sa valeur
+  PAUSE = 0.9, // entre deux gestes d'un même enchaînement, sept fois sur dix on touche le sol moins longtemps que ça
+  POSE = new Set(['ground', 'cover', 'getup']);
 const DUR = { pistolet: 22, fusil: 10, pompe: 14, sniper: 16 }, // plus l'arme pardonne, moins elle rapporte
-  BEAU = { barre: 32, flip: 32, wheel: 30, corner: 30, wallrun: 28, walljump: 22, wallclimb: 26, hang: 24, dive: 24, over: 24, vault: 22, lroll: 18, slide: 18, mantle: 16, air: 14, roll: 14, land: 12 }; // prettier-ignore
-export function noteKill({ w, head, d, scoped, quick, hp, figs, cible }) {
+  /* Valeur de chaque figure, d'après de vraies parties : le plongeon et la roulade reviennent quinze fois par minute, la course au
+     mur quatre fois, la barre ou le corner swing presque jamais. Plus c'est rare et difficile, plus ça rapporte. */
+  BEAU = { corner: 32, barre: 32, wheel: 30, hang: 28, flip: 26, over: 26, wallrun: 24, walljump: 24, wallclimb: 22, vault: 22, lroll: 20, slide: 18, mantle: 14, dive: 12, air: 10, roll: 6, land: 6 }; // prettier-ignore
+const belle = (id) => id === 'walljump' || FIG.has(id);
+export function noteKill({ w, head, d, scoped, quick, hp, figs, cible, serie = [], vie = 1 }) {
   const W = WEAPONS[w],
     near = W && Math.min(W.near, 30),
-    cap = (v) => Math.max(0, Math.min(40, v)),
-    a = cap(W ? DUR[W.id] + (head ? 8 : 0) + 10 * num((d - near) / near, 0, 1) + (W.scope && d > 5 ? (!scoped ? 20 : quick ? 12 : 0) : 0) : 30);
+    arme = num(W ? DUR[W.id] + (head ? 8 : 0) + 10 * num((d - near) / near, 0, 1) + (W.scope && d > 5 ? (!scoped ? 20 : quick ? 12 : 0) : 0) : 30, 0, 40);
+  // la figure du tir
   let f = '',
-    v = 0;
+    fv = '', // celle qui donne ses points, parfois finie juste avant
+    v = 0,
+    vf = 0;
   for (const [id, s] of figs) {
     const p = (BEAU[id] || 0) * (s < 0.35 ? 1 : s < 1.2 ? 0.6 : 0);
-    if (p > v) ((v = p), (f = s < 0.35 ? id : f));
+    if (p > v) ((v = p), (fv = id));
+    if (s < 0.35 && p > vf) ((vf = p), (f = id));
   }
-  const suite = new Set(figs.map((q) => q[0]).filter((id) => (id === 'walljump' || FIG.has(id)) && id !== f)).size, // figures enchaînées juste avant
-    b = cap(v + Math.min(12, suite * 4) + (cible ? 6 : 0)),
-    c = 40 * (1 - num(hp, 0, 100) / 100);
-  return { s: Math.round(((a + b + c) / 120) * 100), a: Math.round(a), b: Math.round(b), c: Math.round(c), f, hp: Math.round(num(hp, 0, 100)) };
+  /* Les figures d'avant, en remontant le temps. Chacune ne compte qu'une fois : répéter la même ne rapporte rien.
+     Rester plus d'un instant au sol sans rien faire casse l'enchaînement, le reste ne vaut plus que la moitié. */
+  const vues = new Set(fv ? [fv] : []);
+  let lie = 0,
+    k = 1,
+    pose = 0,
+    t0 = 0,
+    n = belle(fv) ? 1 : 0;
+  for (const [id, s] of figs.slice().sort((x, y) => x[1] - y[1])) {
+    pose = POSE.has(id) ? pose + s - t0 : 0;
+    t0 = s;
+    if (pose > PAUSE) k = 0.5;
+    if (!belle(id) || vues.has(id)) continue;
+    vues.add(id);
+    if (k === 1) n++;
+    lie += ((LIEN[vues.size - (fv ? 2 : 1)] ?? 2) * k * BEAU[id]) / 24;
+  }
+  // figures nouvelles pendant le reste de la série
+  let plus = 0;
+  for (const q of serie) for (const id of q.figs) if (belle(id) && !vues.has(id)) (vues.add(id), (plus += BEAU[id] / 8));
+  const b = num((14 * v) / 32 + Math.min(26, lie) + Math.min(9, plus) + (cible ? 3 : 0), 0, 35);
+  // la série : pleine valeur jusqu'à 1,5 s d'écart, la moitié à 6 s ; plus un petit rien par élimination sans mourir
+  let e = Math.min(5, Math.max(0, vie - 1 - serie.length));
+  serie.forEach((q, i) => (e += (GAIN[i] ?? 2) * (1 - 0.5 * num((q.dt - 1.5) / (SERIE - 1.5), 0, 1))));
+  e = num(e, 0, 35);
+  const a = (arme * 15) / 40,
+    c = 15 * (1 - num(hp, 0, 100) / 100);
+  return { s: Math.round(a + b + c + e), a: Math.round(a), b: Math.round(b), c: Math.round(c), e: Math.round(e), f, g: n, n: serie.length + 1, hp: Math.round(num(hp, 0, 100)) };
 }
 const r2 = (v) => Math.round(v * 100) / 100,
   r3 = (v) => Math.round(v * 1000) / 1000,
@@ -100,6 +138,7 @@ const cfgOk = (c) => ({
   vu: vueOk(c?.vu),
   nb: NBOTS.includes(c?.nb) ? c.nb : 3, // bots de l'arène du hub : nombre et difficulté
   dif: NIVEAUX[c?.dif] ? c.dif : 1,
+  sl: c?.sl === 0 ? 0 : 1, // ralenti des bots
 });
 
 export function createNet(g) {
@@ -167,7 +206,7 @@ export function createNet(g) {
     vu: 'libre',
     rot: 0,
     cv: 1,
-    cfg: { ...CFG, ...cfgOk({ vu: g.view(), nb: g.store.get('bots', {}).n, dif: g.store.get('bots', {}).dif, ...g.store.get('match', CFG) }) }, // au départ, la vue de celui qui crée le groupe
+    cfg: { ...CFG, ...cfgOk({ vu: g.view(), nb: g.store.get('bots', {}).n, dif: g.store.get('bots', {}).dif, sl: g.store.get('bots', {}).sl, ...g.store.get('match', CFG) }) }, // au départ, la vue de celui qui crée le groupe
   });
 
   // ---------- connexion ----------
@@ -334,9 +373,9 @@ export function createNet(g) {
     g.ui();
   };
   // bots de l'arène : le chef règle, sans remettre en cause les « prêt »
-  N.setBots = ({ n, dif }) => {
+  N.setBots = ({ n, dif, sl }) => {
     if (!N.on || !N.chef || N.srv) return;
-    N.M.cfg = cfgOk({ ...N.M.cfg, nb: n ?? N.M.cfg.nb, dif: dif ?? N.M.cfg.dif });
+    N.M.cfg = cfgOk({ ...N.M.cfg, nb: n ?? N.M.cfg.nb, dif: dif ?? N.M.cfg.dif, sl: sl ?? N.M.cfg.sl });
     lastM = 0;
     g.store.set('match', N.M.cfg);
     g.ui();
@@ -569,6 +608,11 @@ export function createNet(g) {
   let lastKill = null,
     cutAt = null,
     pend = []; // éliminations récentes, le temps de les noter puis de garder la meilleure
+  // par joueur : ses éliminations depuis son dernier retour en jeu, et l'instant de sa dernière mort ; rushes : plans des dernières secondes
+  const vies = new Map(),
+    morts = new Map(),
+    rushes = new Map(),
+    MONTRE = 3; // éliminations montrées au plus dans le film
   N.clips = [];
   N.reelAt = 0;
   const filming = () => ['play', 'end', 'over'].includes(N.M?.ph);
@@ -601,7 +645,7 @@ export function createNet(g) {
   function juge(k) {
     const s = coup(k),
       T = s ? s.t : k.t - 120,
-      L = (TR.get(k.by) || []).filter((q) => q.t > T - 4000 && q.t < T + 40),
+      L = (TR.get(k.by) || []).filter((q) => q.t > T - 6000 && q.t < T + 40),
       q = L.at(-1)?.a,
       v = (TR.get(k.victim) || []).filter((o) => o.t < T + 40).at(-1)?.a;
     if (!q || !v) return null;
@@ -620,7 +664,14 @@ export function createNet(g) {
       } else if (m !== 'air') wj = false;
       figs.push([m === 'air' && wj ? 'walljump' : m, dt]);
     }
-    return noteKill({
+    // sa série : tout ce qu'il a éliminé sans mourir, puis ce qui se suit de près
+    const V_ = (vies.get(k.by) || []).filter((o) => o.n === k.n && (o.t > (morts.get(k.by) ?? -1e9) || k.t - morts.get(k.by) < 300)),
+      serie = [];
+    for (let i = V_.length - 1, t = k.t; i >= 0 && t - V_[i].t < SERIE * 1000; t = V_[i--].t) serie.push({ ...V_[i], dt: (t - V_[i].t) / 1000 });
+    vies.set(k.by, [...V_, { t: k.t, n: k.n, key: k.key, figs: [...new Set(figs.map((o) => o[0]))] }].slice(-60));
+    const o = noteKill({
+      serie,
+      vie: V_.length + 1,
       w: s ? s.w : -1,
       head: k.part === 'head',
       d: Math.hypot(q[1] - v[1], q[2] - v[2], q[3] - v[3]),
@@ -630,22 +681,32 @@ export function createNet(g) {
       figs,
       cible: FIG.has(MD[v[9]]) || MD[v[9]] === 'air',
     });
+    o.q = serie.slice(0, MONTRE - 1).map((q) => q.key).reverse(); // la série, dans l'ordre
+    return o;
   }
   function meilleur(t) {
     const M = N.M;
     for (const k of pend) {
       if (!k.vu && t > k.t + 250) {
         k.vu = 1;
-        const o = N.host && k.play && juge(k);
-        if (o && o.s >= (M.best?.s ?? 0)) {
+        // chacun suit les séries, pour que le chef puisse changer en cours de match ; lui seul retient la meilleure
+        const o = k.play && juge(k);
+        if (o && N.host && o.s >= (M.best?.s ?? 0)) {
+          const avant = reelTime(M.best ? 1 + M.best.q.length : 1);
           M.best = { k: k.key, ...o };
+          if (M.ph === 'over') M.left += Math.max(0, reelTime(1 + o.q.length) - avant); // dernière élimination : le film peut s'allonger
           lastM = 0;
         }
       }
-      // tout le monde garde la séquence que le chef a retenue
-      if (t > k.t + 2600 && M.best?.k === k.key) {
+      // tout le monde garde la séquence que le chef a retenue, avec les éliminations de la même série
+      if (t > k.t + 2600) {
         const q = clip(k, { n: M.n, w: -1, sc: M.sc.slice() });
-        N.clips = q ? [{ ...q, best: { ...M.best } }] : [];
+        if (q) rushes.set(k.key, { q, t });
+        for (const [c, o] of rushes) if (t - o.t > SERIE * MONTRE * 1000) rushes.delete(c);
+        if (M.best?.k === k.key) {
+          const L = [...(M.best.q || []).map((c) => rushes.get(c)?.q), q].filter(Boolean);
+          N.clips = q ? L.map((c, i) => ({ ...c, best: { ...M.best, i: i + 1, sur: L.length } })) : [];
+        }
       }
     }
     pend = pend.filter((k) => t <= k.t + 2600);
@@ -759,6 +820,7 @@ export function createNet(g) {
     // l'annonce de fin de manche peut arriver un rien avant celle de la mort
     if (filming() && by && by !== victim && (M.ph === 'play' || lastKill?.n !== M.n)) lastKill = { t: performance.now(), n: M.n, by, victim, part, tm: { ...M.tm } };
     if (filming() && MODES[M.mode].back && by && by !== victim && M.tm[by] !== M.tm[victim]) pend.push({ t: performance.now(), n: M.n, by, victim, part, key, play: M.ph === 'play', tm: { ...M.tm } });
+    morts.set(victim, performance.now());
     if (by === me) g.killed(recs.get(victim)?.bot, head);
     if (by && by !== victim) g.finale(victim, by, by === me ? g.P.w : recs.get(by)?.buf.at(-1)?.w ?? 0);
     g.kill({
@@ -817,7 +879,7 @@ export function createNet(g) {
       w: Math.floor(num(m.w, -1, MAX - 1, -1)),
       best:
         typeof m.best?.k === 'string'
-          ? { k: m.best.k.slice(0, 120), s: num(m.best.s, 0, 100), hp: num(m.best.hp, 0, 100, 100), f: Object.hasOwn(BEAU, m.best.f) ? m.best.f : '' }
+          ? { k: m.best.k.slice(0, 120), s: num(m.best.s, 0, 100), hp: num(m.best.hp, 0, 100, 100), f: Object.hasOwn(BEAU, m.best.f) ? m.best.f : '', g: num(m.best.g, 0, 20) | 0, n: num(m.best.n, 1, 99, 1) | 0, q: (Array.isArray(m.best.q) ? m.best.q : []).slice(0, MONTRE - 1).map((c) => String(c).slice(0, 120)) }
           : null,
     };
     if (N.M.cfg.vu !== M.cfg.vu || N.M.cfg.mode !== M.cfg.mode) lobby?.presence({ k: N.M.cfg.mode, vu: N.M.cfg.vu }).catch(() => {});
@@ -1256,7 +1318,7 @@ export function createNet(g) {
           M.cv++;
         }
         // le film passe avant le retour au hub : derniers kills en Élimination, kill of the game ailleurs
-        set(over ? 'over' : 'end', over ? 15 + reelTime(M.mode === 'elim' ? N.clips.length + 1 : M.best || pend.length ? 1 : 0) : 4);
+        set(over ? 'over' : 'end', over ? 15 + reelTime(M.mode === 'elim' ? N.clips.length + 1 : M.best ? 1 + M.best.q.length : pend.length ? 1 : 0) : 4);
       };
       if (full.solo) {
         const top = Math.max(...L.map(kills)),
@@ -1363,7 +1425,11 @@ export function createNet(g) {
         );
       };
     if (newRound) g.mkGlass();
-    if (newRound && !(M.sc[0] + M.sc[1])) N.clips = [];
+    if (newRound && !(M.sc[0] + M.sc[1])) {
+      N.clips = [];
+      vies.clear();
+      rushes.clear();
+    }
     N.reelAt = M.ph === 'over' ? performance.now() + 3200 : 0;
     if ((M.ph === 'end' || M.ph === 'over') && M.mode === 'elim') cutAt = { at: performance.now() + 2500, n: M.n, w: M.w, sc: M.sc.slice() };
     if (M.ph === 'count' && newRound) {
