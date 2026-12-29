@@ -51,6 +51,7 @@ Dans **Settings → Pages**, choisis **Deploy from a branch**, branche `main`, d
 | `js/guns.js` | modèles et finitions des armes |
 | `js/stash.js` | pièces, caisses et inventaire |
 | `js/body.js` | forme du personnage et zones touchées, calées dessus |
+| `js/main-forme.js` | forme des mains de la figurine |
 | `js/audio.js` | moteur sonore : son 3D, distance, murs, écho |
 | `js/sons.js`, `son/` | banque de sons enregistrés et ses sources, toutes en CC0 |
 | `js/prefs.js` | options du joueur : touches, viseur, tenue |
@@ -65,6 +66,10 @@ Dans **Settings → Pages**, choisis **Deploy from a branch**, branche `main`, d
 - Les joueurs sont reliés directement : chacun peut voir l'adresse IP des autres. Certains réseaux (école, entreprise) bloquent ce type de liaison ; il faut alors ajouter un serveur TURN dans `js/p2p.js`.
 - Pas d'anti-triche : c'est l'ordinateur du tireur qui décide si la balle touche.
 - Three.js et Jolt sont chargés depuis jsDelivr.
+
+## Crédits
+
+- Mains : d'après [free low poly Hands models](https://sketchfab.com/3d-models/free-low-poly-hands-models-5e02664ad4f241c8aed4bebc88a09319) de GR.blend (johnmodels), licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), modèle modifié.
 
 ## Équipement
 
