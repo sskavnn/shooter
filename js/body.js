@@ -516,8 +516,17 @@ function skin({ id, h, k: soft, L: src, f: shape, gr, side, sz = 1, t: souple = 
 }
 const geos = {},
   made = (k, f) => (geos[k] ||= f());
-const torso = (o, lo) => made('o' + o + ',' + lo, () => mergeGeometries(parts(o, lo).map(skin))),
-  gear = (g) => made('g' + g, () => mergeGeometries(coiffe(g).map(skin)));
+// un corps se fabrique morceau par morceau : warm() peut les étaler, le dernier appel les réunit
+const morceaux = (k, L) => L.map((q, i) => () => made(k + '#' + i, () => skin(q))),
+  reunit = (k, L) =>
+    made(k, () => {
+      const g = mergeGeometries(morceaux(k, L).map((f) => f()));
+      L.forEach((_, i) => delete geos[k + '#' + i]);
+      return g;
+    });
+const kO = (o, lo) => 'o' + o + ',' + lo,
+  torso = (o, lo) => geos[kO(o, lo)] || reunit(kO(o, lo), parts(o, lo)),
+  gear = (g) => geos['g' + g] || reunit('g' + g, coiffe(g));
 const shared = (o, g, lo = 1) => (g ? made([o, g, lo].join(), () => mergeGeometries([torso(o, lo), gear(g)])) : torso(o, lo));
 /* De loin, le corps passe sur un maillage trois fois plus léger ; l'écart entre les deux seuils évite les allers-retours. */
 const bodies = new WeakMap();
@@ -530,11 +539,12 @@ export function lod(m, d) {
   b.lo = lo;
   b.me.geometry = shared(b.o, b.g, lo ? 1.75 : 1);
 }
-/* Fabrique toutes les tenues à temps perdu, une à la fois : aucune saccade quand un joueur arrive en pleine partie. */
+/* Fabrique toutes les tenues à temps perdu, un morceau à la fois : aucune saccade quand un joueur arrive en pleine partie. */
 export function warm() {
   const L = [];
-  for (let g = 1; g < 9; g++) L.push(() => gear(g));
-  for (const lo of [1, 1.75]) for (let o = 0; o < 7; o++) L.push(() => torso(o, lo));
+  const met = (k, l, fin) => L.push(...morceaux(k, l).map((f) => () => geos[k] || f()), fin);
+  for (let g = 1; g < 9; g++) met('g' + g, coiffe(g), () => gear(g));
+  for (const lo of [1, 1.75]) for (let o = 0; o < 7; o++) met(kO(o, lo), parts(o, lo), () => torso(o, lo));
   const idle = globalThis.requestIdleCallback || ((f) => setTimeout(f, 60));
   const next = () => {
     const q = L.shift();

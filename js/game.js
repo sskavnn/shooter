@@ -3414,8 +3414,20 @@ function bullets(dt, mine) {
   for (let i = shots.length - 1; i >= 0; i--) {
     const s = shots[i],
       q = s.from === P ? mine : dt,
-      L = s.v * q;
-    s.life -= q;
+      pas = s.v * q;
+    if (s.vu != null) {
+      // simple traînée : l'impact est déjà décidé
+      s.p.addScaledVector(s.d, Math.min(pas, s.vu - s.gone));
+      s.gone += pas;
+      if (s.gone >= s.vu) shots.splice(i, 1);
+      continue;
+    }
+    /* Mes balles touchent à l'instant du tir : on vise le corps, pas devant. Pendant un ralenti elles gardent leur vol,
+       c'est ce qui permet de les voir passer. Celles des bots aussi, pour rester esquivables. */
+    const direct = s.from === P && P.bt <= 0 && !P.caught,
+      L = direct ? s.v * s.life : pas,
+      p0 = direct ? s.p.clone() : null;
+    s.life = direct ? 0 : s.life - q;
     const foe = s.from !== P && !pal(s.from);
     if (!s.beam && (foe || s.wp?.scope)) {
       // tir adverse : un sillage orange reste un instant derrière la balle, plus fort du côté du tireur
@@ -3449,7 +3461,8 @@ function bullets(dt, mine) {
     const real = h.t < L - 1e-6 || h.who || h.tgt || h.prop;
     s.p.addScaledVector(s.d, h.t);
     s.gone += h.t;
-    if (s.beam && s.gone < 160) s.beam.b.copy(s.p);
+    if (s.beam && (direct || s.gone < 160)) s.beam.b.copy(s.p);
+    if (direct && h.t > pas) shots.push({ ...s, p: p0.addScaledVector(s.d, pas), gone: pas, vu: h.t, beam: null });
     if (!real) {
       if (s.life <= 0) shots.splice(i, 1);
       continue;
@@ -5696,6 +5709,7 @@ function hud(dt) {
     });
   } else mv.classList.remove('v');
 }
+let ombreN = true; // cette image garde les ombres de la précédente
 export function render(dt) {
   TPS.value = now % 3600;
   takeShots();
@@ -5717,7 +5731,12 @@ export function render(dt) {
     comp.grade.bt.value = slowAmt;
     comp.grade.ca.value = caughtAmt;
     comp.grade.hurt.value = film ? 0 : Math.max(hurtA, P.hp < 35 && P.st !== 'dead' && started ? 0.3 + 0.1 * Math.sin(now * 6) : 0); // presque mort : les bords rougissent
+    /* Au-delà de 90 images par seconde, les ombres sont redessinées une image sur deux : l'œil ne le voit pas,
+       et c'est un tiers des objets en moins à préparer. */
+    ombreN = dt < 1 / 90 && !ombreN;
+    rd.shadowMap.autoUpdate = !ombreN;
     comp.render();
+    rd.shadowMap.autoUpdate = true;
   } else rd.render(scene, cam);
 }
 let last = 0,

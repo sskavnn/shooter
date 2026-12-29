@@ -218,7 +218,7 @@ export function createNet(g) {
     fv = [],
     seq = 1,
     out = new Map(),
-    lastSend = 0,
+    prochain = 0,
     lastM = 0,
     clock = 0,
     seenRound = 0,
@@ -238,11 +238,12 @@ export function createNet(g) {
     reprise = null;
   const partis = new Map(); // ceux qui viennent de disparaître : de quoi garder leur place
   /* Retard d'affichage : on montre chaque joueur un peu dans le passé, juste assez pour avoir toujours ses deux derniers états.
-     Il se règle sur chaque liaison : l'écart entre deux de ses envois, plus son irrégularité mesurée. */
+     Il se règle sur chaque liaison : l'écart entre deux de ses envois, plus son irrégularité mesurée. Un message sur
+     cinquante se perd : on garde un envoi d'avance de plus. */
   const retard = (r) => (N.arbitre ? RETARD : (r?.tampon ?? 70)),
     regle = (r, dt) => {
       r.tard *= 1 - dt * 0.25;
-      r.tampon += num(num(r.tard + r.pas + 8, 45, 150) - r.tampon, -dt * 25, dt * 80); // sans à-coup
+      r.tampon += num(num(r.tard + r.pas * (room?.ligne?.(r.id)?.perte > 0.02 ? 2 : 1) + 8, 30, 150) - r.tampon, -dt * 25, dt * 80); // sans à-coup
     };
   const fresh = (r, t = performance.now(), lim = STALE) => t - r.seen < lim;
   const M0 = () => ({
@@ -1621,7 +1622,7 @@ export function createNet(g) {
       wkey = w;
       g.world(N.map(), M.bt, N.live, M.ph === 'hub' || M.vu === 'libre' ? null : M.vu); // au hub, chacun s'entraîne avec sa vue
       if (!first || M.ph !== 'hub') g.respawn();
-      lastSend = 0;
+      prochain = 0;
     }
     const inn = M.pl.includes(me);
     if (M.ph === 'play' && MODES[M.mode].back && inn && P.out && M.n === seenRound) g.respawn();
@@ -1730,10 +1731,11 @@ export function createNet(g) {
     out.clear();
     /* Cadence d'envoi : 60 par seconde si la liaison le permet. En direct, chacun envoie à tous les autres :
        au-delà de 6 joueurs on revient à 30, pour ne pas saturer une petite connexion. */
-    if (t - lastSend > (N.srv || N.arbitre || (room.vite && recs.size < 6) ? 14 : 30)) {
+    const pas = 1000 / (N.srv || N.arbitre || (room.vite && recs.size < 6) ? 60 : 30);
+    if (t >= prochain - 1) {
       if (N.arbitre && evLu === seq && t - lastM <= 400) return;
       evLu = seq;
-      lastSend = t;
+      prochain = Math.max(prochain + pas, t); // rendez-vous fixes : la même cadence sur un écran 60, 144 ou 240 Hz
       const q = N.srv ? {} : { ep: N.M.e, e: ev.slice() };
       if (N.arbitre) q.chef = L[0] || '';
       else {
