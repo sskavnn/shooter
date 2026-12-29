@@ -343,6 +343,7 @@ function coiffe(g) {
   ][g];
   return [une(7, 0.0088, G, g === 7 ? (x, y, z) => (z > 0.028 ? 0 : Math.max(0, Math.min(1, 1 + (ouv(y) - Math.abs(x)) / 0.035))) : null)];
 }
+const MAIN = '2.0'; // les effets de bras, resserrés deux fois pour tenir sur la main
 /* Surface continue d'une pièce, par la méthode des « surface nets » :
    un sommet par petite case traversée par la surface, posé au plus près d'elle. */
 const _jp = V(),
