@@ -110,7 +110,7 @@ const SLIDE = {
     hints: [true, 'image'],
     moves: [false, 'image'],
   },
-  TABS = { options: ['jeu', 'souris', 'touches', 'viseur', 'image', 'son'], equip: ['tenue', 'armes', 'caisses', 'profil'] },
+  TABS = { options: ['jeu', 'souris', 'touches', 'viseur', 'image', 'son', 'aide'], equip: ['tenue', 'armes', 'caisses', 'profil'] },
   groupOf = (t) => (TABS.equip.includes(t) ? 'equip' : 'options');
 export function createPrefs({ store, $, onSkin, onCross, onBind, onOpt, onReset, preview }) {
   // deux cases par action, clavier et souris : les deux marchent en même temps, null = rien

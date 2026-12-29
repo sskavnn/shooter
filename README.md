@@ -43,6 +43,7 @@ Dans **Settings → Pages**, choisis **Deploy from a branch**, branche `main`, d
 
 | Fichier | Rôle |
 |---|---|
+| `js/menu.js`, `js/scene-menu.js` | le menu, et sa scène 3D : ton personnage, tes amis, le décor (`img/`) |
 | `js/config.js` | tous les réglages : vitesses, armes, dégâts, ralenti |
 | `js/game.js` | joueur, tirs, bots, caméra, affichage |
 | `js/man.js` | personnages et animations |

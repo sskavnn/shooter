@@ -67,6 +67,7 @@ import { vue } from './inspecte.js';
 import { changeDebut, changePose, ressort, POIDS_FP } from './change.js';
 import * as Pas from './traces.js';
 import { createMenu } from './menu.js';
+import { createSceneMenu } from './scene-menu.js';
 import { createHud } from './hud.js';
 import { sillage, balaie, theme } from './secret.js';
 import { createReel } from './reel.js';
@@ -294,8 +295,7 @@ const X = createPrefs({
     if (t === 'jeu') document.querySelector('[data-bt="1"]').click();
   },
   preview: (on, tab) => {
-    showMe = on;
-    showGun = on && tab !== 'tenue';
+    ongletArme = on && tab === 'armes';
     if (on) STASH.draw(), X.draw();
   },
 });
@@ -534,12 +534,6 @@ const STASH = createStash({
     majLv();
     WEAPONS.forEach((_, i) => legDe(pm, i));
     metLame();
-    if (showGun && !started) {
-      const w = STASH.weapon();
-      P.lame = pm.lame = w === WEAPONS.length; // l'onglet Mêlée : la lame en main
-      if (P.lame) P.w = 0;
-      else if (P.kit.includes(w)) P.w = w;
-    }
     setKit(pm, P.kit, P.lw);
     setGun(pm, WEAPONS[P.w]);
     NET.setSkin();
@@ -552,8 +546,7 @@ X.cache = (s) => s.col === 'secret' && !STASH.aSecret(); // ni nom, ni couleurs,
 X.seul = () => !NET?.on;
 const sayK = (t) => t.replace(/\{(\w+)\}( ·)?/g, (_, c) => '[' + X.key(c) + ']');
 const say = (t) => t.replace(/\{(\w+)\}/g, (_, c) => X.key(c)); // consignes : touche réelle du joueur
-let showMe = false,
-  showGun = false,
+let ongletArme = false,
   hudS = {},
   LOB = null;
 wear();
@@ -711,10 +704,12 @@ function pause() {
   letGo();
   if (!$('#panel').hidden) return;
   $('#menu').hidden = false;
-  $('#play').textContent = 'Reprendre';
   $('#resume').hidden = false;
   X.help();
+  MENU.choix(null);
   MENU.go(NET.on ? 'multi' : 'jouer');
+  SCENE?.ouvre();
+  MENU.entre();
 }
 function play() {
   X.show(false);
@@ -731,21 +726,59 @@ function play() {
   }
   NET.enter();
 }
-$('#play').onclick = $('#resume').onclick = play;
+$('#resume').onclick = play;
+/* Départ depuis le menu : le personnage s'élance, un volet passe, et on est dans la partie. Reprendre est immédiat. */
+let SCENE = null,
+  enRoute = false;
+function depart(f) {
+  if (enRoute) return;
+  A.start(); // le son ne peut démarrer que sur un clic
+  if (calmeV.matches || !SCENE) return f();
+  enRoute = true;
+  const v = $('#volet');
+  SCENE.part();
+  v.className = 'a';
+  v.offsetWidth;
+  setTimeout(() => (v.className = 'b'), 200);
+  setTimeout(() => {
+    enRoute = false;
+    f();
+    v.className = 'c';
+  }, 520);
+}
+const calmeV = matchMedia('(prefers-reduced-motion:reduce)');
+function lance() {
+  if (!window.ready && MENU.dest !== 'hub') return;
+  const d = MENU.dest;
+  if (NET.on || !d) return started ? play() : depart(play);
+  depart(() => (NET.on ? play() : d === 'carte' ? visitMap(carteV) : startAt(d)));
+}
 const MENU = createMenu({
   $,
+  lance,
+  dernier: store.get('dest', 'hub'),
+  garde: (d) => store.set('dest', d),
+  onPlace: (g, d) => SCENE?.place(g, d),
+  onTourne: (a) => SCENE?.tourne(a),
   onGo(s) {
+    SCENE?.va(s);
     X.show(s === 'equip');
     $('#solobox').hidden = NET.on;
+    if (NET.on) {
+      MENU.choix(null);
+    } else if (!started && !MENU.dest) MENU.choix('hub');
+    $('#nomj').textContent = NET.name || '';
     LOB?.refresh();
   },
 });
 // départ direct dans une zone d'entraînement
 function startAt(z) {
+  if (z === 'hub' && !started) return play();
   if (NET.on || !window.ready) return;
   leaveVisit();
   if (P.st === 'dead') respawn();
-  if (z === 'parcours') {
+  if (z === 'hub') tp([0, 0, 5, 0]);
+  else if (z === 'parcours') {
     resetRun();
     tp(COURSE[0].at);
   } else if (z === 'atelier') {
@@ -757,9 +790,9 @@ function startAt(z) {
   play();
   if (z === 'stand') toast('Stand de tir', say('{KeyT} lance une série de 30 s'));
 }
-for (const b of document.querySelectorAll('[data-z]')) b.onclick = () => startAt(b.dataset.z);
 // visite d'une carte de match, seul : {KeyT} fait le tour des points de départ
 let visit = null,
+  carteV = MAPS[store.get('carte', 0)] ? store.get('carte', 0) : 0,
   vf = FORMATS.includes(store.get('visite')) ? store.get('visite') : 5;
 function visitSpot() {
   const [a, b] = map.spawns,
@@ -789,7 +822,7 @@ function visitMap(i) {
   const mark = () => [...seg.children].forEach((b, i) => b.setAttribute('aria-pressed', FORMATS[i] === vf));
   for (const n of FORMATS) {
     const b = document.createElement('button');
-    b.textContent = n + ' contre ' + n;
+    b.textContent = n + ' c ' + n;
     b.onclick = () => {
       store.set('visite', (vf = n));
       mark();
@@ -797,14 +830,19 @@ function visitMap(i) {
     seg.append(b);
   }
   mark();
+  const choisie = () => {
+    [...$('#maps').children].forEach((b, i) => b.setAttribute('aria-pressed', i === carteV));
+    $('#carted').textContent = MAPS[carteV].d;
+    $('[data-z=carte] img').src = './img/carte' + carteV + '.webp';
+  };
   MAPS.forEach((m, i) => {
-    const b = document.createElement('button'),
-      t = document.createElement('small');
-    t.textContent = m.d;
-    b.append(m.n, t);
-    b.onclick = () => visitMap(i);
+    const b = document.createElement('button');
+    b.textContent = m.n;
+    b.onclick = () => (store.set('carte', (carteV = i)), choisie());
+    b.ondblclick = lance;
     $('#maps').append(b);
   });
+  choisie();
 }
 function togglePanel() {
   const p = $('#panel');
@@ -2998,6 +3036,21 @@ function finit(b, m, w) {
   const l = mythe(m, w, 3);
   if (l && b.m) finale(scene, b.m, l, (x, z, y) => groundAt(x, z, y), () => (b === P ? P.st !== 'dead' : b.alive));
 }
+// ce que porte mon personnage dans le menu ; l'onglet Armes met en main celle qu'on regarde
+const AMI = WEAPONS.map(() => 0);
+function monTour() {
+  const L = STASH.lame(),
+    t = ongletArme ? STASH.weapon() : -1,
+    k = kitVoulu(L.on),
+    lame = t === WEAPONS.length,
+    w = lame ? 0 : t >= 0 ? t : k[1],
+    kit = k.includes(w) ? k : [0, w, k[1] === w ? k[2] : k[1]];
+  return { sk: X.skin, fins: STASH.fins(), lv: pm.lv, kit, lw: w || kit[1], w, lame, lameN: L.m, lameF: L.f };
+}
+function tourAmi(p) {
+  const kit = p.kit?.length === 3 ? p.kit : [0, 1, 2];
+  return { ...p, fins: p.gs?.length ? p.gs : AMI, kit, lw: kit[1], w: kit[1] };
+}
 function majLv() {
   pm.lv = STASH.lv();
 }
@@ -4498,7 +4551,7 @@ function camera(dt) {
   camP.z = F.p.z;
   camP.y += (pRaw - camP.y) * (1 - Math.exp(-(Math.abs(pRaw - camP.y) > 1 ? 24 : 15) * dt));
   if (F === P && P.winY) camH += (P.winY.y - camP.y - camH) * (1 - Math.exp(-40 * dt));
-  const top = started && !showMe ? 0 : 1;
+  const top = started ? 0 : 1;
   const d = V(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)),
     r = rgt(yaw),
     dist = camD,
@@ -4610,11 +4663,9 @@ function camera(dt) {
   punch *= Math.exp(-8 * dt);
   const q = shake * shake * X.shake;
   if (top) {
-    const a = showMe ? performance.now() * 0.0005 : now * 0.12 + 2.4;
+    const a = now * 0.12 + 2.4;
     cam.position.set(F.p.x + Math.sin(a) * 3.2, F.p.y + 1.35, F.p.z + Math.cos(a) * 3.2);
-    const free = (Math.min(showMe ? 684 : 584, innerWidth) + innerWidth) / 2 / innerWidth, // milieu de la place laissée par le menu
-      c = innerWidth > 820 ? (2 * free - 1) * Math.tan((cam.fov * Math.PI) / 360) * cam.aspect * 3.2 : 0;
-    cam.lookAt(F.p.x + Math.cos(a) * -c, F.p.y + 1.1, F.p.z + Math.sin(a) * c);
+    cam.lookAt(F.p.x, F.p.y + 1.1, F.p.z);
   } else {
     cam.rotation.set(
       pitch + kick + Math.sin(now * 71) * q * 0.06,
@@ -4729,7 +4780,7 @@ function eyeFP(dt) {
     st = P.st,
     was = f.on;
   f.on =
-    started && playing && !showMe && st !== 'dead' && !scoped && !watching() && ((vueM || X.view) === 'fps' || ((vueM || X.view) === 'ads' && M2 && aimAmt > 0.3 && !wpn().scope && !FPOFF.has(st)));
+    started && playing && st !== 'dead' && !scoped && !watching() && ((vueM || X.view) === 'fps' || ((vueM || X.view) === 'ads' && M2 && aimAmt > 0.3 && !wpn().scope && !FPOFF.has(st)));
   if (!f.on) return (f.s = null);
   const low = ['dive', 'land', 'lroll', 'roll', 'slide'].includes(st),
     want = low ? (st === 'dive' ? 0.84 : st === 'land' || st === 'lroll' ? 0.5 : 0.8) : st === 'hang' ? HANG - 0.14 : Math.max(0.9, P.h - 0.15),
@@ -5722,7 +5773,10 @@ export function render(dt) {
   slowAmt += ((film ? REEL.slow * 0.75 : P.bt > 0 ? 1 : 0) - slowAmt) * (1 - Math.exp(-9 * dt));
   caughtAmt += ((P.caught && !film ? 1 : 0) - caughtAmt) * (1 - Math.exp(-9 * dt));
   if (!film) hud(dt);
-  if (comp) {
+  if (SCENE && !film && !$('#menu').hidden) {
+    TPS.value = (performance.now() / 1000) % 3600;
+    SCENE.rend(dt, comp);
+  } else if (comp) {
     /* Entrée dans le ralenti : un éclair doux, puis le décor file vers les bords. Le centre reste net pour viser. */
     btPop += dt;
     const zk = btPopK * mix(0.25, 1, Math.min(1, X.cine ?? 1));
@@ -6646,6 +6700,9 @@ async function boot() {
     await Promise.race([document.fonts.load('700 100px "Istok Web"'), new Promise((r) => setTimeout(r, 2500))]);
   } catch {}
   W.build(scene, base);
+  SCENE = createSceneMenu({ rd, env: scene.environment, skins: SKINS, calme: () => calmeV.matches, moi: monTour, amis: () => (NET.on ? NET.players().filter((p) => !p.me && p.ok).map(tourAmi) : []) });
+  SCENE.va(MENU.s);
+  MENU.mesure();
   Fx.init(scene);
   Pas.init(scene);
 Fx.onTink((q) => {
@@ -6658,7 +6715,7 @@ Fx.onTink((q) => {
   pose(0);
   if (!TEST) requestAnimationFrame(loop);
   $('#play').disabled = false;
-  $('#play').textContent = 'Entrer dans la zone';
+  $('#play').textContent = 'Entrer dans le hub';
   $('#load').textContent = 'Chargement de la physique…';
   try {
     await Ph.init(window.JOLT_URL, B);
@@ -6702,6 +6759,7 @@ Fx.onTink((q) => {
   }
   CERV.plan(); // plan de l'arène pour les bots : pendant le chargement, pas en pleine partie
   window.ready = true;
+  if (!started) MENU.choix(MENU.dest);
   warm();
   // 3D calculée par le processeur : jouable seulement en léger, autant le dire
   const gl = rd.getContext(),
