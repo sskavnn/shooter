@@ -175,6 +175,8 @@ export function formeMain(sd, DOIGTS, pouce, facettes = false, tours = 2) {
   g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(ordre.flatMap((i) => W[i][1]), 4)); // prettier-ignore
   g.setAttribute('ed', new THREE.Float32BufferAttribute(new Float32Array(n), 1));
   g.setAttribute('pid', new THREE.Float32BufferAttribute(new Float32Array(n).fill(3), 1));
+  // pour les effets de skins : côté × (1 + distance au bout du doigt, 0,10 à la base des doigts, puis vers le poignet)
+  g.setAttribute('fh', new THREE.Float32BufferAttribute(ordre.map((i) => { const [, y, , d, t] = P[i], L = d < 0 ? 0 : DOIGTS[d].l.reduce((a, b) => a + b) + DOIGTS[d].r[3]; return sd * (1 + (d < 0 ? 0.1 + Math.max(0, 0.062 - y) : 0.1 * cl(1 - t / L, 0, 1.2))); }), 1)); // prettier-ignore
   const f = facettes ? F.map((_, i) => [i * 3, i * 3 + 1, i * 3 + 2]) : F;
   g.setIndex(f.flatMap(([a, b, q]) => (sd > 0 ? [a, q, b] : [a, b, q]))); // le modèle est une main gauche
   g.computeVertexNormals();
