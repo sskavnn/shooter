@@ -433,6 +433,131 @@ function parts(o, g, lo = 1) {
       g === 7 ? (p) => (p.z > 0.03 ? 0 : Math.max(0, Math.min(1, 1 + (ouv(p.y - HY) - Math.abs(p.x)) / 0.035))) : null,
       'gear',
     );
+  return o > 6 && !g ? [...P.filter((q) => q.id > 2.9 && q.id < 3.5 && q.h < 0.0095), ...essai(o).map((q) => ({ ...q, h: q.h * lo }))] : P;
+}
+/* Styles d'essai du personnage (o = 7 coureur, 8 tactique, 9 androïde). Même squelette, volumes neufs.
+   Matières : 12 tissu clair, 13 couleur du corps, 14 accent, 15 sombre, 16 coque claire, 17 visière, 18 sombre brillant. */
+function essai(o) {
+  const P = [],
+    X = (p) => Math.abs(p.x),
+    add = (id, h, k, L, f = null, sz = 1, t = 0.016) => P.push({ id, h, k, L, f, gr: null, side: '', sz, t }),
+    box = (p, c, b, r) => {
+      const x = Math.abs(p.x - c[0]) - b[0] + r, y = Math.abs(p.y - c[1]) - b[1] + r, z = Math.abs(p.z - c[2]) - b[2] + r; // prettier-ignore
+      return len(Math.max(x, 0), Math.max(y, 0), Math.max(z, 0)) + Math.min(Math.max(x, y, z), 0) - r;
+    },
+    ov = (p, a, b, c, dy = 0, dz = 0) => { const x = p.x / a, y = (p.y - HY - dy) / b, z = (p.z - dz) / c; const l = len(x, y, z); return (l - 1) * Math.min(a, b, c) * (l > 0.6 ? 1 : 1.2); }, // prettier-ignore
+    TETE = [['head', [0, 0.12, 0], [0, 0.13, 0], 0.14, 0.14]],
+    bot = REST.shL.elements[13];
+  const W = o === 8 ? 1.07 : 1;
+  // --- jambes
+  for (const s of ['L', 'R']) {
+    const k = s === 'L' ? -1 : 1,
+      c = o === 7 ? 0 : o === 8 ? 0.008 : -0.004, // ampleur du tissu
+      demi = (p, d) => smax(d + 0.45 * Math.max(0, -k * p.x), -k * p.x - 0.014, 0.003);
+    add(o === 7 ? 12 : o === 8 ? 13 : 15, 0.0135, 0.04, [
+      ['pelvis', [0, 0.01, 0], [k * 0.05, 0.01, 0], 0.103 + c, 0.103 + c],
+      ['pelvis', [k * 0.046, -0.045, 0.014], [k * 0.056, -0.045, 0.014], 0.088 + c, 0.088 + c],
+      ['th' + s, [0, 0.04, 0], [0, LEN.th, 0], 0.08 + c, 0.055 + c],
+      ['sh' + s, [0, 0, 0], [0, 0.12, 0.012], 0.053 + c, 0.054 + c],
+      ['sh' + s, [0, 0.12, 0.012], [0, 0.35, 0], 0.054 + c, 0.036 + c],
+    ], (p, d) => { // prettier-ignore
+      let v = demi(p, d);
+      if (o === 8) v -= 0.004 * Math.max(0, Math.sin((p.y - 0.3) * 75)) * (p.y < 0.42 && p.y > 0.2); // plis au-dessus de la botte
+      return smax(v, (o === 9 ? 0.05 : 0.1) - p.y, 0.004);
+    }, 0.94, 0.026);
+    // --- pied
+    const e = o === 7 ? 0 : 0.006,
+      F = (g) => [
+        ['ft' + s, [0, -0.028, 0.034], [0, -0.03, -0.05], 0.043 + g, 0.046 + g],
+        ['to' + s, [0, -0.012, 0.01], [k * -0.004, -0.018, -0.085], 0.049 + g, 0.041 + g],
+      ],
+      sem = SOL + (o === 7 ? 0.034 : 0.028);
+    if (o === 9) {
+      add(16, 0.011, 0.03, [...F(0.007), ['ft' + s, [0, 0.03, 0.012], [0, -0.02, -0.02], 0.05, 0.054]], (p, d) => smax(smax(d, SOL + 0.012 - p.y, 0.006), p.y - 0.112 - p.z * 0.35, 0.006)); // prettier-ignore
+      add(15, 0.011, 0.03, F(0.01), (p, d) => smax(smax(d, p.y - SOL - 0.02, 0.005), SOL - p.y, 0.008));
+    } else {
+      const haut = o === 7 ? 0.115 : 0.25;
+      add(o === 7 ? 14 : 15, 0.011, 0.03, [...F(e), ['sh' + s, [0, haut === 0.25 ? 0.2 : 0.32, 0.004], [0, 0.43, 0.012], 0.046 + e * 2, 0.05 + e]], (p, d) => smax(smax(d, SOL + 0.015 - p.y, 0.004), p.y - haut - p.z * 0.12, 0.007)); // prettier-ignore
+      add(16, 0.011, 0.03, F(0.009 + e), (p, d) => smax(smax(d, p.y - sem + (p.z < -0.06 ? (p.z + 0.06) * 0.12 : 0), 0.007), SOL - p.y + (p.z < -0.1 ? (-0.1 - p.z) * 0.25 : 0), 0.008));
+    }
+    // --- bras : nu, manche ou coque
+    const manche = o === 8 || (o === 7 && s === 'L');
+    add(manche ? 12 : o === 9 ? 15 : 13, 0.0115, 0.03, [
+      ['ua' + s, [0, 0, 0], [0, LEN.ua, 0], (o === 8 ? 0.066 : 0.056) - (o === 9 ? 0.008 : 0), (o === 8 ? 0.052 : 0.044) - (o === 9 ? 0.004 : 0)],
+      ['fa' + s, [0, 0, 0], [0, 0.08, 0], o === 8 ? 0.052 : 0.045, o === 8 ? 0.053 : 0.047],
+      ['fa' + s, [0, 0.08, 0], [0, LEN.fa, 0], o === 8 ? 0.053 : 0.047, o === 8 ? 0.044 : 0.036],
+    ], (p, d) => smax(d, REST.haL.elements[13] + (manche ? 0.03 : -0.012) - p.y, 0.005)); // prettier-ignore
+    if (o === 7 && s === 'R') add(14, 0.0095, 0.02, [['fa' + s, [0, 0.15, 0], [0, LEN.fa, 0], 0.046, 0.041]], (p, d) => smax(d, Math.abs(p.y - REST.haL.elements[13] - 0.045) - 0.03, 0.005)); // bandeau de poignet
+    if (o === 8) {
+      add(15, 0.0115, 0.03, [['sh' + s, [0, -0.01, 0], [0, 0.05, 0], 0.078, 0.074]], (p, d) => smax(smax(d, Math.abs(p.y - bot + 0.005) - 0.062, 0.012), p.z + 0.012, 0.01)); // genouillère
+      add(13, 0.0115, 0.03, [['th' + s, [0, 0.2, 0], [0, 0.3, 0], 0.1, 0.1]], (p) => box(p, [k * 0.172, 0.7, 0.008], [0.02, 0.068, 0.056], 0.012)); // poche cargo
+      add(12, 0.0125, 0.03, [['ua' + s, [0, -0.005, 0], [0, 0.05, 0], 0.073, 0.07]], (p, d) => smax(d, 1.37 - p.y, 0.01)); // épaule
+      add(15, 0.0105, 0.03, [['fa' + s, [0, -0.02, 0], [0, 0.05, 0], 0.064, 0.062]], (p, d) => smax(smax(d, Math.abs(p.y - REST.faL.elements[13]) - 0.045, 0.01), 0.004 - p.z, 0.01)); // coudière
+    }
+    if (o === 9) {
+      add(16, 0.0115, 0.03, [['th' + s, [0, 0.07, 0], [0, 0.36, 0], 0.089, 0.069]], (p, d) => smax(smax(d, p.y - 0.865 - k * (p.x - k * 0.095) * 0.9, 0.007), 0.575 - p.y - p.z * 0.35, 0.007)); // cuisse
+      add(16, 0.0115, 0.03, [['sh' + s, [0, 0.03, 0], [0, 0.13, 0.012], 0.062, 0.064], ['sh' + s, [0, 0.13, 0.012], [0, 0.34, 0], 0.064, 0.046]], (p, d) => smax(smax(d, p.y - 0.468 + p.z * 0.6, 0.007), 0.155 - p.y, 0.007)); // tibia
+      add(14, 0.0095, 0.02, [['sh' + s, [0, -0.005, 0], [0, 0.005, 0], 0.062, 0.062]], (p) => len(Math.max(0, len(p.y - bot, p.z) - 0.03), Math.max(0, Math.abs(p.x - k * 0.095) - 0.052)) - 0.008); // rotule
+      add(16, 0.0115, 0.03, [['ua' + s, [0, -0.012, 0], [0, 0.13, 0], 0.07, 0.061]], (p, d) => smax(smax(d, 1.315 - (X(p) - 0.2) * 0.5 - p.y, 0.007), 0.147 - X(p), 0.007)); // épaule
+      add(16, 0.0105, 0.03, [['fa' + s, [0, 0.03, 0], [0, 0.22, 0], 0.057, 0.045]], (p, d) => smax(smax(d, p.y - 1.118 - p.z * 0.6, 0.006), 0.935 - p.y, 0.006)); // avant-bras
+    }
+  }
+  // --- buste : épaules larges, taille marquée, moins épais que large
+  const g = o === 9 ? -0.012 : o === 8 ? 0.004 : 0;
+  add(o === 7 ? 18 : o === 8 ? 12 : 15, 0.0135, 0.06, [
+    ['pelvis', [-0.05, 0.04, 0], [0.05, 0.04, 0], 0.107 + g, 0.107 + g],
+    ['spine', [-0.04, 0.05, 0], [0.04, 0.05, 0], 0.1 + g, 0.1 + g],
+    ['chest', [-0.056 * W, 0.07, 0], [0.056 * W, 0.07, 0], 0.111 + g, 0.111 + g],
+    ['chest', [-0.084 * W, 0.19, 0], [0.084 * W, 0.19, 0], 0.114 + g, 0.114 + g],
+    ['clL', [0, 0.05, 0], [0, 0.16, 0], 0.058, 0.055],
+    ['clR', [0, 0.05, 0], [0, 0.16, 0], 0.058, 0.055],
+    ...(o === 7 ? [] : [['neck', [0, -0.02, 0], [0, 0.03, 0], 0.06, 0.056]]),
+  ], (p, d) => smax(d, (o === 7 ? 0.985 : 0.95) - p.y, 0.012), 0.9); // prettier-ignore
+  add(o === 7 ? 13 : 15, 0.0125, 0.03, [['neck', [0, -0.04, 0.004], [0, 0.09, 0], 0.057, 0.05]]);
+  if (o === 7) {
+    // sangle en travers du buste, ceinture
+    const V_ = [['chest', [-0.056, 0.07, 0], [0.056, 0.07, 0], 0.117, 0.117], ['chest', [-0.084, 0.19, 0], [0.084, 0.19, 0], 0.12, 0.12], ['spine', [-0.04, 0.05, 0], [0.04, 0.05, 0], 0.106, 0.106], ['clL', [0, 0.05, 0], [0, 0.16, 0], 0.064, 0.061], ['clR', [0, 0.05, 0], [0, 0.16, 0], 0.064, 0.061]]; // prettier-ignore
+    add(14, 0.0105, 0.06, V_, (p, d) => smax(smax(d, Math.abs(p.x * 0.8 - (p.y - 1.24) * 0.6) - 0.017, 0.005), 1.06 - p.y, 0.005), 0.9);
+    add(15, 0.0105, 0.03, [['pelvis', [-0.05, 0.03, 0], [0.05, 0.03, 0], 0.117, 0.117]], (p, d) => smax(d, Math.abs(p.y - 0.985) - 0.018, 0.006), 0.94);
+  }
+  if (o === 8) {
+    // porte-plaques, poches, ceinture
+    const V_ = (e) => [['chest', [-0.06, 0.05, 0], [0.06, 0.05, 0], 0.128 + e, 0.128 + e], ['chest', [-0.088, 0.19, 0], [0.088, 0.19, 0], 0.133 + e, 0.133 + e], ['spine', [-0.045, 0.06, 0], [0.045, 0.06, 0], 0.122 + e, 0.122 + e]]; // prettier-ignore
+    add(15, 0.0125, 0.05, V_(0), (p, d) => smax(smax(smax(d, X(p) - (p.y > 1.3 ? 0.115 - (p.y - 1.3) * 0.2 : 0.3), 0.012), p.y - 1.415, 0.012), 1.09 - p.y, 0.012), 0.98); // prettier-ignore
+add(15, 0.0115, 0.05, [...V_(0.005), ['clL', [0, 0.03, 0], [0, 0.12, 0], 0.074, 0.07], ['clR', [0, 0.03, 0], [0, 0.12, 0], 0.074, 0.07]], (p, d) => smax(smax(d, Math.abs(X(p) - 0.088) - 0.02, 0.006), 1.33 - p.y, 0.01), 0.98); // bretelles, prettier-ignore
+    for (const i of [-1, 0, 1]) add(13, 0.0105, 0.02, [['chest', [i * 0.07, -0.01, -0.12], [i * 0.07, 0.03, -0.12], 0.05, 0.05]], (p) => box(p, [i * 0.071, 1.165, -0.135], [0.03, 0.052, 0.024], 0.008)); // prettier-ignore
+    add(15, 0.0115, 0.03, [['pelvis', [-0.052, 0.03, 0], [0.052, 0.03, 0], 0.125, 0.125]], (p, d) => smax(d, Math.abs(p.y - 0.98) - 0.024, 0.007), 0.96);
+    for (const s of [-1, 1]) add(15, 0.0105, 0.02, [['pelvis', [s * 0.12, 0.03, 0.05], [s * 0.12, 0.03, 0.06], 0.05, 0.05]], (p) => box(p, [s * 0.135, 0.975, 0.06], [0.03, 0.042, 0.04], 0.01)); // prettier-ignore
+  }
+  if (o === 9) {
+    const Q = [['chest', [-0.056, 0.08, 0], [0.056, 0.08, 0], 0.116, 0.116], ['chest', [-0.086, 0.19, 0], [0.086, 0.19, 0], 0.123, 0.123], ['clL', [0, 0.05, 0], [0, 0.11, 0], 0.066, 0.063], ['clR', [0, 0.05, 0], [0, 0.11, 0], 0.066, 0.063]]; // prettier-ignore
+    add(16, 0.0115, 0.05, Q, (p, d) => smax(smax(smax(d, 1.215 - X(p) * 0.55 - p.y, 0.007), 0.165 - 0.002 - 0.165 + X(p) - 0.163, 0.007), p.z < 0 ? 0.03 - Math.max(X(p) * 0.87 + Math.abs(p.y - 1.36) * 0.5, Math.abs(p.y - 1.36)) : -1, 0.005), 0.92); // prettier-ignore
+    add(14, 0.0095, 0.02, [['chest', [0, 0.16, -0.08], [0, 0.18, -0.08], 0.05, 0.05]], (p) => box(p, [0, 1.36, -0.092], [0.018, 0.018, 0.02], 0.008)); // cœur
+    add(16, 0.0115, 0.04, [['pelvis', [-0.052, 0.01, 0], [0.052, 0.01, 0], 0.112, 0.112]], (p, d) => smax(smax(d, p.y - 1.01 + X(p) * 0.1, 0.007), 0.885 + X(p) * 0.6 - p.y, 0.007), 0.95); // bassin
+    for (const y of [1.13, 1.075]) add(18, 0.0105, 0.03, [['spine', [-0.042, 0.05, 0], [0.042, 0.05, 0], 0.099, 0.099], ['chest', [-0.045, 0, 0], [0.045, 0, 0], 0.099, 0.099]], (p, d) => smax(d, Math.abs(p.y - y - X(p) * 0.2) - 0.018, 0.007), 0.9);
+  }
+  // --- tête
+  const T0 = (p, e = 0) => { const q = (p.y - HY) / 0.13, m = 1 - 0.2 * Math.max(0, -q - 0.1); return ov({ x: p.x / m, y: p.y, z: p.z / (1 - 0.1 * Math.max(0, -q)) }, 0.108 + e, 0.131 + e, 0.12 + e); }; // prettier-ignore
+  add(o === 7 ? 13 : o === 8 ? 15 : 16, 0.0095, 0.02, TETE, (p) => T0(p));
+  const vis = (h, y0, e, id) => add(id, 0.0085, 0.02, TETE, (p) => smax(smax(T0(p, e), Math.abs(p.y - HY - y0) - h, 0.012), p.z + 0.018, 0.012)); // prettier-ignore
+  if (o === 7) {
+    vis(0.024, 0.012, 0.007, 17);
+    // cheveux courts, mèche sur le côté, nuque dégagée
+    add(15, 0.0095, 0.02, TETE, (p) => { const y = p.y - HY, l = 0.004 * Math.sin(Math.atan2(p.x, p.z) * 11 + y * 30); return smax(T0(p, 0.015 + 0.01 * Math.max(0, y / 0.12) + l), -(y - 0.052 + Math.max(0, p.z + 0.03) * 0.95 + p.x * 0.18 * (p.z < 0 ? 1 : 0)), 0.01); }); // prettier-ignore
+    add(15, 0.0095, 0.02, TETE, (p) => ov(p, 0.036, 0.034, 0.036, 0.085, 0.125)); // chignon
+  }
+  if (o === 8) {
+    vis(0.034, 0.012, 0.012, 17);
+    add(15, 0.009, 0.02, TETE, (p) => smax(smax(T0(p, 0.017), Math.abs(p.y - HY - 0.012) - 0.045, 0.008), Math.abs(p.z - 0.01) - 0.085 - 0 * p.x, 0.006)); // sangle
+    add(12, 0.0095, 0.02, TETE, (p) => { const y = p.y - HY; return smax(T0(p, 0.024), -(y - 0.05 + Math.max(0, p.z) * 0.75 + 0.05 * (Math.abs(p.z) < 0.05 ? 0.3 : 0)), 0.007); }); // casque
+    for (const s of [-1, 1]) add(15, 0.009, 0.02, TETE, (p) => box(p, [s * 0.123, HY - 0.005, 0.012], [0.02, 0.04, 0.032], 0.014)); // oreillettes
+    add(15, 0.009, 0.02, TETE, (p) => box(p, [0, HY + 0.098, -0.122], [0.02, 0.018, 0.014], 0.005)); // support
+  }
+  if (o === 9) {
+    add(17, 0.0085, 0.02, TETE, (p) => smax(smax(T0(p, 0.004), p.z + 0.03 - Math.max(0, p.y - HY) * 0.1, 0.006), Math.abs(p.y - HY - 0.005) - 0.068 + X(p) * 0.35, 0.008)); // visage de verre
+    for (const s of [-1, 1]) add(14, 0.009, 0.02, TETE, (p) => len(Math.max(0, len(p.y - HY, p.z - 0.012) - 0.022), Math.max(0, Math.abs(p.x - s * 0.108) - 0.01)) - 0.006); // prettier-ignore
+    add(15, 0.009, 0.02, TETE, (p) => smax(smax(T0(p, 0.008), X(p) - 0.009, 0.004), -(p.y - HY - 0.045), 0.006)); // arête
+  }
   return P;
 }
 /* Surface continue d'une pièce, par la méthode des « surface nets » :
@@ -445,7 +570,7 @@ const JOINT = [
   ['th', 'sh', 'kn'],
   ['ua', 'fa', 'el'],
 ];
-function skin({ id, h, k: soft, L: src, f: shape, gr, side }) {
+function skin({ id, h, k: soft, L: src, f: shape, gr, side, sz = 1, t: souple = 0.016 }) {
   const L = src.map(([n, a, b, r1, r2]) => {
     const A = V(...a).applyMatrix4(REST[n]),
       B = V(...b).applyMatrix4(REST[n]),
@@ -454,7 +579,8 @@ function skin({ id, h, k: soft, L: src, f: shape, gr, side }) {
   });
   const f = (p) => {
     let v = 9;
-    if (side !== 'gear') for (const c of L) v = smin(v, cone(p, c), soft);
+    const q = sz === 1 ? p : { x: p.x, y: p.y, z: p.z / sz }; // sz : aplati d'avant en arrière
+    if (side !== 'gear') for (const c of L) v = smin(v, cone(q, c), soft);
     return shape ? shape(p, v) : v;
   };
   const lo = V(9, 9, 9),
@@ -560,13 +686,13 @@ function skin({ id, h, k: soft, L: src, f: shape, gr, side }) {
             m0 = Math.min(W[up_ + s], W[lw + s]);
           delete W[up_ + s];
           delete W[lw + s];
-          const put = (n, w_) => w_ > 0.002 && (W[n] = m0 - 0.016 * Math.log(w_));
+          const put = (n, w_) => w_ > 0.002 && (W[n] = m0 - souple * Math.log(w_));
           put(mid + s, a);
           put((t > 0 ? up_ : lw) + s, 1 - a);
         }
     const m = Math.min(...Object.values(W)),
       w = Object.entries(W)
-        .map(([k, d]) => [BONES.indexOf(k), Math.exp(-(d - m) / 0.016)])
+        .map(([k, d]) => [BONES.indexOf(k), Math.exp(-(d - m) / souple)])
         .sort((x, y) => y[1] - x[1])
         .slice(0, 4),
       S = w.reduce((x, y) => x + y[1], 0);
@@ -804,6 +930,15 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
               float g=(1.-cr)*(1.-dedans)*smoothstep(.62,.68,vE)*step(h.z,.02);
               C=mix(C,uK,max(g,cr));cloth*=1.-max(g,cr);glow=max(glow,max(g*.6,cr*.95));}
             else{cloth=0.;C=uA;vec2 q=vec2(h.x,h.y-.015);float r=length(q),k=abs(fract(atan(q.x,q.y)*1.9099+.5)-.5)/1.9099*r,g=step(.09,h.z)*max(inside(k-.0045)*step(.158,r),line(r-.166,.0018)*step(.0,h.z));C=mix(C,uK,g);glow=max(glow,g*1.4);}
+          }
+          if(o>6){
+            if(id==12){C=uA;cloth=1.;}else if(id==13){C=uB;cloth=o==8?1.:0.;}else if(id==14){C=uK;cloth=.7;}else if(id==15){C=vec3(.022,.03,.05);cloth=.9;}
+            else if(id==16){C=o==9?uA:uC;cloth=0.;}else if(id==18){C=vec3(.02,.035,.07);cloth=.75;}
+            else if(id==3){C=o==7?uB:vec3(.03,.04,.06);cloth=o==7?0.:.8;}
+            else if(id==17){vec3 h=vB-vec3(0.,${HY.toFixed(4)},0.);glass=1.;C=mix(vec3(.008,.03,.08),vec3(.03,.16,.34),smoothstep(-.03,.05,h.y));
+              float a=o==9?1.-smoothstep(0.,.0015,max(abs(abs(h.x)-.036)-.013,abs(h.y-.008)-.007)):o==7?line(h.y-.012-h.x*.0,.0022)*step(abs(h.x),.05):0.;C=mix(C,uK,a);glow=a*1.5;}
+            if(o==7&&id==12){C=mix(C,uK,inside(abs(vB.z-.004)-.007)*step(.1,abs(x))*step(y,.93));}
+            if(o==9&&(id==16)){float j=line(y-.72,.0012)+line(y-.33,.0012);C*=1.-.5*min(j,1.);}
           }
           C*=1.-.42*vE*cloth; // creux des coutures
           if(cloth>.8)C*=1.+.05*(sin(y*900.)*sin(atan(x,vB.z)*160.))*(1.-smoothstep(.3,1.,fwidth(y*900.)/3.14));
