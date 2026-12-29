@@ -1148,6 +1148,7 @@ function leap(o, dir, sp, fast) {
   P.side = 1;
   P.skip = b;
   P.crouch = P.inCov = false;
+  P.leapT = null; // deux obstacles à la suite : le geste repart du début, il ne reste pas figé sur la fin du premier
   go('vault');
   S.cloth();
 }
