@@ -3353,6 +3353,8 @@ export function poseMan(m, s, dt) {
   B.spine.quaternion.copy(qSp);
   B.chest.position.copy(cb);
   B.chest.quaternion.copy(qCh);
+  B.dos.position.copy(V(0, 0.12, 0).applyQuaternion(qCh).add(cb));
+  B.dos.quaternion.copy(qCh).slerp(qSp, 0.5);
   const nk = V(0, 0.3, 0).applyQuaternion(qCh).add(cb);
   B.neck.position.copy(nk);
   {
@@ -3473,7 +3475,7 @@ export function poseMan(m, s, dt) {
       if (t < 0) t = Math.max(t, -0.2) * sm((rlu - 0.12) / 0.13) * (1 - sm((rlu - 0.78) / 0.16));
     }
     m.ly = mix(m.ly || 0, t, 1 - Math.exp(-(rlu < 1 ? (t > (m.ly || 0) ? 110 : 50) : 16) * dt));
-    if (Math.abs(m.ly) > 1e-4) for (const v of [PW, waist, cb, nk, B.pelvis.position, B.spine.position, B.chest.position, B.neck.position, B.head.position]) v.y += m.ly;
+    if (Math.abs(m.ly) > 1e-4) for (const v of [PW, waist, cb, nk, B.dos.position, B.pelvis.position, B.spine.position, B.chest.position, B.neck.position, B.head.position]) v.y += m.ly;
   }
   for (const [S, si] of [
     ['L', -1],
