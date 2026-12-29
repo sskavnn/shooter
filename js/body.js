@@ -7,8 +7,8 @@ import { TPS } from './skins.js';
 import { STYLES } from './styles.js';
 import { TETE_V, SOMMET, PIXEL, RELIEF } from './effets-mains.js';
 export const LEN = { pelvis: 0.15, spine: 0.14, chest: 0.34, head: 0.24, ua: 0.28, fa: 0.25, th: 0.44, sh: 0.43 };
-export const BONES = ['pelvis', 'spine', 'chest', 'head', 'uaL', 'uaR', 'faL', 'faR', 'haL', 'haR', 'thL', 'thR', 'shL', 'shR', 'ftL', 'ftR', 'neck', 'clL', 'clR', 'toL', 'toR', 'knL', 'knR', 'elL', 'elR']; // prettier-ignore
-/* Os de détail (cou, clavicules, orteils) : ils portent la peau et les vêtements, et les zones touchées du cou, des épaules et du bout du pied. */
+export const BONES = ['pelvis', 'spine', 'chest', 'head', 'uaL', 'uaR', 'faL', 'faR', 'haL', 'haR', 'thL', 'thR', 'shL', 'shR', 'ftL', 'ftR', 'neck', 'clL', 'clR', 'toL', 'toR', 'knL', 'knR', 'elL', 'elR', 'dos']; // prettier-ignore
+/* Os de détail (cou, clavicules, orteils, et « dos », à mi-rotation entre la taille et le buste pour que la torsion s'étale) : ils portent la peau et les vêtements, et les zones touchées du cou, des épaules et du bout du pied. */
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /* Zones touchées par les balles : os, bout A, bout B, rayon, zone. Les mêmes pour toutes les tenues.
    Leurs cotes sont calculées pour coller à la peau visible (3,8 mm d'écart moyen sur douze poses et quatre tenues) :
@@ -17,7 +17,7 @@ const T = [
   ['pelvis', [-0.056, -0.028, 0], [0.056, -0.028, 0], 0.124, 'belly'],
   ['pelvis', [-0.063, 0.075, 0], [0.063, 0.075, 0], 0.144, 'belly'],
   ['spine', [-0.053, 0.054, 0.001], [0.053, 0.054, 0.001], 0.134, 'belly'],
-  ['chest', [-0.05, 0.06, 0.001], [0.05, 0.06, 0.001], 0.13, 'body'],
+  ['dos', [-0.05, -0.06, 0.001], [0.05, -0.06, 0.001], 0.13, 'body'],
   ['chest', [-0.061, 0.184, 0], [0.061, 0.184, 0], 0.123, 'body'],
   ['chest', [0, 0.292, -0.01], [0, 0.319, 0.017], 0.086, 'body'],
   ['neck', [0, 0, 0], [0, 0.09, 0], 0.05, 'body'],
@@ -54,6 +54,7 @@ const REST = (() => {
   o.pelvis = frame(V(0, 0.95, 0), up, F);
   o.spine = frame(V(0, 1.05, 0), up, F);
   o.chest = frame(V(0, 1.19, 0), up, F);
+  o.dos = frame(V(0, 1.31, 0), up, F);
   o.head = frame(V(0, 1.56, 0), up, F);
   o.neck = frame(V(0, 1.49, 0), up, F);
   for (const [s, k] of [
@@ -469,7 +470,7 @@ function figurine(o) {
   const V_ = (e) => [
     ['pelvis', [-0.066, 0.055, 0], [0.066, 0.055, 0], 0.14 + e, 0.14 + e],
     ['spine', [-0.051, 0.05, 0], [0.051, 0.05, 0], 0.132 + e, 0.132 + e],
-    ['chest', [-0.054, 0.06, 0], [0.054, 0.06, 0], 0.127 + e, 0.127 + e],
+    ['dos', [-0.054, -0.06, 0], [0.054, -0.06, 0], 0.127 + e, 0.127 + e],
     ['chest', [-0.062, 0.19, 0], [0.062, 0.19, 0], 0.121 + e, 0.121 + e],
     ['clL', [0, 0.04, 0], [0, 0.105, 0], 0.08 + e, 0.076 + e],
     ['clR', [0, 0.04, 0], [0, 0.105, 0], 0.08 + e, 0.076 + e],
