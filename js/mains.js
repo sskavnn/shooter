@@ -1,4 +1,4 @@
-/* Mains articulées, pour l'arme de mêlée : cinq doigts de trois phalanges, posés sur la paume du corps (body.js cache alors
+/* Mains articulées, pour l'arme de mêlée et les armes à feu (prises.js) : cinq doigts de trois phalanges, posés sur la paume du corps (body.js cache alors
    ses doigts moulés). Repère de la main : y le long des doigts, -z côté pouce, +x côté paume à droite, -x à gauche.
    Une posture donne quinze rotations. Chaque doigt la rejoint à sa vitesse : l'index d'abord, l'auriculaire en dernier. */
 import * as THREE from 'three';
@@ -47,12 +47,21 @@ export const POSES = {
   // la gauche porte la lame à plat sur les doigts
   berce: [pouce([0.3, 0.55, -0.78], [0.32, 0.75, -0.58], [0.3, 0.88, -0.36]), doigt(6, 16, 14, -7), doigt(6, 18, 15, -1), doigt(9, 21, 17, 5), doigt(13, 25, 20, 12)],
   pince: [PP, doigt(46, 50, 26, -3), doigt(20, 24, 16, 1), doigt(12, 18, 12, 7), doigt(6, 14, 10, 15)],
+  // autour d'un chargeur ou d'une cartouche
+  saisie: [PP, doigt(26, 40, 26, -3), doigt(30, 44, 28), doigt(33, 46, 28, 3), doigt(36, 46, 28, 8)],
   ouverte: [PO, doigt(8, 14, 10, -8), doigt(10, 16, 11, -1), doigt(14, 19, 13, 6), doigt(19, 22, 15, 14)],
   repos: [PO, doigt(20, 26, 18, -5), doigt(26, 33, 23), doigt(32, 38, 27, 4), doigt(37, 42, 30, 10)],
   plat: [PO, doigt(3, 5, 4, -2), doigt(4, 6, 5), doigt(12, 20, 14, 3), doigt(20, 28, 20, 7)],
 };
 const miroir = (q) => new THREE.Quaternion(q.x, -q.y, -q.z, q.w),
-  GAUCHE = Object.fromEntries(Object.entries(POSES).map(([k, p]) => [k, p.map((d) => d.map(miroir))]));
+  gauche = (p) => p.map((d) => d.map(miroir)),
+  GAUCHE = Object.fromEntries(Object.entries(POSES).map(([k, p]) => [k, gauche(p)]));
+/* Une posture sur mesure. t : les trois directions du pouce ; d : [base, milieu, bout, écart] de chaque doigt, en degrés.
+   Toujours décrite comme pour une main droite, la gauche en est le reflet. */
+export const posture = (t, d, droite) => {
+  const p = [pouce(...t), ...d.map((q) => doigt(...q))];
+  return droite ? p : gauche(p);
+};
 
 /* ----- forme : un tube par doigt, renflé aux articulations, arrondi au bout ----- */
 let forme = {};
@@ -117,7 +126,8 @@ function geometrie(sd) {
 }
 const VIT = [21, 27, 24, 20.5, 17]; // pouce, index... auriculaire
 const _q = new THREE.Quaternion();
-/* Une main : os accrochés à celui de la paume. maj(pose A, pose B, mélange, dt, vivacité, vague). */
+/* Une main : os accrochés à celui de la paume. maj(pose A, pose B, mélange, dt, vivacité, vague, souffle).
+   Une pose est un nom de POSES ou un objet de posture(). souffle : ce qui reste du tremblement naturel, presque rien sur une arme tenue. */
 export function creeMain(os, matiere, droite) {
   const sd = droite ? 1 : -1,
     lib = droite ? POSES : GAUCHE,
@@ -146,16 +156,18 @@ export function creeMain(os, matiere, droite) {
   let t = 0;
   return {
     me,
-    maj(a, b, k, dt, viv = 1, vague = null) {
+    maj(a, b, k, dt, viv = 1, vague = null, souffle = 1) {
       t += dt;
+      const A = lib[a] || a,
+        C = lib[b] || b;
       for (let d = 0; d < 5; d++) {
         const e = 1 - Math.exp(-VIT[d] * viv * dt),
           w = vague ? vague(d) : k,
           // un doigt n'est jamais tout à fait immobile
-          fr = (1.6 * Math.sin(t * 1.35 + d * 1.1 + ph) + 1.1 * Math.sin(t * 2.6 + d * 2.3)) * RAD;
+          fr = (1.6 * Math.sin(t * 1.35 + d * 1.1 + ph) + 1.1 * Math.sin(t * 2.6 + d * 2.3)) * RAD * souffle;
         for (let j = 0; j < 3; j++) {
           const i = d * 3 + j;
-          _q.copy(lib[a][d][j]).slerp(lib[b][d][j], w);
+          _q.copy(A[d][j]).slerp(C[d][j], w);
           cur[i].slerp(_q, e);
           B[i].quaternion.copy(cur[i]);
           if (j === 0 && d) B[i].quaternion.multiply(_q.setFromAxisAngle(Z, fr * sd));
