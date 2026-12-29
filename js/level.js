@@ -442,7 +442,9 @@ export function surToit(p) {
     i = d.indexOf(Math.min(...d));
   return { x: [-1, 1, 0, 0][i], z: [0, 0, -1, 1][i] };
 }
+export const STUDIO = 1000; // le menu a sa scène à part, loin du terrain, sur un sol plat
 export function groundAt(x, z, top) {
+  if (x > STUDIO - 50) return 0;
   let y = -1e9;
   for (const b of B) if (x > b.x1 && x < b.x2 && z > b.z1 && z < b.z2 && b.y2 <= top && b.y2 > y) y = b.y2;
   return y;
