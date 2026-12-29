@@ -1040,12 +1040,12 @@ const opening = (o) => {
     if (q.y1 > o.y + 0.9 && q.y1 < o.y + 1.8 && q.x1 < b.x2 && q.x2 > b.x1 && q.z1 < b.z2 && q.z2 > b.z1) return true;
   return false;
 };
-function lift(o, dir) {
+function lift(o, dir, pose) {
   const b = o.b,
     vault = b.t !== 'stair' && o.rel < 1.35 && (dir.x ? b.x2 - b.x1 : b.z2 - b.z1) < 1.4,
     sp = Math.max(hsp(), vault ? 6.8 : 3.5);
   P.dd = dir;
-  const quick = K.ShiftLeft;
+  const quick = K.ShiftLeft && !pose; // pose : pris sans élan, le corps passe sans l'accélération du sprint
   if (vault) {
     leap(o, dir, quick ? Math.max(sp * 1.12, C.sprint * 1.12) : sp, quick);
     /* Fenêtre : on passe les pieds devant, la jambe droite tendue casse la vitre. La tête la première, c'est le shootdodge. */
@@ -2571,6 +2571,28 @@ function player(dt, pd) {
     const b = ledge(P.p, dir, 1.25, 0.45) || ledge(P.p, dir, 1.25, 0.85); // à pleine vitesse, l'appel se prend plus tôt
     if (b && b.b.t !== 'stair' && (dir.x * dir.x > dir.z * dir.z ? b.b.x2 - b.b.x1 : b.b.z2 - b.b.z1) < 1.4)
       return lift(b, axis(dir, b.b));
+  }
+  /* Maj gardé contre un muret, sans élan ou de biais : après un court appui, on le franchit droit devant lui.
+     Il faut pousser vers lui (moins de 65° de sa face) : longer un muret en courant ne le fait pas prendre. */
+  {
+    let q = null;
+    if (P.g && K.ShiftLeft && wl && !P.crouch && !P.inCov)
+      for (const d of [
+        { x: Math.sign(dir.x), z: 0 },
+        { x: 0, z: Math.sign(dir.z) },
+      ]) {
+        if (dir.x * d.x + dir.z * d.z < 0.42) continue;
+        const b = ledge(P.p, d, 1.35, 0.45);
+        if (b && b.d < R + 0.1 && b.b.t !== 'stair' && (d.x ? b.b.x2 - b.b.x1 : b.b.z2 - b.b.z1) < 1.4) {
+          q = { b, d };
+          break;
+        }
+      }
+    P.appui = q ? (P.appui || 0) + pd : 0;
+    if (q && P.appui > 0.08) {
+      P.appui = 0;
+      return lift(q.b, q.d, hs < 6);
+    }
   }
   if (!P.g && wl && P.v.y < 2.5 && !P.tuck) {
     const b = ledge(P.p, dir, 2.05),
