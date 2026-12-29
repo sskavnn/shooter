@@ -1,0 +1,15 @@
+{
+  "name": "shooter-tps",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "postinstall": "playwright install chromium",
+    "test": "node --test tests/manche.test.js"
+  },
+  "devDependencies": {
+    "jolt-physics": "1.1.2",
+    "playwright": "1.63.0",
+    "three": "0.186.1"
+  }
+}

@@ -2,6 +2,7 @@
    ses doigts moulés). Repère de la main : y le long des doigts, -z côté pouce, +x côté paume à droite, -x à gauche.
    Une posture donne quinze rotations. Chaque doigt la rejoint à sa vitesse : l'index d'abord, l'auriculaire en dernier. */
 import * as THREE from 'three';
+import { formeMain } from './main-forme.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   Y = V(0, 1, 0),
   X = V(1, 0, 0),
@@ -65,6 +66,8 @@ export const posture = (t, d, droite) => {
 
 /* ----- forme : un tube par doigt, renflé aux articulations, arrondi au bout ----- */
 let forme = {};
+const figurine = {},
+  main1 = (sd) => (figurine[sd] ||= formeMain(sd, DOIGTS, PO, !!window.__FACETTES, window.__TOURS || 1)); // la figurine a sa propre main, paume comprise
 function geometrie(sd) {
   if (forme[sd]) return forme[sd];
   const P = [],
@@ -134,7 +137,7 @@ const _q = new THREE.Quaternion();
 export function creeMain(os, matiere, droite) {
   const sd = droite ? 1 : -1,
     lib = droite ? POSES : GAUCHE,
-    me = new THREE.SkinnedMesh(geometrie(sd), matiere),
+    me = new THREE.SkinnedMesh((matiere.userData.U?.uO.value > 6 ? main1 : geometrie)(sd), matiere),
     B = [];
   DOIGTS.forEach((D) => {
     let pa = me,
@@ -148,8 +151,10 @@ export function creeMain(os, matiere, droite) {
       at = V(0, D.l[j], 0);
     }
   });
+  const paume = new THREE.Bone();
+  me.add(paume);
   me.updateMatrixWorld(true);
-  me.bind(new THREE.Skeleton(B), new THREE.Matrix4());
+  me.bind(new THREE.Skeleton([...B, paume]), new THREE.Matrix4());
   me.castShadow = me.receiveShadow = true;
   me.frustumCulled = false;
   me.userData.keep = true;

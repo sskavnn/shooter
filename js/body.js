@@ -441,20 +441,22 @@ function figurine(o) {
     seg = (n, a, b, r1, r2 = r1) => [[n, [0, a, 0], [0, b, 0], r1, r2]];
   for (const s of ['L', 'R']) {
     const k = s === 'L' ? -1 : 1,
-      yb = REST.shL.elements[13] - 0.145; // haut de botte
+      pied = o === 8, // sans cheville : le tibia s'arrête, la chaussure est seule
+      yb = REST.shL.elements[13] - (pied ? 0.33 : 0.145); // haut de botte
     // cuisse et genou : deux gélules qui partagent la même boule
     add(19, 0.0155, 0.02, seg('th' + s, 0.25, LEN.th, 0.075, 0.068));
-    add(19, 0.0155, 0.02, seg('sh' + s, 0, 0.2, 0.068, 0.065));
+    add(19, 0.0155, 0.02, seg('sh' + s, 0, pied ? 0.208 : 0.2, 0.068, 0.065));
     // botte : une tige évasée à gros bourrelet, puis le pied, joints par une boule à la cheville
-    add(16, 0.0175, 0.03, seg('sh' + s, 0.13, 0.4, 0.097, 0.084), (p, d) => smax(d, p.y - yb, 0.016));
-    add(14, 0.0145, 0.03, seg('sh' + s, 0.12, 0.22, 0.102, 0.1), (p, d) => smax(d, Math.abs(p.y - yb + 0.012) - 0.019, 0.016));
+    add(16, 0.0175, 0.03, seg('sh' + s, pied ? 0.34 : 0.13, 0.4, pied ? 0.09 : 0.097, 0.084), (p, d) => smax(d, p.y - yb, 0.016));
+    add(14, 0.0145, 0.03, seg('sh' + s, pied ? 0.32 : 0.12, pied ? 0.36 : 0.22, pied ? 0.093 : 0.102, pied ? 0.09 : 0.1), (p, d) => smax(d, Math.abs(p.y - yb + 0.012) - 0.019, 0.016));
     const F = (e) => [
       ['ft' + s, [0, -0.004, 0.022], [0, -0.01, -0.03], 0.079 + e, 0.078 + e],
       ['to' + s, [0, 0.008, 0.01], [k * 0.004, 0.004, -0.1], 0.08 + e, 0.08 + e],
     ];
     add(16, 0.0165, 0.03, F(0), (p, d) => smax(d, SOL + 0.03 - p.y, 0.008));
     add(14, 0.0155, 0.03, F(0.011), (p, d) => smax(smax(d, p.y - SOL - 0.045 - Math.max(0, -p.z - 0.08) * 0.12, 0.016), SOL - p.y, 0.014));
-    add(14, 0.0095, 0.02, [['sh' + s, [0, 0.18, 0.09], [0, 0.22, 0.09], 0.03, 0.03]], (p) => len(Math.max(0, Math.abs(p.x - k * 0.095) - 0.009), len(p.y - yb + 0.05, p.z - 0.09) - 0.024) - 0.007); // tirette
+    if (!pied)
+      add(14, 0.0095, 0.02, [['sh' + s, [0, 0.18, 0.09], [0, 0.22, 0.09], 0.03, 0.03]], (p) => len(Math.max(0, Math.abs(p.x - k * 0.095) - 0.009), len(p.y - yb + 0.05, p.z - 0.09) - 0.024) - 0.007); // tirette
     // bras court : une gélule qui s'arrête au coude, puis la main, seule, au dos rond
     add(19.2, 0.015, 0.02, seg('ua' + s, 0.02, 0.185, 0.06, 0.063));
     add(19, 0.0105, 0.02, seg('ha' + s, 0.004, 0.034, 0.049, 0.045));
@@ -765,6 +767,7 @@ ${SOMMET(REST.haR.elements[13])}`);
           int id=int(vI+.5),o=int(uO+.5);
           if(vI>3.15&&vI<3.5&&(vI>3.35)!=(uMain>.45))discard; // doigts droits : refermés ou ouverts
           if(uMain<-.5&&vI>3.05&&vI<3.5)discard; // mains articulées (mains.js) : les doigts moulés disparaissent ; ils restent pour les joueurs éloignés
+          if(uMain<-.5&&uO>6.5&&vB.y>.7&&vB.y<1.&&abs(vB.x)>.13&&(id==3||(id==19&&vI<19.1)))discard; // figurine : la main articulée apporte aussi sa paume
           // à la première personne, le buste, le cou et la tête s'effacent : on voit ses bras, ses jambes, jamais l'intérieur du torse
           if(uF>.5&&(id==1||id==7||id==8||(id==0&&vB.y>1.03)||(id==11&&vB.y>1.15)||(id==3&&vB.y>1.44&&abs(vB.x)<.1)))discard;
           if(uF>.5&&uO>6.5&&(id==12||((id==14||id==16)&&vB.y>1.3)||vI>19.1))discard;
