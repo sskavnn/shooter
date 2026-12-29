@@ -313,13 +313,16 @@ function applyOpt(k) {
   if (k === 'casque') A.headphones(X.casque);
   if (k in A.parts) A.parts[k] = X[k];
 }
-/* Vignettes d'armes : rendues à la demande sur le bord de l'écran de jeu, juste avant l'image suivante, puis gardées. */
-const thumbs = { q: [], got: new Map(), sc: null };
+/* Vignettes d'armes : rendues à la demande sur le bord de l'écran de jeu, juste avant l'image suivante, puis gardées.
+   Changer de modèle en redemande une par finition : chacune passe donc en deux temps, peinture puis photo, avec entre les deux
+   la compilation de ses shaders par le pilote, à part du jeu. q : à faire ; vol : en compilation ; prets : à photographier. */
+const thumbs = { q: [], vol: new Map(), prets: [], got: new Map(), sc: null };
+const demandee = (k) => thumbs.vol.get(k) || thumbs.q.find((s) => s.k === k);
 function snapGun(w, f, cb, mod = modDe(STASH.fins()[4], w)) {
   const k = w + ':' + f + ':' + mod,
     u = thumbs.got.get(k);
   if (u) return cb(u);
-  const o = thumbs.q.find((s) => s.k === k);
+  const o = demandee(k);
   o ? o.cb.push(cb) : thumbs.q.push({ k, w, f, mod, cb: [cb] });
 }
 // portrait d'un personnage sur fond noir : i, sa place dans SKINS
@@ -327,7 +330,7 @@ function snapMan(i, cb) {
   const k = 'p' + i,
     u = thumbs.got.get(k);
   if (u) return cb(u);
-  const o = thumbs.q.find((s) => s.k === k);
+  const o = demandee(k);
   o ? o.cb.push(cb) : thumbs.q.push({ k, man: i, cb: [cb] });
 }
 function portrait(o) {
@@ -358,57 +361,111 @@ function portrait(o) {
   o.cb.forEach((f) => f(u));
 }
 const SHOT = [[0.5, -0.06, -0.02], [1.2, -0.185, 0.012], [1.22, -0.17, 0.018], [1.68, -0.335, 0.035], [1.52, -0.275, 0.025]]; // prettier-ignore
-/* Silhouettes d'armes pour l'affichage : tirées des vrais modèles, vus de profil, une seule fois. */
-function silhouettes() {
-  const sc = new THREE.Scene(),
-    c = new THREE.OrthographicCamera(),
-    W0 = 384,
-    rt = new THREE.WebGLRenderTarget(W0, 192, { samples: 4 }),
-    bg = rd.getClearColor(new THREE.Color()).clone(),
-    ba = rd.getClearAlpha();
-  sc.overrideMaterial = new THREE.MeshBasicMaterial({ color: '#fff', side: THREE.DoubleSide, toneMapped: false });
-  // les quatre armes, puis les quatre armes de mêlée
-  const L = [...WEAPONS.map((w, i) => [w.id, () => makeGun(w.id, 0, false, modDe(STASH.fins()[4], i))]), ...LAMES.map((_, i) => ['lame' + i, () => { const o = makeGun(WEAPONS[0].id, 0, false, 4 + i); vitrine(o, i, true); return o; }])]; // prettier-ignore
-  for (const [nom, fais] of L) {
-    const o = fais();
-    sc.add(o);
-    const b = new THREE.Box3().setFromObject(o, true),
-      z = b.getSize(V()),
-      m = b.getCenter(V()),
-      H0 = Math.min(192, Math.max(48, Math.round((W0 * z.y) / z.z))),
-      k = Math.max(z.z / 2, z.y) * 1.02; // rien ne dépasse, même un éventail ouvert
-    Object.assign(c, { left: -k, right: k, top: (k * H0) / W0, bottom: (-k * H0) / W0, near: 0.1, far: 20 });
-    c.position.set(-6, m.y, m.z);
-    c.lookAt(6, m.y, m.z);
-    c.updateProjectionMatrix();
-    rt.setSize(W0, H0);
-    rd.setRenderTarget(rt);
-    rd.setClearColor('#000', 0);
-    rd.clear();
-    rd.render(sc, c);
-    const px = new Uint8Array(W0 * H0 * 4);
-    rd.readRenderTargetPixels(rt, 0, 0, W0, H0, px);
-    const cv = document.createElement('canvas');
-    cv.width = W0;
-    cv.height = H0;
-    const x = cv.getContext('2d'),
-      im = x.createImageData(W0, H0);
-    for (let j = 0; j < H0; j++) for (let i = 0; i < W0; i++) im.data[((H0 - 1 - j) * W0 + i) * 4 + 3] = px[(j * W0 + i) * 4];
-    x.putImageData(im, 0, 0);
-    HUD.sil(nom, cv.toDataURL());
-    sc.remove(o);
+/* Silhouettes d'armes pour l'affichage : tirées des vrais modèles, vus de profil. Une par modèle, gardée : changer de fusil ne
+   redessine que le fusil, et l'image revient de la carte graphique sans arrêter le jeu. */
+const sil = { got: new Map(), mis: {}, sc: null };
+function silhouette(nom, w, mod) {
+  const k = w + ':' + mod;
+  sil.mis[nom] = k;
+  if (sil.got.has(k)) return sil.got.get(k) && HUD.sil(nom, sil.got.get(k));
+  sil.got.set(k, ''); // en route
+  if (!sil.sc) {
+    sil.sc = new THREE.Scene();
+    sil.sc.overrideMaterial = new THREE.MeshBasicMaterial({ color: '#fff', side: THREE.DoubleSide, toneMapped: false });
+    sil.cam = new THREE.OrthographicCamera();
   }
+  const { sc, cam: c } = sil,
+    W0 = 384,
+    bg = rd.getClearColor(new THREE.Color()).clone(),
+    ba = rd.getClearAlpha(),
+    o = makeGun(WEAPONS[w].id, 0, false, mod);
+  if (w === 0 && mod > 3) vitrine(o, mod - 4, true);
+  sc.add(o);
+  const b = new THREE.Box3().setFromObject(o, true),
+    z = b.getSize(V()),
+    m = b.getCenter(V()),
+    H0 = Math.min(192, Math.max(48, Math.round((W0 * z.y) / z.z))),
+    d = Math.max(z.z / 2, z.y) * 1.02, // rien ne dépasse, même un éventail ouvert
+    rt = new THREE.WebGLRenderTarget(W0, H0, { samples: 4 });
+  Object.assign(c, { left: -d, right: d, top: (d * H0) / W0, bottom: (-d * H0) / W0, near: 0.1, far: 20 });
+  c.position.set(-6, m.y, m.z);
+  c.lookAt(6, m.y, m.z);
+  c.updateProjectionMatrix();
+  rd.setRenderTarget(rt);
+  rd.setClearColor('#000', 0);
+  rd.clear();
+  rd.render(sc, c);
   rd.setRenderTarget(null);
   rd.setClearColor(bg, ba);
-  rt.dispose();
+  sc.remove(o);
+  const px = new Uint8Array(W0 * H0 * 4);
+  rd.readRenderTargetPixelsAsync(rt, 0, 0, W0, H0, px)
+    .then(() => {
+      const cv = document.createElement('canvas');
+      cv.width = W0;
+      cv.height = H0;
+      const x = cv.getContext('2d'),
+        im = x.createImageData(W0, H0);
+      for (let j = 0; j < H0; j++) for (let i = 0; i < W0; i++) im.data[((H0 - 1 - j) * W0 + i) * 4 + 3] = px[(j * W0 + i) * 4];
+      x.putImageData(im, 0, 0);
+      const u = cv.toDataURL();
+      sil.got.set(k, u);
+      if (sil.mis[nom] === k) HUD.sil(nom, u); // un autre modèle a pu être choisi entre-temps
+    })
+    .catch(() => sil.got.delete(k))
+    .finally(() => rt.dispose());
 }
 let silOk = false;
-function takeShots() {
-  if (!silOk) {
-    silOk = true;
-    silhouettes();
+function silhouettes() {
+  silOk = true;
+  const t = STASH.fins()[4];
+  WEAPONS.forEach((w, i) => sil.mis[w.id] !== i + ':' + modDe(t, i) && silhouette(w.id, i, modDe(t, i)));
+  LAMES.forEach((_, i) => sil.mis['lame' + i] || silhouette('lame' + i, 0, 4 + i));
+}
+// premier temps : l'arme est peinte, ses shaders partent à la compilation
+function preparePhoto(o) {
+  const g = (o.g = makeGun(WEAPONS[o.w].id, o.f, true, o.mod)),
+    lam = o.w === 0 && o.mod > 3;
+  let [d, z, y] = SHOT[lam ? 0 : o.w + o.mod];
+  if (lam) {
+    vitrine(g, o.mod - 4);
+    const b = new THREE.Box3().setFromObject(g, true),
+      s = b.getSize(V());
+    y = (b.min.y + b.max.y) / 2;
+    z = (b.min.z + b.max.z) / 2;
+    d = Math.max(s.z / 0.86, s.y / 0.4);
   }
-  if (!thumbs.q.length) return;
+  o.vue = [d, z, y];
+  thumbs.vol.set(o.k, o);
+  thumbs.sc.add(g);
+  const pr = rd.info.programs,
+    n = pr.length,
+    fini = rd.compileAsync(thumbs.sc, thumbs.cam);
+  // three jette un shader dès que sa dernière matière disparaît : on garde ceux-ci, la même finition resservira sur un autre modèle
+  for (let i = n; i < pr.length; i++) pr[i].usedTimes++;
+  thumbs.sc.remove(g);
+  fini.then(() => thumbs.prets.push(o));
+}
+// second temps : la photo
+function photo(o, w, h, pr) {
+  const { g, vue } = o,
+    [d, z, y] = vue;
+  thumbs.sc.background.set(FINISH[o.f]?.secret ? '#000000' : '#d9f1fd');
+  thumbs.sc.add(g);
+  thumbs.cam.position.set(d * 0.97, y + d * 0.16, z - d * 0.2);
+  thumbs.cam.lookAt(0, y, z);
+  rd.render(thumbs.sc, thumbs.cam);
+  thumbs.cv.getContext('2d').drawImage(rd.domElement, 0, rd.domElement.height - h * pr, w * pr, h * pr, 0, 0, 264, 132);
+  const u = thumbs.cv.toDataURL('image/jpeg', 0.86);
+  thumbs.got.set(o.k, u);
+  thumbs.vol.delete(o.k);
+  o.cb.forEach((c) => c(u));
+  thumbs.sc.remove(g);
+  g.userData.libere?.();
+}
+function takeShots() {
+  if (!silOk) silhouettes();
+  if (!thumbs.q.length && !thumbs.prets.length) return;
   if (!thumbs.sc) {
     const s = (thumbs.sc = new THREE.Scene()),
       l = new THREE.DirectionalLight('#ffffff', 2.6);
@@ -428,39 +485,18 @@ function takeShots() {
     t0 = performance.now();
   rd.setRenderTarget(null);
   rd.setScissorTest(true);
-  rd.setViewport(0, 0, w, h);
-  rd.setScissor(0, 0, w, h);
-  while (thumbs.q.length && performance.now() - t0 < 14) {
-    const o = thumbs.q.shift();
-    if (o.man != null) {
-      portrait(o);
+  // au plus 5 ms par image : le jeu garde le reste
+  do {
+    const o = thumbs.prets.shift();
+    if (o) {
       rd.setViewport(0, 0, w, h);
       rd.setScissor(0, 0, w, h);
-      continue;
-    }
-    const g = makeGun(WEAPONS[o.w].id, o.f, true, o.mod),
-      lam = o.w === 0 && o.mod > 3;
-    let [d, z, y] = SHOT[lam ? 0 : o.w + o.mod];
-    if (lam) {
-      vitrine(g, o.mod - 4);
-      const b = new THREE.Box3().setFromObject(g, true),
-        s = b.getSize(V());
-      y = (b.min.y + b.max.y) / 2;
-      z = (b.min.z + b.max.z) / 2;
-      d = Math.max(s.z / 0.86, s.y / 0.4);
-    }
-    thumbs.sc.background.set(FINISH[o.f]?.secret ? '#000000' : '#d9f1fd');
-    thumbs.sc.add(g);
-    thumbs.cam.position.set(d * 0.97, y + d * 0.16, z - d * 0.2);
-    thumbs.cam.lookAt(0, y, z);
-    rd.render(thumbs.sc, thumbs.cam);
-    thumbs.cv.getContext('2d').drawImage(rd.domElement, 0, rd.domElement.height - h * pr, w * pr, h * pr, 0, 0, 264, 132);
-    const u = thumbs.cv.toDataURL('image/jpeg', 0.86);
-    thumbs.got.set(o.k, u);
-    o.cb.forEach((c) => c(u));
-    thumbs.sc.remove(g);
-    g.userData.libere?.();
-  }
+      photo(o, w, h, pr);
+    } else if (thumbs.q.length && thumbs.vol.size < 6) {
+      const q = thumbs.q.shift();
+      q.man != null ? portrait(q) : preparePhoto(q);
+    } else break;
+  } while (performance.now() - t0 < 5);
   rd.setScissorTest(false);
   rd.setViewport(0, 0, rd.domElement.width / pr, rd.domElement.height / pr);
 }
