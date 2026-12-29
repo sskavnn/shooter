@@ -115,7 +115,7 @@ const rd = await openGL(),
   cam = new THREE.PerspectiveCamera(70, 1, 0.06, 600);
 scene.add(base);
 rd.shadowMap.enabled = true;
-rd.shadowMap.type = THREE.PCFSoftShadowMap;
+rd.shadowMap.type = THREE.PCFShadowMap; // adouci par sun.shadow.radius
 rd.toneMapping = THREE.NeutralToneMapping; // garde les couleurs franches
 rd.toneMappingExposure = 1.0;
 {
@@ -133,6 +133,7 @@ sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 110 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.03;
+sun.shadow.radius = 2.5; // douceur des bords ; au-delà, du grain apparaît
 scene.add(sun, sun.target);
 let comp,
   quality = store.get('q', 2),
@@ -1467,6 +1468,7 @@ function player(dt, pd) {
   }
   if (M2) P.combat = Math.max(P.combat, 0.15);
   if (P.hurtT > 5 && P.hp < C.regenMax) P.hp = Math.min(C.regenMax, P.hp + 12 * dt);
+  if (!NPC && hit.has('Mouse1')) signaler();
   if (hit.has('KeyQ')) P.sh *= -1;
   if (hit.has('KeyB') && vueM) toast('Vue ' + { tps: 'TPS', ads: 'ADS', fps: 'FPS' }[vueM], 'Choisie par le chef pour tout le match');
   else if (hit.has('KeyB')) {
@@ -5546,6 +5548,7 @@ function hud(dt) {
   HUD.say($('#zone span'), s);
   HUD.top(top);
   tags();
+  signaux();
   LOB.board(NET.on && started && (tabHeld || NET.M.ph === 'over') && $('#menu').hidden);
   const wt = watching();
   // une consigne n'apparaît que si elle demande une action
@@ -5835,6 +5838,86 @@ function tags() {
     e.hidden = !on || pr.z > 1;
   }
 }
+/* Signalements : un repère par joueur, le nouveau remplace l'ancien.
+   Il reste où l'adversaire a été vu, sans le suivre : c'est une information, pas une vue à travers les murs. */
+const SIG = new Map();
+let sigAt = -9;
+function signaler() {
+  if (!NET.on || NET.srv || now - sigAt < 0.6) return;
+  if (NET.live && NET.solo()) return toast('Chacun pour soi', 'Pas d’équipe à prévenir');
+  const { d, pt, h } = aimPoint(),
+    c = cam.position;
+  let b = h.who || null;
+  // pas besoin de viser juste : l'adversaire visible le plus proche du viseur, à trois degrés près
+  if (!b) {
+    let best = Math.cos(0.052);
+    for (const q of bots) {
+      if (!q.alive || pal(q) || (q.net && !q.s)) continue;
+      const v = V(q.p.x - c.x, q.p.y + q.h * 0.65 - c.y, q.p.z - c.z),
+        l = v.length() || 1,
+        k = v.dot(d) / l;
+      if (k <= best) continue;
+      // comme pour un tir, ce qui est entre la caméra et mon personnage ne compte pas
+      const o = c.clone().addScaledVector(v, Math.min(1, Math.max(0, (P.p.x - c.x) * v.x + (P.p.y + 1 - c.y) * v.y + (P.p.z - c.z) * v.z) / l / l + 0.2 / l));
+      if ([0.65, 0.95].some((u) => los(o, { x: q.p.x, y: q.p.y + q.h * u, z: q.p.z }))) ((best = k), (b = q));
+    }
+  }
+  if (!b && !h.box && !h.prop) return; // le ciel : rien à montrer
+  sigAt = now;
+  const p = b ? { x: b.p.x, y: b.p.y + b.h + 0.4, z: b.p.z } : pt, // au-dessus de la tête, pour ne pas gêner le tir
+    id = b ? String(b.id ?? 'bot') : '';
+  NET.signale(p, id);
+  poseSignal('moi', '', p, id);
+}
+function poseSignal(qui, nom, p, id) {
+  let o = SIG.get(qui);
+  if (!o) {
+    const e = document.createElement('i');
+    e.append(document.createElement('s'), document.createElement('b'), document.createElement('span'));
+    $('#sigs').append(e);
+    SIG.set(qui, (o = { e }));
+  }
+  Object.assign(o, { p: V(p.x, p.y, p.z), id, t: id ? 5 : 7, der: now, carte: map, n: NET.M?.n });
+  o.e.className = id ? 'foe' : '';
+  void o.e.offsetWidth; // relance l'animation
+  o.e.classList.add('v');
+  o.e.children[1].textContent = nom;
+  if (started) S.signal(!!id);
+}
+function signaux() {
+  for (const [k, o] of SIG) {
+    o.t -= now - o.der;
+    o.der = now;
+    const b = o.id && bots.find((q) => q.id === o.id);
+    if (o.t <= 0 || !NET.on || o.carte !== map || o.n !== NET.M?.n || (b && !b.alive)) {
+      o.e.remove();
+      SIG.delete(k);
+      continue;
+    }
+    // hors de l'écran, le repère reste au bord, du bon côté
+    pr.copy(o.p).applyMatrix4(cam.matrixWorldInverse);
+    const der = pr.z > -0.1,
+      l = o.p.distanceTo(cam.position);
+    let x = pr.x,
+      y = pr.y;
+    if (!der) {
+      pr.applyMatrix4(cam.projectionMatrix);
+      x = pr.x;
+      y = pr.y;
+    }
+    const m = Math.max(Math.abs(x) / 0.9, Math.abs(y) / 0.8),
+      bord = der || m > 1;
+    if (bord) {
+      x /= m || 1;
+      y /= m || 1;
+    }
+    o.e.classList.toggle('bord', bord);
+    o.e.style.opacity = Math.min(1, o.t * 2);
+    o.e.style.transform = `translate(${(((x + 1) / 2) * innerWidth).toFixed(1)}px,${(((1 - y) / 2) * innerHeight).toFixed(1)}px)`;
+    const s = Math.round(l) + ' m';
+    if (o.e.children[2].textContent !== s) o.e.children[2].textContent = s;
+  }
+}
 function netBot(id) {
   return {
   net: true,
@@ -6065,6 +6148,7 @@ const NET = createNet({
     CERV.reveil(b);
   },
   dansArene: (p) => zoneAt(p).id === 'arene',
+  signal: poseSignal,
   addBot(id) {
     const b = netBot(id);
     bots.push(b);

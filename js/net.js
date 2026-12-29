@@ -162,19 +162,26 @@ const onglet = {
     } catch {}
   },
 };
-const reserve = (k, ms) =>
-  new Promise((ok) => {
-    if (!navigator.locks) return ok(true);
-    const c = new AbortController(),
-      z = setTimeout(() => c.abort(), ms); // l'onglet rechargé met parfois un instant à rendre le sien
-    navigator.locks
-      .request('tps-' + k, { signal: c.signal }, () => {
-        clearTimeout(z);
-        ok(true);
-        return new Promise(() => {}); // gardé jusqu'à la fermeture de la page
-      })
-      .catch(() => ok(false));
-  });
+const reserve = async (k, ms) => {
+  if (!navigator.locks) return true;
+  /* On demande une réponse immédiate, libre ou pris. Surtout pas de limite de temps sur la demande elle-même : au démarrage
+     la page est si occupée que la réponse peut tarder, et on croirait pris un jeton libre. */
+  const essai = () =>
+    new Promise((ok) => {
+      navigator.locks
+        .request('tps-' + k, { ifAvailable: true }, (v) => {
+          ok(!!v);
+          return v ? new Promise(() => {}) : undefined; // gardé jusqu'à la fermeture de la page
+        })
+        .catch(() => ok(false));
+    });
+  // l'onglet rechargé met parfois un instant à rendre le sien
+  for (let r = Math.ceil(ms / 100); ; r--) {
+    if (await essai()) return true;
+    if (r <= 0) return false;
+    await new Promise((s) => setTimeout(s, 100));
+  }
+};
 const cfgOk = (c) => ({
   mode: MODES[c?.mode] ? c.mode : 'elim',
   map: MAPS[c?.map] ? c.map : -1,
@@ -935,6 +942,8 @@ export function createNet(g) {
   }
   N.remet = (id, p) => push(ev, 60, ['r', id, r2(p[0]), r2(p[1]), r2(p[2])]);
   N.inspecte = () => N.on && push(ev, 10, ['i']);
+  // signaler un adversaire (id) ou un endroit à son équipe ; au hub, tout le groupe le voit
+  N.signale = (p, id) => push(ev, 10, ['p', r2(p.x), r2(p.y), r2(p.z), id || '']);
   N.fight = () => N.on && N.M.ph === 'play';
 
   // ---------- réception ----------
@@ -1092,7 +1101,10 @@ export function createNet(g) {
             g.blesse(a[2], num(a[3], 0, 200), PARTS[a[4]] || 'body', { x: num(a[6], -1, 1), y: 0, z: num(a[7], -1, 1) }, p.peer, a[5]);
           else if (a[1] === 'k') BT.moi && g.elimine(a[2]);
           else if (a[1] === 'i') r.bot && (r.bot.insT = 0); // il inspecte son arme
-          else if (a[1] === 'h' && a[2] === me && N.fight() && (N.M.tm[p.peer] ?? -1) !== N.team) {
+          else if (a[1] === 'p') {
+            if (a.slice(2, 5).every(Number.isFinite) && (!N.live || (!N.solo() && N.M.tm[p.peer] === N.team)))
+              g.signal(p.peer, r.name, { x: num(a[2], -90, 90), y: num(a[3], -20, 60), z: num(a[4], -90, 90) }, typeof a[5] === 'string' ? a[5] : '');
+          } else if (a[1] === 'h' && a[2] === me && N.fight() && (N.M.tm[p.peer] ?? -1) !== N.team) {
             const part = PARTS[a[4]] || 'body';
             g.damaged(num(a[3], 0, 200), part, r, { x: num(a[6], -1, 1), y: 0, z: num(a[7], -1, 1) });
           } else if (a[1] === 'd') {
