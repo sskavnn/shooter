@@ -446,11 +446,12 @@ float caustique(vec2 p, float t) { float s = 0.0; vec2 q = p; for (int i = 0; i 
 /* Branche la peinture sur une matière standard. use : usure des arêtes, de 0 à 1 ; decoupe : code du viseur (fusil). */
 export function peau(mat, { mask, fx = '', trouble = '', sens = null, bords = [0, 1], normale = '', lum = 1, use = 1, optique = null, cle = '' }) {
   const u = { uM: { value: mask }, uT: TPS, uLum: { value: lum }, uUse: { value: use }, uTeinte: { value: mat.color } };
-  /* Zones à lire (texte, numéro) : [centre, demi-largeur]. Sur le flanc gauche l'image est vue à l'envers, on la retourne zone par zone. */
+  /* Zones à lire (texte, numéro) : [centre, demi-largeur]. Sur le flanc gauche l'image est vue à l'envers, on la retourne zone par zone.
+     Toujours 14 places, celles en trop hors de l'arme : un autre modèle change les valeurs, pas le shader. */
   const Z = (sens || []).slice(0, 14);
-  if (Z.length) ((u.uZones = { value: Z.map((z) => new THREE.Vector2(...z)) }), (fx = `vec2 dt = vec2(0.0); ${trouble} float mg = 0.0;
-if (vPg.x < 0.0) for (int i = 0; i < ${Z.length}; i++) if (abs(cm.x - uZones[i].x) < uZones[i].y) mg = 2.0 * (uZones[i].x - cm.x);
-vec2 vz = vMapUv + (vec2(mg, 0.0) + dt) / vec2(${(bords[1] - bords[0]).toFixed(2)}, ${(bords[3] - bords[2] || 1).toFixed(2)}); diffuseColor.rgb = textureGrad(map, vz, dFdx(vMapUv), dFdy(vMapUv)).rgb * uTeinte; mk = textureGrad(uM, vz, dFdx(vMapUv), dFdy(vMapUv)); leR = mk.r; leM = mk.g; leG = mk.b;
+  if (Z.length) ((u.uZones = { value: Array.from({ length: 14 }, (_, k) => new THREE.Vector2(...(Z[k] || [1e4, 0]))) }), (u.uBords = { value: new THREE.Vector2(bords[1] - bords[0], bords[3] - bords[2] || 1) }), (fx = `vec2 dt = vec2(0.0); ${trouble} float mg = 0.0;
+if (vPg.x < 0.0) for (int i = 0; i < 14; i++) if (abs(cm.x - uZones[i].x) < uZones[i].y) mg = 2.0 * (uZones[i].x - cm.x);
+vec2 vz = vMapUv + (vec2(mg, 0.0) + dt) / uBords; diffuseColor.rgb = textureGrad(map, vz, dFdx(vMapUv), dFdy(vMapUv)).rgb * uTeinte; mk = textureGrad(uM, vz, dFdx(vMapUv), dFdy(vMapUv)); leR = mk.r; leM = mk.g; leG = mk.b;
 ` + fx)); // prettier-ignore
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
@@ -458,7 +459,7 @@ vec2 vz = vMapUv + (vec2(mg, 0.0) + dt) / vec2(${(bords[1] - bords[0]).toFixed(2
     s.vertexShader = s.vertexShader
       .replace('void main() {', 'attribute float aE; varying float vE; varying vec2 vCm; varying vec3 vPg;\nvoid main() { vE = aE; vCm = uv * vec2(50.0, 25.0); vPg = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('void main() {', 'uniform sampler2D uM; uniform float uT, uLum, uUse; uniform vec3 uTeinte; varying float vE; varying vec2 vCm; varying vec3 vPg;\n' + (Z.length ? `uniform vec2 uZones[${Z.length}];\n` : '') + OUTILS + 'void main() {')
+      .replace('void main() {', 'uniform sampler2D uM; uniform float uT, uLum, uUse; uniform vec3 uTeinte; varying float vE; varying vec2 vCm; varying vec3 vPg;\n' + (Z.length ? 'uniform vec2 uZones[14], uBords;\n' : '') + OUTILS + 'void main() {')
       .replace('#include <map_fragment>', `#include <map_fragment>
   vec4 mk = texture2D(uM, vMapUv); float leR = mk.r, leM = mk.g, leG = mk.b; vec3 leE = vec3(0.0); vec2 cm = vCm; vec3 nv = normalize(vNormal), vv = normalize(vViewPosition);
   ${fx}
@@ -491,7 +492,7 @@ export function peinture(i, id, B, { petit = false, optique = null } = {}) {
         lum: f.lum ?? 0.8,
         use: f.use ?? 1,
         optique,
-        cle: i + (f.sens ? id + Math.round(B[1] - B[0]) : ''), // les zones changent d'une arme à l'autre
+        cle: '' + i,
       });
   return { skin: fait('#ffffff'), sub: f.sub ? null : fait(f.teinte || '#8090a4'), map, mask };
 }
