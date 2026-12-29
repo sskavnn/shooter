@@ -104,7 +104,7 @@ function geometrie(sd) {
           c = Math.cos(a),
           e = Math.sin(a);
         P.push(D.p[0] * sd + c * r, D.p[1] + y, D.p[2] + e * r);
-        FH.push(sd * (1 + (0.1 * (T + r3 - y)) / (T + r3)));
+        FH.push(sd * (1 + T + r3 - y));
         N.push(c * Math.cos(pente), Math.sin(pente), e * Math.cos(pente));
         const w1 = mil(y, j1),
           w2 = mil(y, j2);

@@ -179,7 +179,7 @@ export function formeMain(sd, DOIGTS, pouce, facettes = false, tours = 2) {
   const loin = ([, y, , d, t]) => {
     if (d < 0) return 0.162 - y;
     const D = DOIGTS[d], fin = D.l[0] + D.l[1] + D.l[2] + D.r[3] * 0.95; // prettier-ignore
-    return Math.max(0, 1 - t / fin) * (0.162 - D.p[1]);
+    return Math.max(0, fin - t) + (0.162 - D.p[1] - fin) * (1 - cl(t / 0.035)); // en vrais mètres, l'écart rattrapé à la base
   };
   g.setAttribute('fh', new THREE.Float32BufferAttribute(ordre.map((i) => sd * (1 + loin(P[i]))), 1));
   const f = facettes ? F.map((_, i) => [i * 3, i * 3 + 1, i * 3 + 2]) : F;

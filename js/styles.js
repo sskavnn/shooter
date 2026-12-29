@@ -302,10 +302,6 @@ export const STYLES = {
         }
       },
     },
-    bras: {
-      e: 'float tq=floor((y+uT*0.)*26.)/26.;e=uZ.x-(d+(tq-y)*.6)+(hz(vec3(floor(vec2(an*1.6,y*26.)),cote+4.))-.5)*.2;e0=-1.;',
-      k: 'vec2 gq=vec2(an*2.6+y*58.,an*2.6-y*58.);vec2 eq=abs(fract(gq)-.5);float lq=smoothstep(.42,.46,max(eq.x,eq.y));float cq=abs(fract(y*9.)-.5),bq=smoothstep(.455,.47,cq)*(1.-smoothstep(.485,.49,cq))+smoothstep(.43,.435,cq)*(1.-smoothstep(.44,.445,cq));K=mix(vec3(.62,.01,.03),vec3(1.,.78,.62),lq*.75);K=mix(K,vec3(1.,.6,.18),bq);L=vec3(1.,.66,.25);mzR=mix(.22,.16,bq);mzM=bq*.7;mzE=vec3(1.,.6,.2)*bq*.25+K*.06;',
-    },
   },
 
   // ==================== Orage ====================
@@ -379,7 +375,7 @@ export const STYLES = {
       r.choc = 1.3 * coup(u, 0.44, 0.1) + 0.8 * coup(u, 0.65, 0.12);
       return { O: cloche(u, 0.61, 0.65, 0.68, 0.72), K: [[0, ...av], [0.12, ...av], [0.22, -0.13, -0.18, -0.14], [0.34, -0.15, -0.2, -0.16], [0.44, -0.14, -0.23, -0.12], [0.55, -0.15, -0.2, -0.1], [0.65, ...boit], [0.69, ...boit], [0.77, ...talon], [0.88, ...talon], [0.95, ...av], [1, ...av]] }; // prettier-ignore
     },
-    // un petit nuage noir accompagne l'arme ; plus elle s'éveille, plus il grossit et plus il foudroie
+    // un petit nuage noir se tient bas, contre le flanc de l'arme : la vue à gauche reste dégagée, et il disparaît en visée ; plus elle s'éveille, plus il grossit et plus il foudroie
     orne: {
       monte(D, { G, inst }) {
         D.N = inst(perle(), (D.mn = new THREE.MeshStandardMaterial({ color: '#4b4768', roughness: 1, emissive: '#6a5cd0', emissiveIntensity: 0.06 })), 9);
@@ -387,11 +383,11 @@ export const STYLES = {
         for (let i = 0; i < 21; i++) D.I.setColorAt(i, new THREE.Color(i % 2 ? '#ffffff' : '#c3b4ff'));
       },
       vit(D, { k, t, stade, agite, d, vise }) {
-        const s = Math.floor(t * 13), feu = h1(s) < 0.06 + 0.06 * stade + 0.15 * agite, P = V(-0.12 - 0.012 * Math.sin(t * 0.8), 0.105 + 0.008 * Math.sin(t * 1.3), -0.17), R = (0.02 + 0.006 * stade) * k * (stade > 0 ? 1 : 0.7); // prettier-ignore
+        const s = Math.floor(t * 13), feu = h1(s) < 0.06 + 0.06 * stade + 0.15 * agite, P = V(-0.074 - 0.005 * Math.sin(t * 0.8), -0.012 + 0.005 * Math.sin(t * 1.3), -0.035), R = (0.011 + 0.0022 * stade) * k * (stade > 0 ? 1 : 0.7) * cl(1 - 1.6 * vise); // prettier-ignore
         [[0, 0, 0, 1], [-0.9, -0.15, 0.2, 0.78], [0.95, -0.12, 0, 0.8], [-0.35, 0.55, 0.1, 0.82], [0.5, 0.5, -0.2, 0.74], [-1.6, -0.25, 0, 0.5], [1.65, -0.22, 0.1, 0.52], [0.2, -0.1, 0.7, 0.72], [-0.3, -0.05, -0.7, 0.7]].forEach(([x, y, z, q], i) => mets(D.N, i, V(P.x + z * R, P.y + y * R, P.z + x * R), R * q * (1 + 0.06 * Math.sin(t * 2 + i * 2)))); // prettier-ignore
         D.N.instanceMatrix.needsUpdate = true;
-        D.mn.emissiveIntensity = feu ? 1.5 : 0.06;
-        if (feu && !vise) eclair(D.I, 0, 6, V(P.x, P.y - R * 0.6, P.z), V(P.x + 0.075, d.my, P.z - 0.05 + 0.1 * h1(s * 3)), 0.04, 0.0035 * k, s);
+        D.mn.emissiveIntensity = feu ? 0.7 : 0.06;
+        if (feu && !vise) eclair(D.I, 0, 6, V(P.x, P.y - R * 0.6, P.z), V(P.x + 0.055, 0.02, P.z - 0.02 - 0.1 * h1(s * 3)), 0.03, 0.0028 * k, s);
         else for (let i = 0; i < 6; i++) rien(D.I, i);
         // arcs entre les électrodes
         for (let j = 0; j < 3; j++) { const on = h1(s * 2 + j * 7) < 0.25 + 0.2 * stade, y = [0.064, 0.064, 0.031], x = [-0.0155, 0.0155, 0], b = (j + 1) % 3, z = -0.47 - 0.11 * h1(s + j); if (on) eclair(D.I, 6 + j * 5, 5, V(x[j], y[j], z), V(x[b], y[b], z), 0.02, 0.0022 * k, s + j * 5); else for (let i = 0; i < 5; i++) rien(D.I, 6 + j * 5 + i); } // prettier-ignore
@@ -421,10 +417,6 @@ export const STYLES = {
           else { const y = Math.max(g.y + 0.012, g.p.y + 0.35 * e - 1.5 * q * q * (0.5 + 0.5 * h1(i))), bas = y <= g.y + 0.013; mets(f.I, i, V(g.p.x + g.v.x * 0.26 * e, y, g.p.z + g.v.z * 0.26 * e), [0.085 * g.s * reste, 0.012, 0.06 * g.s * reste], bas ? 0 : g.a + q * 5, g.a, bas ? 0 : q * 4); } // prettier-ignore
         }
       },
-    },
-    bras: {
-      e: 'float bq=bz(vec3(ro*2.4,y*6.-uT*.3))*.6+bz(vec3(ro*6.,y*15.-uT*.6))*.4;e=uZ.x-d+(bq-.5)*.3;e0=e;',
-      k: 'float n1=bz(vB*13.+vec3(0.,-uT*.35,uT*.2)),n2=bz(vB*34.+vec3(0.,-uT*.7,0.));float nq=n1*.62+n2*.38;K=mix(vec3(.004,.004,.014),vec3(.045,.04,.12),smoothstep(.34,.68,nq));K=mix(K,vec3(.26,.24,.42),smoothstep(.62,.85,nq)*.7);float tq=uT*1.9+cote,fq=step(.45,hz(vec3(floor(tq),cote,2.)))*(exp(-fract(tq)*8.)+.6*step(.22,fract(tq))*exp(-(fract(tq)-.22)*13.));float rq=(1.-smoothstep(0.,.02,abs(bz(vB*vec3(30.,13.,30.)+floor(tq)*3.7)-.5)))*smoothstep(.45,.6,bz(vB*9.+floor(tq)*2.));L=vec3(.72,.62,1.);mzR=.55;mzM=0.;mzE=vec3(.5,.42,1.)*fq*smoothstep(.35,.8,nq)*.8+vec3(.9,.86,1.)*rq*(.1+2.4*fq);',
     },
   },
 
@@ -558,10 +550,6 @@ export const STYLES = {
         }
       },
     },
-    bras: {
-      e: 'float bq=bz(vec3(ro*2.2,y*4.+cote*3.)),sq=sin(an*1.+y*30.+cote)*.5+.5;e=uZ.x-d+(bq-.5)*.16+pow(sq,3.)*.13-.05;e0=e;vec3 pq=vec3(an*2.2,y*22.,cote);float fq=length((fract(pq.xy)-.5)*vec2(1.,1.6)+.25*(hz(floor(pq))-.5));e=max(e,(.3-fq)*.03-step(e,-.1)-step(hz(floor(pq)+2.),.5));',
-      k: 'vec3 pq=vec3(an*2.2,y*22.,cote);vec2 cq=fract(pq.xy)-.5;float iq=hz(floor(pq)+5.),aq=iq*6.28;vec2 rq=vec2(cos(aq)*cq.x+sin(aq)*cq.y,-sin(aq)*cq.x+cos(aq)*cq.y);float nq=1.-smoothstep(.012,.03,abs(rq.y)),vq=1.-smoothstep(.03,.07,abs(fract(rq.x*6.-abs(rq.y)*5.)-.5));K=mix(vec3(.02,.22,.06),vec3(.25,.62,.07),iq);K=mix(K,vec3(.55,.9,.3),max(nq,vq*.45)*.7);float tq=smoothstep(.1,.02,length(cq))*step(.72,iq);K=mix(K,vec3(1.,.12,.4),tq);L=vec3(.7,1.,.3);mzR=.28;mzM=0.;mzE=vec3(.5,1.,.2)*nq*(.12+.5*pow(max(0.,sin(y*16.-uT*2.4)),8.))+vec3(1.,.2,.5)*tq*.5;',
-    },
   },
 
   // ==================== Corbeau ====================
@@ -661,10 +649,6 @@ export const STYLES = {
         }
         rien(f.I, 45);
       },
-    },
-    bras: {
-      e: 'float lq=floor(y*24.),cq=fract(an*2.2+mod(lq,2.)*.5)-.5;float yq=(lq+.5+2.2*cq*cq)/24.-.75+(x<0.?.05:0.);e=uZ.x-yq+(hz(vec3(floor(an*2.2+mod(lq,2.)*.5),lq,cote))-.5)*.2;e0=-1.;',
-      k: 'float rq=y*24.,lq=floor(rq),cq=fract(an*2.2+mod(lq,2.)*.5)-.5,eq=fract(rq)-(.5-1.9*cq*cq);float bq=1.-smoothstep(0.,.09,abs(eq)),sq=1.-smoothstep(.01,.04,abs(cq));float f=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));vec3 ir=vec3(.32,.26,.55)+vec3(.32,.26,.38)*cos(6.2832*(vec3(1.,1.,.9)*(f*1.2+hz(vec3(lq,floor(an*2.2+mod(lq,2.)*.5),3.))*.35+uT*.03)+vec3(.1,.55,.25)));K=vec3(.012,.013,.024)+.05*sq;L=vec3(.55,.4,1.);mzR=.3;mzM=.35;mzE=ir*ir*(.08+.8*pow(max(f,0.),1.5))+ir*bq*.22;',
     },
   },
 
@@ -794,11 +778,8 @@ export const STYLES = {
         }
       },
     },
-    bras: {
-      e: 'vec2 tq=vec2(an*2.4,y*24.);tq.x+=tq.y*.5;vec2 iq=floor(tq),fq=fract(tq);float hq=step(1.,fq.x+fq.y),yq=((iq.y+.5+(hq-.5)*.35)/24.)-.75+(x<0.?.05:0.);e=uZ.x-yq+(hz(vec3(iq*2.+hq,cote))-.5)*.2;e0=-1.;',
-      k: 'vec2 tq=vec2(an*2.4,y*24.);tq.x+=tq.y*.5;vec2 iq=floor(tq),fq=fract(tq);float hq=step(1.,fq.x+fq.y),nq=hz(vec3(iq*2.+hq,cote+3.)),bq=min(min(min(fq.x,fq.y),min(1.-fq.x,1.-fq.y)),abs(fq.x+fq.y-1.)*.7);K=nq<.66?vec3(.95,.88,.75):nq<.86?vec3(.74,.045,.025):nq<.94?vec3(.02,.04,.17):vec3(.88,.5,.05);K*=.76+.34*hz(vec3(iq*2.+hq,cote+9.));K*=1.-.45*(1.-smoothstep(0.,.05,bq));L=vec3(.9,.2,.1);mzR=.8;mzM=0.;mzE=K*.08;bord*=.2;',
-    },
   },
 };
 export const OSF = OS;
 export { cacheArmes, eclair, mets, tend };
+export const FORMES = { plume, irise, petale, matVif, carte, matCarte, grue, matPapier };

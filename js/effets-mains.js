@@ -4,7 +4,7 @@
    Rien ici ne change une partie : les pièces restent contre la main et se replient dès qu'on vise.
    Repère de la main, en mètres : y le long des doigts, z du pouce vers l'auriculaire, x positif côté paume (main droite). */
 import * as THREE from 'three';
-import { STYLES, eclair, mets, tend } from './styles.js';
+import { STYLES, eclair, mets, tend, FORMES } from './styles.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)),
   sm = (t) => ((t = cl(t)), t * t * (3 - 2 * t)),
@@ -32,28 +32,83 @@ const PEAU = {
         mzE=vec3(.08,.72,.95)*li*.75+mix(vec3(.1,.8,1.),vec3(1.,.35,.85),smoothstep(.35,.7,fo))*pow(1.-nv,2.2)*.9;
         mzH=(bz(q*60.+vec3(0.,uT*.9,uT*.4))-.5)*.0035;`,
   },
-  // le cristal : des facettes qui prennent la lumière chacune à son tour
+  // le cristal : il gagne la main facette par facette ; chacune s'allume d'un coup, entière, avec un éclat blanc
   prisme: {
-    e: `k=cz(q*62.+vec3(0.,0.,3.));e0=e=A-d+(k.x-.5)*.03;e=min(e,k.w*.02-.0004+step(.012,e));`,
-    k: `float ca=k.x*.9+k.y*.35+uT*.04+nv*.6;K=vec3(.68,.66,.92)+vec3(.32,.3,.12)*cos(6.2832*(ca+vec3(.0,.38,.62)));K*=K*(.5+.6*k.z);
-        float ar=1.-smoothstep(.02,.07,k.w);K=mix(K,vec3(1.),ar*.75);L=vec3(.9,.6,1.);mzR=.06;mzM=.3;
-        plN=(k.xyz-.5)*.85;mzE=K*(.08+.75*pow(max(0.,sin(k.y*50.+uT*1.5)),14.))+vec3(.75,.5,1.)*ar*.3;`,
+    e: `vec3 cf;k=facette(q*68.+vec3(0.,0.,3.),cf);float dc=d+q.y-cf.y/68.;ne=(A-dc)*48.+(k.x-.5)*2.2;e=(step(0.,ne)-.5)*.02;`,
+    k: `float ca=k.x*.9+k.y*.35+uT*.04+nv*.6,neuf=exp(-max(ne,0.)*1.1)*(1.-smoothstep(.24,.27,A));K=vec3(.68,.66,.92)+vec3(.32,.3,.12)*cos(6.2832*(ca+vec3(.0,.38,.62)));K*=K*(.5+.6*k.z);
+        float ar=1.-smoothstep(.02,.07,k.w);K=mix(K,vec3(1.),max(ar*.75,neuf*.55));L=vec3(0.);mzR=.06;mzM=.3;
+        plN=(k.xyz-.5)*(.85+.5*neuf);mzE=K*(.08+.75*pow(max(0.,sin(k.y*50.+uT*1.5)),14.)+neuf*.5)+vec3(.75,.5,1.)*ar*.3;`,
   },
-  // l'orage : des nuages d'encre, des veines de foudre qui courent dessous
+  // l'orage : la foudre frappe devant, en éclairs brisés et ramifiés ; le noir s'ouvre le long de chaque branche
   orage: {
-    e: `float vg=bz(q*38.+vec3(0.,uT*.35,0.))*.6+bz(q*95.+vec3(0.,uT*.7,3.))*.4;e0=e=A-d+(vg-.5)*.05;`,
+    e: `vec3 f1=foudre(q,d,A,.0185,72.,0.),f2=foudre(q+vec3(0.,0.,.007),d+.016,A,.0125,118.,31.);
+        e0=e=max(f1.x,f2.x);trait=max(f1.y,f2.y*.8)*step(-px,e);tete=max(f1.z,f2.z);`,
     k: `float n1=bz(q*34.+vec3(0.,uT*.35,uT*.2)),n2=bz(q*85.+vec3(0.,uT*.7,0.)),nq=n1*.62+n2*.38;
-        K=mix(vec3(.006,.005,.02),vec3(.06,.05,.16),smoothstep(.3,.66,nq));K=mix(K,vec3(.3,.27,.5),smoothstep(.58,.82,nq)*.75);
-        float tq=uT*1.6+cote,fq=step(.4,hz(vec3(floor(tq),cote,2.)))*(exp(-fract(tq)*6.)+.6*step(.24,fract(tq))*exp(-(fract(tq)-.24)*10.));
-        vec3 sq=q*vec3(46.,30.,46.)+floor(tq)*3.7;float vn=abs(bz(sq)-.5+(bz(q*150.)-.5)*.16),rq=(1.-smoothstep(.004,.03,vn))*smoothstep(.36,.55,bz(q*24.+floor(tq)*2.));
-        L=vec3(.62,.5,1.);mzR=.6;mzM=0.;mzE=vec3(.42,.32,1.)*fq*smoothstep(.35,.8,nq)*.7+mix(vec3(.6,.45,1.),vec3(1.,.97,.8),rq)*rq*(.35+2.2*fq)+vec3(.3,.22,.8)*pow(1.-nv,3.)*.5;
-        mzH=(nq-.5)*.006;`,
+        K=mix(vec3(.008,.006,.025),vec3(.07,.055,.19),smoothstep(.3,.75,nq));
+        float tq=uT*2.2+cote,g=floor(tq),fq=step(.35,hz(vec3(g,cote,2.)))*exp(-fract(tq)*5.);
+        float vif=foudre(q,.0,.3,.021,64.,g*7.+3.).y*fq;
+        L=vec3(.75,.62,1.)*1.5;mzR=.5;mzM=0.;bord=smoothstep(.0016+px,0.,e)*mz;
+        mzE=vec3(.3,.22,.9)*fq*.35+mix(vec3(.55,.4,1.),vec3(1.,.97,.82),trait)*trait*(.45+1.6*tete)+vec3(1.,.97,.85)*vif*2.2+vec3(.3,.22,.8)*pow(1.-nv,3.)*.5;`,
+  },
+  // les plumes : elles poussent une à une, couchées vers le poignet, chacune par-dessus la suivante ; reflets de corbeau
+  corbeau: {
+    e: `ec=ecaille(q,d,A,.0155,.036,0.,.5);e0=e=ec.x;`,
+    k: `float f=1.-nv,ti=1.-smoothstep(.03,.09,abs(ec.z)),ba=.5+.5*sin((ec.y*9.-abs(ec.z)*2.6)*6.2832),bo=smoothstep(.72,1.,abs(ec.z));
+        vec3 ir=vec3(.32,.26,.55)+vec3(.32,.26,.38)*cos(6.2832*(vec3(1.,1.,.9)*(f*1.1+ec.w*.4+ec.y*.35+uT*.03)+vec3(.1,.55,.25)));
+        K=vec3(.012,.013,.024)*(.6+ba*.8);L=vec3(.5,.36,1.);mzR=.32;mzM=.35;plN=vec3(0.,0.,ec.z*.35);
+        mzE=ir*ir*(.1+.8*pow(max(f,0.),1.5)+.16*ba)+ir*(ti*.45+bo*.55)+vec3(1.,.12,.2)*smoothstep(.82,1.,ec.y)*step(.72,ec.w)*.9;lev=.35;`,
+  },
+  // les feuilles : elles s'ouvrent en grandissant, nervure après nervure
+  vorace: {
+    e: `ec=ecaille(q,d,A,.023,.041,1.,1.3);e0=e=ec.x;`,
+    k: `float ne1=1.-smoothstep(.03,.09,abs(ec.z)),nv1=1.-smoothstep(.05,.13,abs(fract(ec.y*5.-abs(ec.z)*1.3)-.5));
+        K=mix(vec3(.015,.17,.045),vec3(.2,.55,.06),ec.w)*(.65+.6*ec.y);K=mix(K,vec3(.6,.95,.3),max(ne1,nv1*.4)*.75);K*=1.-.4*smoothstep(.7,1.,abs(ec.z));
+        L=vec3(.6,1.,.25);mzR=.3;mzM=0.;plN=vec3(0.,0.,ec.z*.45);lev=.3;
+        mzE=vec3(.5,1.,.2)*ne1*(.15+.6*pow(max(0.,sin(d*50.-uT*2.4)),8.))+vec3(1.,.15,.45)*smoothstep(.8,1.,ec.y)*step(.6,ec.w)*.55;`,
+  },
+  // les cartes : distribuées l'une après l'autre, dos rouge treillissé ou face à enseigne
+  as: {
+    e: `ec=ecaille(q,d,A,.023,.035,2.,.7);e0=e=ec.x;`,
+    k: `vec2 cu=vec2(ec.z,(ec.y-.5)*3.);float cb=max(abs(cu.x),abs(cu.y)/1.5),li=smoothstep(.8,.84,cb)*(1.-smoothstep(.9,.94,cb));
+        vec2 tr=abs(fract(vec2(cu.x+cu.y,cu.x-cu.y)*2.2)-.5);float tl=smoothstep(.36,.43,max(tr.x,tr.y));
+        vec3 dos=mix(vec3(.62,.012,.035),vec3(1.,.76,.55),tl*.7);
+        vec2 en=cu*1.15;float fa=step(.52,ec.w)*step(.012,A-d),co=step(.76,ec.w),ca=abs(en.x)*1.25+abs(en.y)-.62,
+          pi_=min(min(length(en-vec2(.24,.08))-.27,length(en+vec2(.24,-.08))-.27),max(abs(en.x)*1.05+(en.y-.02)*.95-.5,-en.y)),su=1.-smoothstep(-.03,.03,mix(pi_,ca,co));
+        K=mix(dos,mix(vec3(1.,.95,.86),mix(vec3(.02,.012,.03),vec3(.85,.01,.05),co),su),fa);K=mix(K,vec3(1.,.6,.18),li);K*=1.-.35*smoothstep(.94,1.,cb);
+        L=vec3(1.,.7,.3);lev=.25;mzR=mix(.24,.18,li);mzM=li*.7;mzE=vec3(1.,.6,.2)*li*.3+K*.08+mix(vec3(1.,.8,.4),vec3(1.,.1,.15),co)*su*fa*(.1+.9*pow(max(0.,cos(uT*1.5-ec.w*20.)),10.));`,
+  },
+  // l'horloge : les plaques se posent une par une, dans l'ordre, au rythme de la trotteuse
+  contretemps: {
+    e: `vec2 g=vec2((q.z+q.x*.75)/.0175,-q.y/.0145);g.x+=.5*mod(floor(g.y),2.);vec2 c=floor(g),f=abs(fract(g)-.5);float dc=d+q.y+(c.y+.5)*.0145;
+        ne=(A-dc)/.0145-fract(c.x*.2+.03);float cr=clamp(ne*4.,0.,1.);ec=vec4(min(.5-f.x,(.5-f.y)*.83),hz(vec3(c,3.)),c);e0=e=(ec.x-.5*(1.-cr*cr))*.0175;`,
+    k: `float jo=1.-smoothstep(.035,.075,ec.x),neuf=exp(-max(ne,0.)*1.3)*(1.-smoothstep(.24,.27,A)),so=step(.8,ec.y),ti=step(.5,ec.y)*(1.-so)*(1.-smoothstep(.03,.05,abs(fract((q.z+q.x*.75)/.0044)-.5)))*step(ec.x,.2);
+        K=mix(vec3(.74,.79,.82)*(.86+.18*ec.y),vec3(.04,.055,.07),so);K=mix(K,vec3(.05,.07,.08),ti);L=vec3(.1,1.,.6);lev=.3;mzR=.14;mzM=.03;plN=(vec3(ec.y,fract(ec.y*7.),fract(ec.y*13.))-.5)*.16;
+        float bat=pow(max(0.,1.-fract(uT)*3.),2.);mzE=vec3(.1,1.,.62)*(jo*(.75+.7*bat)+neuf*.45);`,
+  },
+  // le papier : chaque triangle s'ouvre depuis son pli, blanc, rouge, indigo ou doré
+  papier: {
+    e: `vec2 tq=vec2((q.z+q.x*.75)/.021,-q.y/.019);tq.x+=tq.y*.5;vec2 iq=floor(tq),fq=fract(tq);float h2=step(1.,fq.x+fq.y);vec2 bq=h2>.5?1.-fq:fq;
+        float dc=d+q.y+(iq.y+mix(.33,.67,h2))*.019,mi=min(min(bq.x,bq.y),1.-bq.x-bq.y);vec3 iv=vec3(iq*2.+h2,cote+3.);ec=vec4(mi,hz(iv),hz(iv+5.),hz(iv+9.));
+        ne=(A-dc)/.019+(ec.z-.5)*1.1;float ou=clamp(ne*1.4,0.,1.);e0=e=(mi-.34*(1.-ou*(2.-ou)))*.019;`,
+    k: `float nq=ec.y,pli=1.-smoothstep(.0,.05,ec.x),neuf=1.-clamp(ne*.7,0.,1.);
+        K=nq<.6?vec3(.95,.88,.75):nq<.82?vec3(.74,.045,.025):nq<.92?vec3(.02,.04,.17):vec3(.88,.5,.05);K*=.78+.32*ec.w;K*=1.-.4*pli;
+        L=vec3(1.,.9,.75);lev=.12;mzR=.8;mzM=0.;plN=(ec.yzw-.5)*(.55+1.2*neuf);mzE=K*(.08+.25*neuf);`,
+  },
+  // l'or fondu : des coulures à tête ronde, chacune à sa vitesse, qui se rejoignent
+  dorure: {
+    e: `float s=(q.z+q.x*.75)/.0135,c=floor(s);e=A-.034-d;
+        for(float j=-1.;j<=1.;j++){float i=c+j,h=hz(vec3(i,5.,cote)),av=A+(h-.62)*.05,r=.0038+.0042*hz(vec3(i,9.,cote)),x=(s-i-.5-(bz(vec3(i*3.,q.y*32.,1.))-.5)*.7)*.0135;
+          float g=r*(1.+.45*smoothstep(.012,0.,abs(d-av)))-length(vec2(x,max(0.,d-av)));float m=clamp(.5+.5*(g-e)/.007,0.,1.);e=mix(e,g,m)+.007*m*(1.-m);}e0=e;`,
+    k: `float n=bz(q*60.),re=bz(q*vec3(40.,16.,40.)+vec3(0.,uT*.6,0.));K=mix(vec3(.95,.42,.05),vec3(1.,.66,.2),re);L=vec3(1.,.72,.25);lev=.3;mzR=.12+.1*n;mzM=.75;
+        mzE=vec3(1.,.45,.06)*(.14+.6*smoothstep(.62,.8,re))+vec3(1.,.75,.35)*.5*smoothstep(.93,1.,sin(d*32.-uT*1.7+n*2.));mzH=(re-.5)*.003+.0016*smoothstep(0.,.007,e);`,
+  },
+  ultime: {
+    e: `float la=bz(q*vec3(50.,38.,50.)+vec3(0.,uT*.6,0.))*.62+bz(q*vec3(120.,80.,120.)+vec3(0.,uT*1.4,0.))*.38;e0=e=A-d+(la-.5)*.085;`,
+    k: `float f=max(1.-nv,0.),n=bz(q*60.);K=vec3(.002,.002,.005);mzR=.75;mzM=0.;vec3 pk=q*135.+vec3(0.,uT*.35,0.);float h=hz(floor(pk));
+        mzE=vec3(.85,.9,1.)*step(.9,h)*(1.-smoothstep(.06,.24,length(fract(pk)-.5)))*(.6+.6*sin(uT*2.+h*70.))+mix(vec3(1.,.42,.1),vec3(1.,.9,.7),pow(f,5.))*pow(f,3.)*1.5;L=mix(vec3(1.,.36,.06),vec3(1.,.84,.5),n)*2.2;`,
   },
 };
-// les autres thèmes gardent le dessin fait pour les bras, resserré : 2,3 fois plus fin
-const SERRE = 2.3;
-const parStyle = (f) => Object.entries(MATIERE).filter(([n]) => PEAU[n]).map(([n, i], j) => `${j ? 'else ' : ''}if(abs(uZ.y-${i}.)<.5){${f(PEAU[n])}}`).join(''); // prettier-ignore
-const ids = Object.keys(PEAU).map((n) => `abs(uZ.y-${MATIERE[n]}.)<.5`).join('||');
+const parStyle = (f) => Object.entries(MATIERE).map(([n, i], j) => `${j ? 'else ' : ''}if(abs(uZ.y-${i}.)<.5){${f(PEAU[n])}}`).join(''); // prettier-ignore
 
 export const TETE_V = 'uniform float uT;attribute float fh;varying vec4 vM;varying float vK;';
 /* fh vient des doigts articulés (mains.js) : 1 + distance au bout, négatif à gauche. Sinon on est dans le corps : on repasse dans le repère de la main. */
@@ -62,26 +117,47 @@ vK=fh==0.?(position.x<0.?-1.:1.):sign(fh);
 {vec3 qh=fh==0.?vec3((.2-abs(position.x)),${yh.toFixed(4)}-position.y,position.z):vec3(position.x*vK,position.yz);
 float dh=fh==0.?(pid>3.05&&pid<3.5?.105-max(0.,qh.y-.03)*1.1:.162-qh.y):abs(fh)-1.;vM=vec4(qh,dh);
 bool sur=fh!=0.||(abs(position.x)>.13&&((pid>2.5&&pid<3.5)||(pid>18.9&&pid<19.1)));
-if(uZ.x>.001&&sur)transformed+=normal*(.0026+.0009*sin(qh.y*90.+qh.z*70.-uT*(abs(uZ.y-3.)<.5?3.:0.)))*smoothstep(uZ.x+.006,uZ.x-.022,dh);}`; // la matière a une épaisseur
+if(uZ.x>.001&&sur)transformed+=normal*(.0026+.0009*sin(qh.y*90.+qh.z*70.-uT*(abs(uZ.y-3.)<.5?3.:0.)))*(abs(uZ.y-2.)<.5||abs(uZ.y-3.)<.5||abs(uZ.y-5.)<.5?1.:0.)*smoothstep(uZ.x+.006,uZ.x-.022,dh);}`; // les matières souples ont une épaisseur
 
-/* anciens : le code des autres thèmes, [bord, matière], écrit pour un bras de 56 cm */
-export const PIXEL = (bordA, matA) => `
+/* Outils : la facette la plus proche et son centre ; et la foudre.
+   foudre : des traits brisés, parallèles aux doigts, un par bande de largeur l. Chacun a sa propre avance, s'affine vers sa pointe,
+   et la zone couverte s'élargit derrière elle en gardant ses angles. Rend : couvert (mètres), trait lumineux, tête encore vive. */
+export const OUTILS = `
+vec4 facette(vec3 p,out vec3 ctr){vec3 i=floor(p),f=fract(p),c=i;float a=9.,b=9.;ctr=p;for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){vec3 g=vec3(float(x),float(y),float(z)),h=vec3(hz(i+g),hz(i+g+7.),hz(i+g+13.)),r=g+h-f;float d=dot(r,r);if(d<a){b=a;a=d;c=i+g;ctr=c+h;}else if(d<b)b=d;}return vec4(hz(c+1.),hz(c+5.),hz(c+9.),sqrt(b)-sqrt(a));}
+float brise(float y,float i,float g){float n=floor(y),f=fract(y);return mix(hz(vec3(n,i,g)),hz(vec3(n+1.,i,g)),f)-.5;}
+vec3 foudre(vec3 q,float d,float A,float l,float n,float g){
+  float s=(q.z+q.x*.75)/l,c=floor(s);vec3 r=vec3(-1.,0.,0.);
+  for(float j=-1.;j<=1.;j++){float i=c+j,av=A+(hz(vec3(i,g,4.))-.55)*.05-d,x=abs(s-i-.5-brise(q.y*n,i,g)*1.5)*l;
+    r.x=max(r.x,min(av*.36,.03)-x);float w=.0011*clamp(av*40.,0.,1.);
+    r.y=max(r.y,(1.-smoothstep(w*.5,w+.0006,x))*step(0.,av));r.z=max(r.z,(1.-smoothstep(.0,.05,av))*step(0.,av)*step(x,.004));}
+  return r;}
+/* écailles couchées vers le poignet : 0 plume, 1 feuille, 2 carte. W largeur, H0 longueur, pen inclinaison au hasard. La plus proche
+   du bout des doigts passe dessus. Rend : couvert (mètres), place le long de la pièce, place en travers, hasard. */
+vec4 ecaille(vec3 q,float d,float A,float W,float H0,float forme,float pen){
+  float s=(q.z+q.x*.75)/W,H=H0*.5,y=-q.y/H,r0=floor(y);vec4 R=vec4(-1.,.5,.5,.3);
+  if(d<A-H0*1.25)R=vec4(.004,.15,.9,.1);
+  for(float a=0.;a<=2.;a++){float r=r0-2.+a,of=.5*mod(r,2.),c=floor(s-of);bool pris=false;
+    for(float j=-1.;j<=1.;j++){float i=c+.5+of+j,h=hz(vec3(i,r,7.)),h2=hz(vec3(i,r,17.)),an=(h2-.5)*pen;
+      vec2 l=vec2((s-i)*W,-q.y-(r+h*.35)*H);float g=clamp((A-(d-l.y)+(h-.5)*.012)/H0,0.,1.);if(g<.04)continue;
+      l=vec2(l.x*cos(an)+l.y*sin(an),l.y*cos(an)-l.x*sin(an));
+      if(forme>1.5){g=step(.3,g);}
+      float u=l.y/H0/max(g,.01),w,e;
+      if(forme>1.5){w=W*.5;e=min(w-abs(l.x),min(u,1.-u)*H0)*(2.*g-1.);}
+      else{w=(forme<.5?W*.66*pow(sin(3.1416*clamp(u*.84+.16,0.,1.)),.62):W*.72*sin(3.1416*pow(clamp(u,0.,1.),.72)))*(.35+.65*g);e=u<0.||u>1.?-1.:w-abs(l.x);}
+      if(e>0.){if(!pris||h>R.w){R=vec4(e,u,l.x/w,h);pris=true;}}else if(!pris&&R.x<0.)R.x=max(R.x,e);}
+    if(pris)break;}
+  return R;}
+`;
+
+export const PIXEL = `
 if(uZ.x>.001&&(id==3||id==19)&&vM.y>-.1&&(id==3?vM.y>(uO>6.5?-.1:-.045):vI<19.1&&abs(vB.x)>.13&&vB.y>.8&&vB.y<1.)||(uZ.x>.001&&vI<3.02&&vI>2.98&&abs(vK)>.5&&vM.w<.13)){
-  vec3 q=vM.xyz;float d=vM.w,A=uZ.x,cote=vK,e=0.,e0=-1.,nv=abs(dot(normalize(vNormal),normalize(vViewPosition)));vec4 k=vec4(0.);vec3 K=vec3(0.),L=vec3(0.);
+  vec3 q=vM.xyz;float d=vM.w,A=uZ.x,cote=vK,e=0.,e0=-1.,nv=abs(dot(normalize(vNormal),normalize(vViewPosition)));vec4 k=vec4(0.),ec=vec4(0.);vec3 K=vec3(0.),L=vec3(0.);
   // finesse d'un pixel, mesurée sur la main et non sur le motif : aucune ligne parasite là où le motif se casse
-  float px=length(fwidth(q))*.6+1e-6,force=.6+.4*smoothstep(.05,.2,A),lev=.7;
-  if(${ids}){${parStyle((s) => s.e)}
-    mz=smoothstep(-px,px,e);float bord=smoothstep(.0055,0.,e)*mz,omb=smoothstep(-.006,0.,e0)*(1.-mz);C*=1.-.45*omb;
-    ${parStyle((s) => s.k)}
-    C=mix(C,K,mz);mzE=(mzE*mz+L*bord*lev)*force*(1.-.55*uZ.z);mzM*=mz;mzH=(mzH+.0012*smoothstep(0.,.005,e))*mz;plN*=mz;
-  }else{
-    vec3 vB=vec3(q.x*${SERRE},.75+d*${SERRE},q.z*${SERRE}),uL=uZ,uZ=vec3(uL.x*${SERRE},uL.yz);float x=1.,y=vB.y,an=atan(q.x,q.z),n=bz(vB*vec3(26.,20.,26.));d=d*${SERRE};vec2 ro=vec2(cos(an),sin(an));
-    ${bordA}
-    float w=px*${SERRE};mz=smoothstep(-w,w,e);float bord=smoothstep(.013,0.,e)*mz,omb=smoothstep(-.014,0.,e0)*(1.-mz);C*=1.-.45*omb;
-    ${matA}
-    C=mix(C,K,mz);mzE=(mzE*mz+L*bord*.7)*force*(1.-.55*uL.z);mzM*=mz;
-  }
-  cloth*=1.-mz;
+  float px=length(fwidth(q))*.6+1e-6,force=.6+.4*smoothstep(.05,.2,A),lev=.7,ne=0.,trait=0.,tete=0.;
+  ${parStyle((s) => s.e)}
+  mz=smoothstep(-px,px,e);float bord=smoothstep(.0055,0.,e)*mz,omb=smoothstep(-.006,0.,e0)*(1.-mz)*(ne<0.?0.:1.);C*=1.-.45*omb;
+  ${parStyle((s) => s.k)}
+  C=mix(C,K,mz);mzE=(mzE*mz+L*bord*lev)*force*(1.-.55*uZ.z);mzM*=mz;mzH=(mzH+.0012*smoothstep(0.,.005,e))*mz;plN*=mz;cloth*=1.-mz;
 }`;
 // relief : la pente de mzH, prise à l'écran, bornée pour ne jamais faire d'étincelles
 export const RELIEF = `if(mz>.001){normal=normalize(normal+plN);vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float dt_=dot(sx,r1);
@@ -101,7 +177,7 @@ export function contamine(A, style, stade, dt, vise = 0) {
     z.y = m;
   }
   const but = !on ? 0 : stade > 2 ? (U.uO.value > 6 ? ENTIERE : PALIERS[3]) : PALIERS[stade];
-  z.x += Math.max(-dt * 0.4, Math.min(dt * 0.18, but - z.x));
+  z.x += Math.max(-dt * 0.4, Math.min(dt * (style === 'orage' ? 0.5 : 0.18), but - z.x));
 }
 
 // ---------- les pièces en relief ----------
@@ -204,6 +280,117 @@ const N = 40,
         }
       },
     },
+    corbeau: {
+      forme: () => FORMES.plume(),
+      mat: () => FORMES.irise(),
+      teinte: () => '#ffffff',
+      vit(I, D, o) {
+        // des plumes se dressent sur le dos de la main, une collerette au poignet, et quelques-unes s'envolent
+        let n = piquants(I, o, { dos: 9, tour: 18, w: 0.5, l: 0.05, axeZ: true, souffle: 0.12 });
+        for (let i = 0; n < N; i++) {
+          const u = (o.t * (0.22 + 0.1 * h1(i)) + h1(i + 9)) % 1, a = h1(i + 5) * PI2 + u * 2; // prettier-ignore
+          POIGNET(_a, a, 1.1 + 1.1 * u, 0.03 * h1(i)).addScaledVector(o.bas, 0.05 * u * u);
+          mets(I, n++, _a, 0.026 * Math.sin(Math.PI * u) * o.k[3] * o.calme, 2 * u + i, a + 3 * u, u * 5);
+        }
+      },
+    },
+    vorace: {
+      forme: () => FORMES.petale(),
+      mat: () => FORMES.matVif(),
+      teinte: (i) => (i < 24 ? (i % 3 ? '#2fa044' : '#8fdc3e') : i < 34 ? (i % 2 ? '#ff5fa8' : '#ff8cc4') : '#ffe25a'),
+      vit(I, D, o) {
+        const { k, t, sd, calme } = o;
+        let n = piquants(I, o, { dos: 8, tour: 16, w: 0.62, l: 0.036, souffle: 0.08 });
+        // une fleur s'ouvre sur le dos de la main : deux rangs de cinq pétales et un cœur
+        const f = sm(k[2]) * (0.75 + 0.25 * k[3]) * (0.55 + 0.45 * calme), c = V(-sd * 0.036, 0.014, -0.008); // prettier-ignore
+        for (let i = 0; i < 16; i++) {
+          const r = i < 5 ? 0 : i < 10 ? 1 : 2, a = (i / (r > 1 ? 6 : 5)) * PI2 + r * 0.63 + 0.12 * Math.sin(t * 0.9), ou = (r > 1 ? 0.35 : 1.15 - 0.45 * r) + 0.1 * Math.sin(t * 1.6); // prettier-ignore
+          _b.set(-sd * Math.cos(ou), Math.cos(a) * Math.sin(ou), Math.sin(a) * Math.sin(ou)).normalize();
+          mets2(I, n++, c, (r > 1 ? 0.006 : 0.021) * f, (r > 1 ? 0.012 : 0.026 - 0.005 * r) * f, _b);
+        }
+      },
+    },
+    as: {
+      forme: () => FORMES.carte(),
+      mat: () => FORMES.matCarte(),
+      teinte: () => '#ffffff',
+      vit(I, D, { t, k, bas, calme }) {
+        // une main de cartes tourne autour du poignet, puis d'autres sautent du dos de la main
+        for (let i = 0; i < N; i++) {
+          if (i < 10) {
+            const a = (i / 10) * PI2 + t * 1.1; // prettier-ignore
+            POIGNET(_a, a, 1.75, 0.006 * Math.sin(a * 2 + t * 2));
+            mets(I, i, _a, 0.0155 * k[3] * (0.5 + 0.5 * calme), 0.35, Math.PI / 2 - a, 0.25 * Math.sin(t * 2 + i));
+          } else if (i < 16) {
+            const u = (t * 0.45 + h1(i)) % 1, a = h1(i + 4) * PI2; // prettier-ignore
+            _a.set(Math.cos(a) * 0.045 * (1 + u), 0.01 + 0.03 * h1(i + 6), Math.sin(a) * 0.05 * (1 + u)).addScaledVector(bas, 0.09 * u * u - 0.05 * u);
+            mets(I, i, _a, 0.011 * k[2] * Math.sin(Math.PI * u) * calme, u * 6 + i, u * 4, i);
+          } else I.setMatrixAt(i, NUL);
+        }
+      },
+    },
+    contretemps: {
+      forme: barre,
+      mat: memo(() => new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.2, metalness: 0.1, emissive: '#5cffc0', emissiveIntensity: 0.12 })),
+      teinte: (i) => (i < 12 ? (i % 3 ? '#e8f0f2' : '#35ffae') : i < 36 ? '#dfe8ea' : '#35ffae'),
+      vit(I, D, { t, k, sd, calme }) {
+        // un cadran gradué autour du poignet, qui avance d'un cran par seconde ; deux aiguilles sur le dos de la main
+        const T = Math.floor(t) + sm(cl((t % 1) * 7)), s = k[3] * (0.6 + 0.4 * calme); // prettier-ignore
+        for (let i = 0; i < 36; i++) {
+          const g = i < 12, a = g ? (i / 12) * PI2 + (T * PI2) / 12 : ((i - 12) / 24) * PI2 - (T * PI2) / 24; // prettier-ignore
+          POIGNET(_a, a, g ? 1.62 : 1.38, g ? 0 : 0.004);
+          mets(I, i, _a, g ? [0.0028 * s, 0.009 * s, (i % 3 ? 0.003 : 0.0055) * s] : [0.0022 * s, 0.0045 * s, 0.0118 * s], 0, -a);
+        }
+        const c = V(-sd * 0.037, 0.014, -0.006), q = sm(k[2]) * (0.6 + 0.4 * calme); // prettier-ignore
+        [T * 0.5236, T * 0.0436 + 2].forEach((a, i) => mets(I, 36 + i, _a.copy(c).add(_b.set(-sd * 0.002 * i, Math.cos(a) * (i ? 0.007 : 0.011), Math.sin(a) * (i ? 0.007 : 0.011))), [0.0016 * q, (i ? 0.015 : 0.023) * q, (i ? 0.0042 : 0.0026) * q], a));
+        mets(I, 38, c, 0.0055 * q);
+        I.setMatrixAt(39, NUL);
+      },
+    },
+    papier: {
+      forme: () => FORMES.grue(),
+      mat: () => FORMES.matPapier(),
+      teinte: (i) => ['#fbf4e4', '#e23a2c', '#fbf4e4', '#25356e', '#efb840'][i % 5],
+      vit(I, D, { t, k, calme }) {
+        // un vol de grues tourne autour du poignet, en battant des ailes
+        for (let i = 0; i < N; i++) {
+          if (i > 7) { I.setMatrixAt(i, NUL); continue; } // prettier-ignore
+          const a = (i / 8) * PI2 - t * 0.9, s = 0.0135 * (i % 2 ? k[3] : k[2]) * (0.8 + 0.4 * h1(i)) * (0.5 + 0.5 * calme); // prettier-ignore
+          POIGNET(_a, a, 1.75 + 0.25 * h1(i + 3), 0.012 + 0.014 * Math.sin(t * 1.4 + i * 2));
+          mets(I, i, _a, [s, s * (0.75 + 0.7 * Math.sin(t * 9 + i * 1.7)), s], 0.15 * Math.sin(t + i), -a, 0.25);
+        }
+      },
+    },
+    dorure: {
+      forme: goutte,
+      mat: memo(() => new THREE.MeshStandardMaterial({ color: '#ffb52e', metalness: 0.8, roughness: 0.14, emissive: '#ff9418', emissiveIntensity: 0.35 })),
+      teinte: () => '#ffffff',
+      vit(I, D, { t, k, bas, bouts, calme }) {
+        // des gouttes lourdes pendent des doigts et du poignet, s'étirent, puis se détachent
+        for (let i = 0; i < N; i++) {
+          const doigt = i < 14, u = (t * (0.24 + 0.1 * h1(i)) + h1(i * 7)) % 1, g = sm(u / 0.7), c = cl((u - 0.7) / 0.3), // prettier-ignore
+            s = 0.0058 * (0.7 + 0.6 * h1(i * 3)) * (doigt ? k[i < 5 ? 0 : 1] : k[3]) * (0.35 + 0.65 * g) * (1 - c * c) * (0.3 + 0.7 * calme),
+            l = 1 + 1.5 * Math.sin(Math.PI * cl(u / 0.85)) ** 2;
+          if (doigt) _a.copy(bouts[i % 5]);
+          else POIGNET(_a, ((i - 14) / 26) * PI2, 0.98, 0.01 * h1(i));
+          _a.addScaledVector(bas, (doigt ? 0.01 : 0.002) + s * l * 0.7 + 0.15 * c * c);
+          mets2(I, i, _a, s, s * l, bas);
+        }
+      },
+    },
+    ultime: {
+      forme: goutte,
+      mat: memo(() => new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false })),
+      teinte: (i) => (i % 4 ? '#ffd9a0' : '#ffffff'),
+      vit(I, D, { t, k, calme }) {
+        // deux orbites inclinées, qui s'allongent en tournant
+        for (let i = 0; i < N; i++) {
+          const o = i % 2, a = (i / N) * PI2 * 1.5 + t * (o ? 1.9 : -1.4), q = (i / N + 0.2 * o) % 1; // prettier-ignore
+          POIGNET(_a, a, 1.45 + 0.3 * o, (o ? 0.02 : -0.018) * Math.sin(a + 0.6));
+          mets(I, i, _a, [0.0011 * (1 + q), 0.0011 * (1 + q), 0.0055].map((v) => v * k[o ? 3 : 2] * (0.5 + 0.5 * calme)), 0, -a);
+        }
+      },
+    },
   };
 const _a = V(),
   _b = V(),
@@ -211,10 +398,30 @@ const _a = V(),
   _m = new THREE.Matrix4(),
   _s = V(),
   UP = V(0, 1, 0),
+  AV = V(0, 0, 1),
   NUL = new THREE.Matrix4().makeScale(0, 0, 0);
 // pièce allongée selon une direction : largeur w, longueur l
 const mets2 = (I, i, p, w, l, dir) => I.setMatrixAt(i, _m.compose(p, _q.setFromUnitVectors(UP, dir), _s.set(Math.max(1e-6, w), Math.max(1e-6, l), Math.max(1e-6, w))));
 
+/* plumes, feuilles : une sur chaque phalange, un bouquet sur le dos de la main, une collerette au poignet. Rend le nombre posé. */
+function piquants(I, { t, k, jointures, sd, calme }, { dos, tour, w, l, axeZ, souffle }) {
+  let n = 0;
+  const pose = (p, x, y, z, L, kk, i) => {
+    const c = sm(cl(kk * 1.6 - h1(i) * 0.6)) * (0.6 + 0.4 * calme);
+    _b.set(x + souffle * Math.sin(t * 1.9 + i), y, z + souffle * Math.cos(t * 1.5 + i * 2)).normalize();
+    if (axeZ) I.setMatrixAt(n++, _m.compose(p, _q.setFromUnitVectors(AV, _b), _s.setScalar(Math.max(1e-6, L * c))));
+    else mets2(I, n++, p, L * w * c, L * c, _b);
+  };
+  for (let i = 0; i < dos; i++) {
+    const y = 0.052 - 0.066 * (i / dos), z = (h1(i + 21) - 0.5) * 0.054; // prettier-ignore
+    pose(_a.set(-sd * (0.026 - 5 * z * z), y, z), -sd * 0.55, -1, z * 8, l * (0.75 + 0.4 * h1(i + 41)), k[2], i + 50);
+  }
+  for (let i = 0; i < tour; i++) {
+    const a = ((i + 0.5 * h1(i + 5)) / tour) * PI2;
+    pose(POIGNET(_a, a, 0.86, 0.012 - 0.01 * (i % 2)), Math.cos(a) * 0.9, -0.8 - 0.5 * h1(i + 15), Math.sin(a) * 0.9, l * (0.85 + 0.4 * h1(i + 25)), k[3], i + 70);
+  }
+  return n;
+}
 /* mains : les deux mains de mains.js. Les pièces suivent leurs os ; elles poussent palier par palier et se retirent avec la matière. */
 export function reliefs(mains, A, vise, t, dt) {
   const z = A.userData.U.uZ.value,
