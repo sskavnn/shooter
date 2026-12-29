@@ -589,6 +589,7 @@ const shared = (o, g, lo = 1) => (g ? made([o, g, lo].join(), () => mergeGeometr
 /* De loin, le corps passe sur un maillage trois fois plus léger ; l'écart entre les deux seuils évite les allers-retours. */
 const bodies = new WeakMap();
 export function lod(m, d) {
+  m.loinM = d > (m.loinM ? 9 : 11); // au-delà, les doigts moulés suffisent : une paire de mains articulées pèse dix mille triangles
   const b = bodies.get(m.A);
   if (!b) return;
   const lo = d > (b.lo ? 13 : 16);
@@ -653,7 +654,7 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
         {
           int id=int(vI+.5),o=int(uO+.5);
           if(vI>3.15&&vI<3.5&&(vI>3.35)!=(uMain>.45))discard; // doigts droits : refermés ou ouverts
-          if(uMain<-.5&&vI>3.05&&vI<3.5)discard; // mains articulées : les doigts moulés disparaissent (mains.js)
+          if(uMain<-.5&&vI>3.05&&vI<3.5)discard; // mains articulées (mains.js) : les doigts moulés disparaissent ; ils restent pour les joueurs éloignés
           // à la première personne, le buste, le cou et la tête s'effacent : on voit ses bras, ses jambes, jamais l'intérieur du torse
           if(uF>.5&&(id==1||id==7||id==8||(id==0&&vB.y>1.03)||(id==11&&vB.y>1.15)||(id==3&&vB.y>1.44&&abs(vB.x)<.1)))discard;
           if(uF>.5){${FENETRE}}

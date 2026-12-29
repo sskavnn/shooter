@@ -130,6 +130,55 @@ const G = {
   },
 };
 export const geste = (cle, m, u, vide, o) => G[cle]?.(m, u, vide, o, m.gun[0].userData) || null;
+// étapes [instant, x, y, z] parcourues en douceur
+const trajet = (K, u) => {
+  let i = 0;
+  while (i < K.length - 2 && u >= K[i + 1][0]) i++;
+  const a = K[i],
+    b = K[i + 1],
+    e = sm((u - a[0]) / (b[0] - a[0]));
+  return V(mix(a[1], b[1], e), mix(a[2], b[2], e), mix(a[3], b[3], e));
+};
+const bosse = (u, a, b) => sm((u - a) / ((b - a) * 0.4)) * (1 - sm((u - a - (b - a) * 0.45) / ((b - a) * 0.55)));
+/* Recharge, dans le repère de l'arme : la main gauche saisit le chargeur, le tire, va en prendre un autre à la ceinture,
+   l'enfonce, puis arme la culasse si elle était restée ouverte. u de 0 à 1.
+   G0 : le poignet au repos (prises.js) ; legende : la recharge propre à une finition légendaire, si elle en a une. */
+export function recharge(m, u, vide, G0, legende) {
+  const d = m.gun[0].userData,
+    ceint = [-0.1, -0.36, 0.2],
+    mod = legende ? legende({ G0, trajet, bosse, ceint }) : geste(d.cle, m, u, vide, { G0, trajet, bosse, ceint });
+  if (mod || legende) return mod;
+  if (d.pump) {
+    // cartouche par cartouche : prise sur la crosse, poussée par la trappe, dessous
+    const n = 3,
+      a = 0.12,
+      w = (0.8 - a) / n,
+      k = cl((u - a) / w, 0, n - 1e-4),
+      q = k % 1,
+      A = [-0.085, 0.0, 0.165],
+      B = [-0.045, -0.055, -0.01],
+      C = [-0.04, -0.05, -0.05];
+    const p = u < a ? trajet([[0, ...G0], [a, ...A]], u) : u < 0.8 ? trajet([[0, ...(k < 1 ? A : C)], [0.3, ...A], [0.66, ...B], [0.92, ...C], [1.01, ...C]], q) : trajet([[0.8, ...C], [0.9, ...G0], [1.01, ...G0]], u); // prettier-ignore
+    return { p, o: u > 0.06 && u < 0.86 ? sm((u - 0.06) / 0.06) * (1 - sm((u - 0.8) / 0.06)) * 0.6 : 0, mag: u > a && u < 0.8 && q > 0.27 && q < 0.93 ? p.clone().add(V(0.04, 0.05, -0.075)) : null, voir: false, choc: u > a && u < 0.8 ? bosse(q, 0.7, 1) : 0, rack: bosse(u, 0.89, 1), ouvert: 0 }; // prettier-ignore
+  }
+  const M0 = V(...d.magB).add(V(0, ...d.mag0)).add(V(-0.056, -0.018, 0)),
+    b = [M0.x, M0.y, M0.z],
+    H = m.short ? null : [-0.085, 0.042, 0.012],
+    K = [[0, ...G0], [0.15, ...b], [0.27, b[0] - 0.02, b[1] - 0.13, b[2] + 0.02], [0.35, ...ceint], [0.39, ...ceint], [0.52, b[0], b[1] - 0.08, b[2] + 0.01], [0.585, ...b], [0.62, ...b]]; // prettier-ignore
+  if (vide && H) K.push([0.7, ...H], [0.77, H[0], H[1], H[2] + 0.05], [0.8, H[0] - 0.02, H[1], H[2] + 0.03]);
+  K.push([vide && H ? 0.92 : 0.8, ...G0], [1.01, ...G0]);
+  const p = trajet(K, u),
+    tient = u > 0.15 && u < 0.585;
+  return {
+    p,
+    o: vide && H ? sm((u - 0.62) / 0.07) * (1 - sm((u - 0.8) / 0.08)) : m.short ? sm((u - 0.62) / 0.12) : 0, // de la coupe à la prise de flanc
+    mag: tient ? p.clone().sub(M0).add(V(0, ...d.mag0)) : null,
+    voir: u < 0.345 || u > 0.38,
+    choc: bosse(u, 0.55, 0.68) + 0.7 * bosse(u, vide && H ? 0.76 : 9, vide && H ? 0.86 : 10),
+    tire: vide && H ? sm((u - 0.7) / 0.07) * (1 - sm((u - 0.785) / 0.03)) : 0,
+    ouvert: vide && u < (H ? 0.7 : 0.74) ? 1 : 0,
+  };
+}
 // verrou du M40A3 : l'arme se couche vers la main le temps d'éjecter, puis revient d'un coup sec
 export const verrouM40 = (bu) => 0.5 * sm(part(bu, 0.12, 0.3)) * (1 - sm(part(bu, 0.72, 0.86)));
 // les sons, posés sur les mêmes temps : [son, moment, volume, hauteur]
