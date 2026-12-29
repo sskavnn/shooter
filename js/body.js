@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OPT, FENETRE } from './guns.js';
 import { TPS } from './skins.js';
 import { STYLES } from './styles.js';
+import { TETE_V, SOMMET, PIXEL, RELIEF } from './effets-mains.js';
 export const LEN = { pelvis: 0.15, spine: 0.14, chest: 0.34, head: 0.24, ua: 0.28, fa: 0.25, th: 0.44, sh: 0.43 };
 export const BONES = ['pelvis', 'spine', 'chest', 'head', 'uaL', 'uaR', 'faL', 'faR', 'haL', 'haR', 'thL', 'thR', 'shL', 'shR', 'ftL', 'ftR', 'neck', 'clL', 'clR', 'toL', 'toR', 'knL', 'knR', 'elL', 'elR']; // prettier-ignore
 /* Os de détail (cou, clavicules, orteils) : ils portent la peau et les vêtements, et les zones touchées du cou, des épaules et du bout du pied. */
@@ -430,7 +431,6 @@ function parts(o, g, lo = 1) {
     );
   return o > 6 && !g ? [...P.filter((q) => q.id === 1 || (q.id > 2.9 && q.id < 3.5 && q.h < 0.0095)), ...figurine(o).map((q) => ({ ...q, h: q.h * lo }))] : P;
 }
-const MAIN = '2.0'; // les effets de bras, resserrés deux fois pour tenir sur la main
 /* Figurine (o = 7) : bras court, main détachée. Chaque membre est une pièce rigide, tenue par un seul os et finie par une boule :
    rien ne s'étire, quelle que soit la pose. Matières : 12 tissu clair, 14 accent, 16 coque brillante, 19 gel de la couleur du corps
    (19.2 : le même gel, caché en vue FPS, où l'on ne garde que les mains). */
@@ -690,6 +690,40 @@ export function warm() {
   idle(next, { timeout: 400 });
 }
 
+/* Dessins d'effets faits pour les bras : le bord, puis la matière. Repris à l'échelle de la main par effets-mains.js. */
+const ANCIENS = [
+  `
+            if(uZ.y<1.5){ // éclats : la frontière suit les facettes, quelques-unes se détachent devant
+              k=cz(vB*24.+vec3(0.,0.,3.));e=uZ.x-d+(k.x-.5)*.23;
+              e=min(e,k.w*.06-.0016+step(.02,e-.06));e0=e;
+            }else if(uZ.y<2.5){ // coulures : de longues langues inégales, et des gouttes en avant
+              float la=bz(vec3(ro*2.6,y*2.2+cote*5.)),fi=bz(vec3(ro*5.5,y*1.5+9.));
+              e=uZ.x-d+(la-.5)*.24+pow(fi,2.5)*.2-.045;e0=e;
+              float go=length(fract(vec2(an*2.6,y*15.))-.5-(vec2(hz(vec3(floor(vec2(an*2.6,y*15.)),2.)),hz(vec3(floor(vec2(an*2.6,y*15.)),5.)))-.5)*.5);
+              float hg=hz(vec3(floor(vec2(an*2.6,y*15.)),8.));
+              e=max(e,(.1+.13*hg-go)*.05-step(e,-.13)-step(hg,.45)); // gouttes
+            }${Object.values(STYLES).map((s) => `else if(abs(uZ.y-${s.id}.)<.5){${s.bras.e}}`).join('')}else if(uZ.y>4.5){ // ombre : elle monte en langues qui brûlent au bord
+              float la=bz(vec3(ro*2.8,y*5.-uT*.55))*.65+bz(vec3(ro*7.,y*13.-uT*1.2))*.35;
+              e=uZ.x-d+(la-.5)*.3;e0=-1.;
+            }else if(uZ.y>3.5){ // tuiles de céramique : elles se posent une à une
+              vec2 g=vec2(an/6.2832*8.,y*25.);g.x+=.5*mod(floor(g.y),2.);vec2 c=floor(g),f=abs(fract(g)-.5);float yc=(c.y+.5)/25.-.75+(x<0.?.05:0.);
+              c.x=mod(c.x,8.);k.x=hz(vec3(c,cote+3.));k.w=min((.5-f.x)*.037,(.5-f.y)*.04);
+              e0=uZ.x-yc+(k.x-.5)*.24;e=min(e0,.05)*.3;e0=-1.;
+            }else{ // éclaboussures : une vague qui tourne autour du bras, et des gouttelettes
+              e=uZ.x-d+.055*sin(an*2.+y*17.+uT*1.1)+(bz(vec3(ro*3.,y*9.-uT*.25))-.5)*.2;e0=e;
+              vec3 pg=vB*34.;float bg=length(fract(pg)-.5),hg=hz(floor(pg));
+              e=max(e,(.26+.2*hg-bg)*.03-step(e,-.12)-step(hz(floor(pg)+3.),.62));
+            }
+`,
+  `
+            if(uZ.y<1.5){float a=k.x*.8+k.y*.3+uT*.03+abs(dot(normalize(vNormal),normalize(vViewPosition)))*.7;K=vec3(.7,.72,.92)+vec3(.3,.27,.1)*cos(6.2832*(a+vec3(.02,.36,.6)));K*=K*(.6+.55*k.z);float ar=1.-smoothstep(.015,.05,k.w);K=mix(K,vec3(1.),ar*.7);L=vec3(.85,.5,1.);mzR=.08;mzM=.35;mzE=K*(.1+.5*pow(max(0.,sin(k.y*50.+uT*1.4)),16.));}
+            else if(uZ.y<2.5){K=vec3(1.,.53,.1);L=vec3(1.,.62,.12);mzR=.17+.12*n;mzM=.6;mzE=vec3(1.,.5,.08)*(.16+.55*smoothstep(.93,1.,sin(y*5.-uT*1.5+n*1.4)));}
+            ${Object.values(STYLES).map((s) => `else if(abs(uZ.y-${s.id}.)<.5){${s.bras.k}}`).join('')}else if(uZ.y>4.5){K=vec3(.002,.002,.005);mzR=.75;mzM=0.;float f=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));vec3 pk=vB*58.+vec3(0.,uT*.35,0.);float h=hz(floor(pk));
+              mzE=vec3(.85,.9,1.)*step(.9,h)*(1.-smoothstep(.06,.24,length(fract(pk)-.5)))*(.6+.6*sin(uT*2.+h*70.))+mix(vec3(1.,.42,.1),vec3(1.,.9,.7),pow(max(f,0.),5.))*pow(max(f,0.),3.)*1.5;L=mix(vec3(1.,.36,.06),vec3(1.,.84,.5),n)*2.6;}
+            else if(uZ.y>3.5){K=mix(vec3(.74,.79,.82)*(.86+.18*k.x),vec3(.045,.06,.075),step(.8,k.x));L=vec3(.1,1.,.6);mzR=.14;mzM=.03;mzE=vec3(.1,1.,.62)*(1.-smoothstep(.0008,.0034,k.w))*(1.1+.9*smoothstep(.9,1.,sin(y*7.-uT*3.1416)));bord*=.25;}
+            else{K=mix(vec3(.01,.05,.2),vec3(.02,.24,.5),bz(vB*9.+vec3(0.,-uT*.25,0.)));L=vec3(.2,.85,1.);float li=abs(bz(vB*22.+vec3(0.,-uT*.5,uT*.2))-.5);mzR=.1;mzM=.2;mzE=vec3(.15,.75,1.)*(1.-smoothstep(0.,.05,li))*.55;vec3 pk=vB*62.+vec3(0.,-uT*2.2,0.);mzE+=vec3(.6,1.,1.)*step(.9,hz(floor(pk)))*(1.-smoothstep(.1,.3,length(fract(pk)-.5)))*1.2;}
+`,
+];
 /* Matière : corps en vinyle brillant, vêtements mats. Coutures, lacets, visière et yeux sont calculés au pixel, donc nets de près. */
 function paint({ shell, sub, boot = '#ffffff', accent, pat = 0, metal = 0.04, o = 0, g = 0 }) {
   const m = new THREE.MeshPhysicalMaterial({ roughness: metal > 0.5 ? 0.2 : 0.26, metalness: metal, clearcoat: 1, clearcoatRoughness: 0.17, emissive: '#000' }), // prettier-ignore
@@ -701,23 +735,20 @@ function paint({ shell, sub, boot = '#ffffff', accent, pat = 0, metal = 0.04, o 
       .replace(
         '#include <common>',
         '#include <common>\nuniform float uMain,uO;' +
-          '\nuniform vec3 uZ;attribute float ed;attribute float pid;varying float vE;varying float vI;varying vec3 vB;varying vec3 vN0;',
+          '\nuniform vec3 uZ;attribute float ed;attribute float pid;varying float vE;varying float vI;varying vec3 vB;varying vec3 vN0;' +
+          TETE_V,
       )
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 pD=position;if(pid>3.4&&pid<3.5)pD=vec3(.2,.87,0.)+(position-vec3(.2,.87,0.))*(100.*mix(.8,1.,uMain));')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 transformed=pD;
 vE=ed;vI=pid;vB=pD;vN0=normal;
-          if(uZ.x>.01&&abs(position.x)>.13&&((pid>1.5&&pid<3.5)||(pid>18.9&&pid<19.1&&position.y>.8))&&position.y<1.4){
-            float dz=position.y-.75+(position.x<0.?.05:0.);
-            if(uO>6.5)dz=(position.y-.72)*${MAIN};
-            transformed+=normal*(.0065+.0025*sin(position.y*70.+position.z*90.+uZ.y*2.))*(uO>6.5?.4:1.)*smoothstep(uZ.x+.03,uZ.x-.09,dz); // la matière a une épaisseur
-          }`);
+${SOMMET(REST.haR.elements[13])}`);
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
-        uniform float uMain;uniform vec4 uOpt;uniform vec2 uOptR;uniform vec3 uA,uB,uC,uK;uniform float uP,uO,uG,uF,uT;uniform vec3 uZ;varying float vE;varying float vI;varying vec3 vB;varying vec3 vN0;
-        float glow=0.,glass=0.,cloth=0.,mz=0.,mzR=.2,mzM=0.;vec3 mzE=vec3(0.),plN=vec3(0.);
+        uniform float uMain;uniform vec4 uOpt;uniform vec2 uOptR;uniform vec3 uA,uB,uC,uK;uniform float uP,uO,uG,uF,uT;uniform vec3 uZ;varying float vE;varying float vI;varying vec3 vB;varying vec3 vN0;varying vec4 vM;varying float vK;
+        float mzH=0.;float glow=0.,glass=0.,cloth=0.,mz=0.,mzR=.2,mzM=0.;vec3 mzE=vec3(0.),plN=vec3(0.);
         float hz(vec3 p){p=fract(p*vec3(.1031,.103,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
         float bz(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hz(i),hz(i+vec3(1,0,0)),f.x),mix(hz(i+vec3(0,1,0)),hz(i+vec3(1,1,0)),f.x),f.y),mix(mix(hz(i+vec3(0,0,1)),hz(i+vec3(1,0,1)),f.x),mix(hz(i+vec3(0,1,1)),hz(i+vec3(1,1,1)),f.x),f.y),f.z);}
         // cristal : la cellule la plus proche donne une facette, l'écart à la suivante donne l'arête
@@ -905,51 +936,8 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
             C=mix(C,uK,glow);
             }
           }
-          /* Surcouche mythique : la matière de l'arme part des mains et monte jusqu'au milieu du biceps. Son bord n'est jamais droit :
-             éclats de cristal, coulures d'or ou éclaboussures. Le reste de la tenue, et la couleur d'équipe, ne changent pas. */
-          bool fig=uO>6.5;
-          if(uZ.x>.01&&(id==3||(fig&&id==19&&vI<19.1&&abs(x)>.13&&y>.8&&y<1.)||((id==2||id==10||(id==11&&y<1.2))&&abs(x)>.13))&&y<1.42){
-            // main seule : le même dessin, resserré pour tenir entre le bout des doigts et la coupure du poignet
-            vec3 vL=vB;float yL=y,xL=x,sL=fig?${MAIN}:1.;vec3 vB=vec3(sign(xL)*.2+(xL-sign(xL)*.2)*sL,fig?.75+(yL-.72)*sL:yL,vL.z*sL);float x=vB.x,y=vB.y;
-            vec3 uL=uZ,uZ=vec3(uL.x+(fig?max(0.,uL.x-.42)*1.6:0.),uL.yz); // dernier palier : la main entière
-            float cote=sign(x),an=atan(x-.2*cote,vB.z),d=y-.75+(x<0.?.05:0.),e,e0,n=bz(vB*vec3(26.,20.,26.));
-            vec2 ro=vec2(cos(an),sin(an));vec4 k=vec4(0.);
-            if(uZ.y<1.5){ // éclats : la frontière suit les facettes, quelques-unes se détachent devant
-              k=cz(vB*24.+vec3(0.,0.,3.));e=uZ.x-d+(k.x-.5)*.23;
-              e=min(e,k.w*.06-.0016+step(.02,e-.06));e0=e;
-            }else if(uZ.y<2.5){ // coulures : de longues langues inégales, et des gouttes en avant
-              float la=bz(vec3(ro*2.6,y*2.2+cote*5.)),fi=bz(vec3(ro*5.5,y*1.5+9.));
-              e=uZ.x-d+(la-.5)*.24+pow(fi,2.5)*.2-.045;e0=e;
-              float go=length(fract(vec2(an*2.6,y*15.))-.5-(vec2(hz(vec3(floor(vec2(an*2.6,y*15.)),2.)),hz(vec3(floor(vec2(an*2.6,y*15.)),5.)))-.5)*.5);
-              float hg=hz(vec3(floor(vec2(an*2.6,y*15.)),8.));
-              e=max(e,(.1+.13*hg-go)*.05-step(e,-.13)-step(hg,.45)); // gouttes
-            }${Object.values(STYLES).map((s) => `else if(abs(uZ.y-${s.id}.)<.5){${s.bras.e}}`).join('')}else if(uZ.y>4.5){ // ombre : elle monte en langues qui brûlent au bord
-              float la=bz(vec3(ro*2.8,y*5.-uT*.55))*.65+bz(vec3(ro*7.,y*13.-uT*1.2))*.35;
-              e=uZ.x-d+(la-.5)*.3;e0=-1.;
-            }else if(uZ.y>3.5){ // tuiles de céramique : elles se posent une à une
-              vec2 g=vec2(an/6.2832*8.,y*25.);g.x+=.5*mod(floor(g.y),2.);vec2 c=floor(g),f=abs(fract(g)-.5);float yc=(c.y+.5)/25.-.75+(x<0.?.05:0.);
-              c.x=mod(c.x,8.);k.x=hz(vec3(c,cote+3.));k.w=min((.5-f.x)*.037,(.5-f.y)*.04);
-              e0=uZ.x-yc+(k.x-.5)*.24;e=min(e0,.05)*.3;e0=-1.;
-            }else{ // éclaboussures : une vague qui tourne autour du bras, et des gouttelettes
-              e=uZ.x-d+.055*sin(an*2.+y*17.+uT*1.1)+(bz(vec3(ro*3.,y*9.-uT*.25))-.5)*.2;e0=e;
-              vec3 pg=vB*34.;float bg=length(fract(pg)-.5),hg=hz(floor(pg));
-              e=max(e,(.26+.2*hg-bg)*.03-step(e,-.12)-step(hz(floor(pg)+3.),.62));
-            }
-            float w=fwidth(e)+1e-5;
-            mz=smoothstep(-w,w,e);
-            // le bord : une lèvre brillante au-dessus, une ombre portée juste en dessous
-            float bord=smoothstep(.016,0.,e)*mz,omb=smoothstep(-.014,0.,e0)*(1.-mz);
-            C*=1.-.45*omb;
-            vec3 K,L;
-            if(uZ.y<1.5){float a=k.x*.8+k.y*.3+uT*.03+abs(dot(normalize(vNormal),normalize(vViewPosition)))*.7;K=vec3(.7,.72,.92)+vec3(.3,.27,.1)*cos(6.2832*(a+vec3(.02,.36,.6)));K*=K*(.6+.55*k.z);float ar=1.-smoothstep(.015,.05,k.w);K=mix(K,vec3(1.),ar*.7);L=vec3(.85,.5,1.);mzR=.08;mzM=.35;mzE=K*(.1+.5*pow(max(0.,sin(k.y*50.+uT*1.4)),16.));}
-            else if(uZ.y<2.5){K=vec3(1.,.53,.1);L=vec3(1.,.62,.12);mzR=.17+.12*n;mzM=.6;mzE=vec3(1.,.5,.08)*(.16+.55*smoothstep(.93,1.,sin(y*5.-uT*1.5+n*1.4)));}
-            ${Object.values(STYLES).map((s) => `else if(abs(uZ.y-${s.id}.)<.5){${s.bras.k}}`).join('')}else if(uZ.y>4.5){K=vec3(.002,.002,.005);mzR=.75;mzM=0.;float f=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));vec3 pk=vB*58.+vec3(0.,uT*.35,0.);float h=hz(floor(pk));
-              mzE=vec3(.85,.9,1.)*step(.9,h)*(1.-smoothstep(.06,.24,length(fract(pk)-.5)))*(.6+.6*sin(uT*2.+h*70.))+mix(vec3(1.,.42,.1),vec3(1.,.9,.7),pow(max(f,0.),5.))*pow(max(f,0.),3.)*1.5;L=mix(vec3(1.,.36,.06),vec3(1.,.84,.5),n)*2.6;}
-            else if(uZ.y>3.5){K=mix(vec3(.74,.79,.82)*(.86+.18*k.x),vec3(.045,.06,.075),step(.8,k.x));L=vec3(.1,1.,.6);mzR=.14;mzM=.03;mzE=vec3(.1,1.,.62)*(1.-smoothstep(.0008,.0034,k.w))*(1.1+.9*smoothstep(.9,1.,sin(y*7.-uT*3.1416)));bord*=.25;}
-            else{K=mix(vec3(.01,.05,.2),vec3(.02,.24,.5),bz(vB*9.+vec3(0.,-uT*.25,0.)));L=vec3(.2,.85,1.);float li=abs(bz(vB*22.+vec3(0.,-uT*.5,uT*.2))-.5);mzR=.1;mzM=.2;mzE=vec3(.15,.75,1.)*(1.-smoothstep(0.,.05,li))*.55;vec3 pk=vB*62.+vec3(0.,-uT*2.2,0.);mzE+=vec3(.6,1.,1.)*step(.9,hz(floor(pk)))*(1.-smoothstep(.1,.3,length(fract(pk)-.5)))*1.2;}
-            C=mix(C,K,mz);mzE=(mzE*mz+L*bord*.85)*(fig?mix(.75,.5,step(.5,uF)):1.);mzM*=mz;
-            cloth*=1.-mz;
-          }
+          /* Surcouche mythique : la matière de l'arme gagne les mains, du bout des doigts au poignet (effets-mains.js). */
+          ${PIXEL(ANCIENS[0], ANCIENS[1])}
           diffuseColor.rgb=C;
         }`,
       )
@@ -957,7 +945,7 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
         '#include <roughnessmap_fragment>',
         '#include <roughnessmap_fragment>\nroughnessFactor=mix(mix(mix(roughnessFactor,.78,cloth),.12,glass),mzR,mz);',
       )
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif(uO>5.5&&uO<6.5)normal=normalize(normal+plN*(1.-mz));')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif(uO>5.5&&uO<6.5&&mz<.5)normal=normalize(normal+plN*(1.-mz));\n' + RELIEF)
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor*(1.-cloth),mzM,mz);')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat*=1.-cloth*.94;')
       .replace(
@@ -967,25 +955,9 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
          totalEmissiveRadiance+=(diffuseColor.rgb*.75+.1)*pow(max(f,0.),2.6)*mix(.5,.22,cloth)*(1.-glass*.6)+diffuseColor.rgb*.07*(1.-cloth)+uK*glow*.75+mzE;}`,
       );
   };
-  m.customProgramCacheKey = () => 'corps13';
+  m.customProgramCacheKey = () => 'corps-mains1';
   m.userData.U = U;
   return m;
-}
-/* Fait gagner ou reculer la matière de l'arme sur les bras. stade : -1 rien, puis 0 à 3. L'arme rangée, elle reflue. */
-const GAGNE = [0.13, 0.27, 0.42, 0.56], // main, avant-bras, coude, milieu du biceps ; sur une main seule (figurine) : bouts des doigts, phalanges, dos, main entière
-  MATIERE = { prisme: 1, dorure: 2, abysse: 3, contretemps: 4, ultime: 5, ...Object.fromEntries(Object.entries(STYLES).map(([n, s]) => [n, s.id])) };
-export function contamine(A, style, stade, dt) {
-  const z = A.userData.U.uZ.value,
-    on = style && stade >= 0 && !(A.userData.U.uO.value === { contretemps: 4, papier: 6 }[style]), // la tenue de la collection est déjà faite de cette matière
-    m = MATIERE[style] || 0;
-  if (!on && z.x <= 0) return;
-  if (on && z.y !== m) {
-    // autre matière : l'ancienne se retire d'abord
-    if (z.x > 0.05 && z.y) return void (z.x = Math.max(0, z.x - dt * 1.6));
-    z.y = m;
-  }
-  const but = on ? GAGNE[stade] : 0;
-  z.x += Math.max(-dt * 0.9, Math.min(dt * 0.42, but - z.x));
 }
 export function makeBody(root, bones, look) {
   const A = paint(look),
