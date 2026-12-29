@@ -4,7 +4,7 @@
    tout dépend de l'avancement du geste. Repère de l'arme, en mètres : la main droite à l'origine, l'avant vers -z. */
 import * as THREE from 'three';
 import { ENSEIGNE } from './exclusives.js';
-import { rapproche } from './recharges.js';
+import { fond, rapproche, tire } from './recharges.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)),
   sm = (t) => ((t = cl(t)), t * t * (3 - 2 * t)),
@@ -185,7 +185,7 @@ const OS = ['head', 'chest', 'pelvis', 'faL', 'faR', 'uaL', 'uaR', 'thL', 'thR',
 // repères de la recharge à chargeur, comme dans legendes.js
 const base = (d) => {
   const maison = V(0, ...d.mag0), M0 = V(...d.magB).add(maison).add(V(-0.056, -0.018, 0)), b = [M0.x, M0.y, M0.z]; // prettier-ignore
-  return { maison, M0, b, en: (x, y, z) => [b[0] + x, b[1] + y, b[2] + z] };
+  return { maison, M0, b, en: (x, y, z) => [b[0] + x, b[1] + y, b[2] + z - (d.magB[2] > 0 ? 0.3 * y : 0)] };
 };
 // l'ancien chargeur s'en va (copie), v de 0 à 1
 const jette = (c, d, v, dx, dy, dz, rx, ry, rz) => {
@@ -216,7 +216,8 @@ export const STYLES = {
         serre = sm(part(u, 0, 0.09)) * (1 - sm(part(u, 0.87, 0.99))),
         puits = sm(part(u, 0.06, 0.12)) * (1 - sm(part(u, 0.44, 0.52))),
         coin = sm(part(u, 0.68, 0.74)) * (1 - sm(part(u, 0.81, 0.87)));
-      return { p, o: u < 0.05 || u > 0.46 ? 1 : 1 - 0.7 * cloche(u, 0.05, 0.12, 0.3, 0.46), mag: maison.clone().add(V(0, -0.125 * y, 0.02 * y)), voir: u < 0.05 || u > 0.24, me: u < 0.1 ? 1 : Math.max(0.05, sort(part(u, 0.25, 0.36))), choc: 0.9 * bosse(u, 0.04, 0.14) + 1.3 * bosse(u, 0.385, 0.5) + 0.8 * bosse(u, vide ? 0.575 : 9, vide ? 0.68 : 10), tire: Math.max(vide ? sm(part(u, 0.54, 0.58)) * (1 - sm(part(u, 0.585, 0.605))) : 0, 0.32 * sm(part(u, 0.7, 0.74)) * (1 - sm(part(u, 0.79, 0.82)))), ouvert: vide && u < 0.56 ? 1 : 0, tour: 0, roule: 0, ...rapproche(serre, puits, coin, bosse(u, 0.03, 0.14)) }; // prettier-ignore
+      const T = fond(0.54, 0.58), N_ = (q) => 0.32 * sm(part(q, 0.7, 0.74)) * (1 - sm(part(q, 0.79, 0.82))); // prettier-ignore
+      return { p, tenu: [{ s: 'mag', a: 0.36, b: 0.45, fond: 0.41 }, ...(vide ? [tire('gliss', 0.54, 0.58, d, T)] : []), tire('bout', 0.7, 0.82, d, N_)], o: u < 0.05 || u > 0.46 ? 1 : 1 - 0.7 * cloche(u, 0.05, 0.12, 0.3, 0.46), mag: maison.clone().add(V(0, -0.125 * y, 0.02 * y)), voir: u < 0.05 || u > 0.24, me: u < 0.1 ? 1 : Math.max(0.05, sort(part(u, 0.25, 0.36))), choc: 0.9 * bosse(u, 0.04, 0.14) + 1.3 * bosse(u, 0.385, 0.5) + 0.8 * bosse(u, vide ? 0.575 : 9, vide ? 0.68 : 10), tire: Math.max(vide && u > 0.54 ? T(u) * (1 - sm(part(u, 0.585, 0.605))) : 0, N_(u)), ouvert: vide && u < 0.58 ? 1 : 0, tour: 0, roule: 0, ...rapproche(serre, puits, coin, bosse(u, 0.03, 0.14)) }; // prettier-ignore
     },
     effets({ I, C, u, v, insp, nage, d, rl, n }) {
       if (u < 0 && insp >= 0) {
@@ -328,7 +329,7 @@ export const STYLES = {
         k = 1 - sm(part(u, 0.36, 0.5));
       const mr = [-0.3 * k, 0, -2.5 * k], B = V(...d.magB), at = p.clone().sub(M0).add(maison); // prettier-ignore
       if (tient) at.add(B).sub(B.clone().applyEuler(new THREE.Euler(...mr)));
-      return { p, o: cloche(u, 0.63, 0.69, 0.78, 0.86), mag: tient ? at : null, mr: tient ? mr : null, voir: u < 0.04 || u > 0.29, me: u < 0.2 ? 1 : 0.1 + 0.9 * sort(part(u, 0.29, 0.33)), choc: 0.6 * bosse(u, 0.02, 0.12) + 1.1 * bosse(u, 0.285, 0.4) + 1.3 * bosse(u, 0.56, 0.7) + 0.4 * bosse(u, 0.69, 0.78), tire: 0, ouvert: vide && u < 0.7 ? 1 : 0, tour: 0, roule: -0.55 * bosse(u, 0, 0.2) }; // prettier-ignore
+      return { p, tenu: [{ s: 'mag', a: 0.3, b: 0.62, fond: 0.585 }], o: cloche(u, 0.63, 0.69, 0.78, 0.86), mag: tient ? at : null, mr: tient ? mr : null, voir: u < 0.04 || u > 0.29, me: u < 0.2 ? 1 : 0.1 + 0.9 * sort(part(u, 0.29, 0.33)), choc: 0.6 * bosse(u, 0.02, 0.12) + 1.1 * bosse(u, 0.285, 0.4) + 1.3 * bosse(u, 0.56, 0.7) + 0.4 * bosse(u, 0.69, 0.78), tire: 0, ouvert: vide && u < 0.7 ? 1 : 0, tour: 0, roule: -0.55 * bosse(u, 0, 0.2) }; // prettier-ignore
     },
     effets({ I, C, u, insp, nage, d, rl, n }) {
       for (let i = 0; i < n; i++) rien(I, i);
@@ -693,7 +694,7 @@ export const STYLES = {
         k = 1 - sm(part(u, 0.38, 0.5));
       const mr = [0, 0, -0.9 * k], B = V(...d.magB), at = p.clone().sub(M0).add(maison); // prettier-ignore
       if (tient) at.add(B).sub(B.clone().applyEuler(new THREE.Euler(...mr)));
-      return { p, o: m.short ? sm(part(u, 0.64, 0.78)) : 0, mag: tient ? at : null, mr: tient ? mr : null, voir: u < 0.05 || u > 0.3, me: u < 0.2 ? 1 : 0.1 + 0.9 * sort(part(u, 0.3, 0.42)), choc: 0.5 * bosse(u, 0.03, 0.12) + 1.1 * bosse(u, 0.56, 0.7), tire: 0, ouvert: vide && u < 0.72 ? 1 : 0, tour: 0, roule: 0.35 * bosse(u, 0, 0.18) }; // prettier-ignore
+      return { p, tenu: [{ s: 'mag', a: 0.31, b: 0.62, fond: 0.585 }], o: m.short ? sm(part(u, 0.64, 0.78)) : 0, mag: tient ? at : null, mr: tient ? mr : null, voir: u < 0.05 || u > 0.3, me: u < 0.2 ? 1 : 0.1 + 0.9 * sort(part(u, 0.3, 0.42)), choc: 0.5 * bosse(u, 0.03, 0.12) + 1.1 * bosse(u, 0.56, 0.7), tire: 0, ouvert: vide && u < 0.72 ? 1 : 0, tour: 0, roule: 0.35 * bosse(u, 0, 0.18) }; // prettier-ignore
     },
     effets({ I, C, u, v, insp, nage, d, rl, n }) {
       if (u < 0) {
