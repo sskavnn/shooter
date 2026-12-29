@@ -212,14 +212,17 @@ function flou(g, u, n, a, dt) {
   F.m.visible = vu > 0.01;
   F.m.geometry.attributes.position.needsUpdate = F.m.geometry.attributes.a.needsUpdate = true;
 }
-const HAUT = V(0, S, -C);
+const HAUT = V(0, S, -C),
+  PINCE = V(0.031, 0.096, -0.031);
 export function anime(g, u, n, a, os = null, dt = 0) {
   if (os) {
     const [A, H] = ANCRE[n];
     g.position.copy(H);
     if (a.glis) (g.position.y += 0.03 * a.glis, (g.position.z += 0.016 * a.glis)); // le papillon roule vers le bout des doigts
-    g.position.x += 0.013 * (a.hors || 0); // en moulinet, elle quitte la paume juste assez pour tourner devant
+    if (n === 2) g.position.x += 0.013 * (a.hors || 0); // le papillon quitte la paume juste assez pour tourner devant
     g.position.applyQuaternion(os.quaternion).add(os.position).sub(_c.copy(A).applyQuaternion(g.quaternion));
+    // en moulinet, le manche glisse entre le pouce et l'index, et c'est là qu'il tourne
+    if (n !== 2 && a.hors) g.position.lerp(_x.copy(PINCE).applyQuaternion(os.quaternion).add(os.position).sub(_c.copy(PIV[n]).applyQuaternion(g.quaternion)), sm(a.hors));
   }
   if (u.lumF !== u.fin) ((u.lumF = u.fin), (u.lum = null), u.flou?.teint(g));
   u.lum ||= (() => { const s = new Set(); g.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.emissiveIntensity > 0.5 && m.emissive?.getHex()) s.add(m); }); return [...s].map((m) => [m, m.emissiveIntensity]); })(); // prettier-ignore
@@ -549,8 +552,14 @@ export function vie(m, eq, insp, vif, run = 0, coup = -1, n = 0, da = 0) {
     s = cl(eq / SORTIE),
     t = insp,
     bat = (b) => ((a.man = b.man), (a.lam = b.lam), (a.tour = b.tour || 0), (a.roul += b.roul), (a.hors = b.hors ?? 0.35 * b.vol), (a.glis = b.glis || 0), (a.air = b.air || 0), (a.d = [T, b.main || 'vol', b.vol]), b.glis != null && b.vol > 0.9 && ((a.d = [b.main, 'panier', 0]), (a.vague = (i) => (i ? efface(b, i) : 0))), (a.viv = 1 + 1.4 * b.vol)),
-    // moulinet : la main s'ouvre à plat avant que l'arme ne tourne, et se referme juste après
-    volte = (k) => ((a.hors = k), (a.d = [T, 'volte', k]), (a.viv = 1 + 0.8 * k)),
+    /* moulinet : le manche passe du poing au bout des doigts, tourne pincé entre le pouce et l'index, et revient dans la paume.
+       le pouce se lève le temps que le manche ou la lame passe devant lui */
+    volte = (k) => {
+      a.hors = k;
+      a.d = [T, 'moulin', k];
+      a.viv = 1 + 1.4 * k;
+      if (k > 0.95) ((a.d = ['moulin', 'volte', 0]), (a.vague = (i) => (i ? 0 : 0.6 * sm((Math.abs(Math.sin(a.tour + 0.31)) - 0.86) / 0.12))));
+    },
     // la griffe passe du poing à l'index tendu : les autres doigts s'ouvrent, puis se replient
     glisse = (k) => ((a.libre = k), (a.d = k > 0.02 && k < 0.55 ? [T, 'ouverte', 1] : [T, 'axe', k >= 0.55 ? 1 : 0]), (a.viv = 1.5));
   if (m === 0) {
@@ -616,6 +625,7 @@ export function vie(m, eq, insp, vif, run = 0, coup = -1, n = 0, da = 0) {
       volte(Math.max(sm((t - 1.26) / 0.14) * (1 - sm((t - 2.02) / 0.12)), sm((t - 2.28) / 0.1) * (1 - sm((t - 2.82) / 0.1))));
       const x = cl((t - 2.34) / 0.5);
       a.air = 0.17 * 4 * x * (1 - x);
+      if (a.air > 0.01) ((a.d = ['moulin', 'ouverte', 1]), (a.vague = null)); // lancé pour de bon : la main s'ouvre, puis le rattrape
       a.eclat = bos(t, 2.4, 0.9);
       // la gauche s'écarte, puis accompagne la reprise
       a.g = ['repos', 'ouverte', sm((t - 2.1) / 0.3) * (1 - sm((t - 3.1) / 0.4))];
