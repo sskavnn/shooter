@@ -540,10 +540,11 @@ const S0 = {
   win: () => play('gagne', { g: 0.8, dry: 1 }),
   fail: () => play('perdu', { g: 0.8, dry: 1 }),
   tick: () => play('tic', { g: 0.9, dry: 1 }),
+  clac: (v = 1) => play('pist_vide', { g: 0.42 * v, r: 1.5 * vary(0.06), send: 0.08 }), // les manches du papillon
   pop: () => play('clic_ui', { g: 0.9, dry: 1 }),
 };
 const FAM = {
-  vArm: ['inspect', 'pistolet', 'fusil', 'pompe', 'sniper', 'bolt', 'enemy', 'boltAt', 'reload', 'reloadAt', 'draw', 'dry'],
+  vArm: ['clac', 'inspect', 'pistolet', 'fusil', 'pompe', 'sniper', 'bolt', 'enemy', 'boltAt', 'reload', 'reloadAt', 'draw', 'dry'],
   vMov: ['step', 'stepAt', 'landAt', 'slideAt', 'land', 'woosh', 'slide', 'cloth', 'swing'],
   vImp: ['butt', 'hit', 'head', 'kill', 'steel', 'wall', 'hurt', 'glass', 'whiz', 'tink'],
   vUi: ['lock', 'bt', 'btOff', 'gate', 'win', 'fail', 'tick', 'pop'],

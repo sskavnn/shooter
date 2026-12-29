@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LAME, NOMS as LAMES, DUREE as LINSP, CLACS, geste as gesteLame, axes as axesLame, vie as vieLame, trainee, vitrine } from './lame.js';
 import { C, COVER, DEF, NETDEF, TUNE, WEAPONS, arme as armeDe, PRESETS, POMPE_HEAD, ZONE, NBOTS, NIVEAUX, falloff, gerbe, kitOk } from './config.js';
 import { createCerveaux } from './bots.js';
 import { createCarnet } from './carnet.js';
@@ -216,11 +217,14 @@ function wear() {
     Ph.unrag(pm);
     trash(pm);
   } else {
-    P.kit = STASH.kit();
+    P.avecL = voulLame();
+    P.kit = kitVoulu(P.avecL);
     P.lw = P.kit[1];
   }
   P.m = pm = makeMan(scene, { accent: '#19c3e6', ...SKINS[X.skin] });
   pm.fins = STASH.fins();
+  pm.lame = !!P.lame;
+  metLame();
   majLv();
   setTimeout(() => WEAPONS.forEach((_, i) => legDe(pm, i))); // sons des légendaires chargés d'avance
   setKit(pm, P.kit, P.lw);
@@ -228,17 +232,32 @@ function wear() {
 }
 // équipement choisi dans les options : tout de suite hors combat, sinon au prochain retour en jeu
 function takeKit(now) {
-  const k = STASH.kit();
-  if (String(k) === String(P.kit)) return;
+  const L = voulLame(),
+    k = kitVoulu(L);
+  metLame();
+  if (String(k) === String(P.kit) && L === !!P.avecL) return;
   if (!now && NET.live && P.st !== 'dead') return feed('Nouvel équipement au prochain retour en jeu');
   P.kit = k;
+  P.avecL = L;
   if (!k.includes(P.lw)) P.lw = k[1];
-  if (!k.includes(P.w)) {
+  if ((P.lame && !L) || !k.includes(P.w)) {
+    P.lame = pm.lame = false;
     P.w = P.lw;
     P.rel = P.chT = 0;
   }
   setKit(pm, k, P.lw);
   setGun(pm, WEAPONS[P.w]);
+}
+/* Arme de mêlée : choisie dans l'équipement, elle prend la deuxième place d'arme longue ; le pistolet reste.
+   Pour l'instant, hors des parties en ligne : la deuxième arme longue revient dès qu'on en rejoint une. */
+let enLigne = () => false;
+const voulLame = () => STASH.lame().on && !enLigne(),
+  kitVoulu = (L) => (L ? [0, STASH.kit()[1]] : STASH.kit());
+function metLame() {
+  const { m, f } = STASH.lame();
+  if (pm.lameN !== m) ((P.lamT = 0), (P.lamI = -1));
+  pm.lameN = m;
+  pm.lameF = f;
 }
 const trash = (m) => {
   scene.remove(m.root);
@@ -418,7 +437,16 @@ function takeShots() {
       continue;
     }
     const g = makeGun(WEAPONS[o.w].id, o.f, true, o.mod),
-      [d, z, y] = SHOT[o.w + o.mod];
+      lam = o.w === 0 && o.mod > 3;
+    let [d, z, y] = SHOT[lam ? 0 : o.w + o.mod];
+    if (lam) {
+      vitrine(g, o.mod - 4);
+      const b = new THREE.Box3().setFromObject(g),
+        s = b.getSize(V());
+      y = (b.min.y + b.max.y) / 2;
+      z = (b.min.z + b.max.z) / 2;
+      d = Math.max(s.z / 0.86, s.y / 0.4);
+    }
     thumbs.sc.background.set(FINISH[o.f]?.secret ? '#000000' : '#d9f1fd');
     thumbs.sc.add(g);
     thumbs.cam.position.set(d * 0.97, y + d * 0.16, z - d * 0.2);
@@ -466,12 +494,19 @@ const STASH = createStash({
     P.ammo = P.ammo.map((n, w) => (av[w] === wpnA(w) ? n : map ? Math.min(n, wpnA(w).mag) : wpnA(w).mag));
     majLv();
     WEAPONS.forEach((_, i) => legDe(pm, i));
-    if (showGun && !started && P.kit.includes(STASH.weapon())) P.w = STASH.weapon();
+    metLame();
+    if (showGun && !started) {
+      const w = STASH.weapon();
+      P.lame = pm.lame = w === WEAPONS.length; // l'onglet Mêlée : la lame en main
+      if (P.lame) P.w = 0;
+      else if (P.kit.includes(w)) P.w = w;
+    }
     setKit(pm, P.kit, P.lw);
     setGun(pm, WEAPONS[P.w]);
     NET.setSkin();
   },
   onKit: () => takeKit(),
+  onMel: () => takeKit(),
 });
 X.permis = (s) => !s.col || (s.col === 'secret' ? STASH.aSecret() : STASH.aCollection(s.col));
 X.cache = (s) => s.col === 'secret' && !STASH.aSecret(); // ni nom, ni couleurs, ni essai avant de l'avoir
@@ -524,7 +559,7 @@ let M0 = false,
   started = false,
   scoped = false;
 // Les touches arrivent ici déjà traduites : le jeu ne connaît que les noms d'origine (voir prefs.js)
-const ACT = new Set(['Space', 'Tab', 'ShiftLeft', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyF', 'KeyC', 'KeyR', 'KeyQ', 'KeyX', 'KeyZ', 'KeyT', 'KeyV', 'KeyG', 'KeyB', 'KeyY', 'Digit1', 'Digit2', 'Digit3', 'WheelUp', 'WheelDown']); // prettier-ignore
+const ACT = new Set(['Space', 'Tab', 'ShiftLeft', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyF', 'KeyC', 'KeyR', 'KeyQ', 'KeyX', 'KeyZ', 'KeyT', 'KeyV', 'KeyG', 'KeyB', 'KeyY', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'WheelUp', 'WheelDown']); // prettier-ignore
 function press(c, again) {
   if (c === 'Tab') {
     if (NET.on) tabHeld = true;
@@ -536,9 +571,14 @@ function press(c, again) {
     if (REEL?.on) return REEL.next();
     if (watching()) return NET.nextSpec();
     M0 = M0p = true;
-  } else if (c === 'Mouse2') M2 = X.aimToggle ? !M2 : true;
-  else if (c === 'WheelDown' || c === 'WheelUp') {
-    if (!again) swap(P.kit[(P.kit.indexOf(P.w) + (c === 'WheelDown' ? 1 : 2)) % 3]);
+  } else if (c === 'Mouse2') {
+    if (P.lame) again || hit.add('Dash');
+    else M2 = X.aimToggle ? !M2 : true;
+  } else if (c === 'WheelDown' || c === 'WheelUp') {
+    if (!again) {
+      const i = ((P.lame ? 2 : P.kit.indexOf(P.w)) + (c === 'WheelDown' ? 1 : 2)) % 3;
+      P.avecL && i === 2 ? swap(0, true) : swap(P.kit[i]);
+    }
   } else {
     if (!again) hit.add(c);
     K[c] = true;
@@ -775,6 +815,7 @@ const SEG = {
   land: ['Au sol', '#ffe066'],
   getup: ['Relevé', '#cfe6f2'],
   slide: ['Glissade', '#8fe04a'],
+  dash: ['Dash', '#5fe3ff'],
   roll: ['Roulade', '#ffe066'],
   lroll: ['Roulade au sol', '#ffe066'],
   vault: ['Franchissement', '#8fe04a'],
@@ -1449,6 +1490,15 @@ function player(dt, pd) {
         swap(i);
       } else if (P.kit[i] != null) swap(P.kit[i]);
     }
+  if (!NPC) {
+    // la lame : pour l'instant un essai, hors des parties en ligne
+    if (!!P.avecL !== voulLame() || (P.lame && !P.avecL)) takeKit(true);
+    if (P.lame && !P.avecL) ((P.lame = pm.lame = false), setGun(pm, WEAPONS[P.w]));
+    if (hit.has('Digit4')) NET.on ? feed('La mêlée est à l’essai : hors ligne seulement') : prendLame();
+    if (P.avecL && hit.has('Digit3')) (hit.delete('Digit3'), swap(0, true));
+    lameTick(dt);
+    if (P.lame && hit.has('KeyX')) (hit.delete('KeyX'), (M0p = true));
+  }
   if (hit.has('KeyR')) reload();
   // appui gauche / droite gardé un court instant, pour enchaîner les roulades au sol
   P.lrQT = (P.lrQT || 0) - dt;
@@ -1478,7 +1528,7 @@ function player(dt, pd) {
   if (!NPC) {
     const calme = P.st === 'move' && P.g && P.rel <= 0 && P.melT >= 1 && !M2 && !M0 && hsp() < 7 && P.hurtT > 0.3 && !(P.combat > 0.4 && P.cd > 0);
     if (P.insp >= 0 && (!calme || (P.insp += dt / P.inspT) >= 1)) P.insp = -1;
-    if (hit.has('KeyY') && calme && !(P.insp >= 0)) {
+    if (hit.has('KeyY') && calme && !P.lame && !(P.insp >= 0)) {
       const l = mythe(pm, P.w, 5);
       P.insp = 0;
       P.inspT = INSP(l);
@@ -1501,6 +1551,12 @@ function player(dt, pd) {
     S.swing();
   }
   if (P.melT < 1) NPC ? (P.melT += pd / MEL) : melee(pd);
+  if (!NPC) {
+    P.daC = Math.max(0, (P.daC || 0) - pd);
+    P.lamT = (P.lamT || 0) + pd;
+    P.lentT = Math.max(0, (P.lentT || 0) - pd);
+    if (hit.has('Dash') && P.lame && dash(dir, wl, f)) return;
+  }
   const jump = hit.has('KeyE'),
     crouch = hit.has('KeyC'),
     dive = hit.has('Space');
@@ -2225,6 +2281,32 @@ function player(dt, pd) {
       }
       return;
     }
+    case 'dash': {
+      const D = P.dash,
+        v = LAME.long / LAME.dash;
+      setH(1.8);
+      P.v.x = D.x * v;
+      P.v.z = D.z * v;
+      if (D.sol && P.g) grav();
+      else P.v.y = D.y * v;
+      const x = P.p.x,
+        z = P.p.z,
+        n = Math.max(1, Math.ceil((v * pd) / 0.22)); // par petits pas : jamais à travers un mur fin
+      let pris = false;
+      for (let i = 0; i < n && !pris; i++) {
+        move(P, pd / n);
+        pris = P.v.x * D.x + P.v.z * D.z < v * 0.35;
+        if (!pris) ((P.v.x = D.x * v), (P.v.z = D.z * v));
+      }
+      D.d += Math.hypot(P.p.x - x, P.p.z - z);
+      if (P.t >= LAME.dash || pris) {
+        setHs(pris ? 2 : cl(D.v, C.sprint, 11));
+        if (!pris) ((P.v.x = D.x * cl(D.v, C.sprint, 11)), (P.v.z = D.z * cl(D.v, C.sprint, 11)));
+        P.v.y = P.g ? P.v.y : cl(P.v.y * 0.22, -2, 4);
+        go('move');
+      }
+      return;
+    }
     case 'slide': {
       const h = hsp(),
         tc = P.slideTo;
@@ -2589,7 +2671,7 @@ function player(dt, pd) {
         ? C.crouch
         : M2
           ? wpn().walk
-          : Math.min((sprint ? C.sprint * (1 + C.flowMax * (P.flow || 0)) : C.run) * omni, P.melT < 0.52 && !P.kick ? C.meleeRun : 99)); // un coup de crosse casse la course
+          : Math.min((sprint ? C.sprint * (1 + C.flowMax * (P.flow || 0)) : C.run) * omni, P.melT < 0.52 && !P.kick ? C.meleeRun : 99) * (P.lame ? (P.lentT > 0 ? LAME.lent : LAME.vite) : 1)); // un coup de crosse casse la course
   if (P.g) {
     const a = C.accel * pd;
     let gx = w.x * top,
@@ -2842,6 +2924,7 @@ const acog = (m) => !!modDe(m?.fins?.[4], 3) && !FINISH[m.fins[3]]?.modele;
 // champ dans le viseur : l'ACOG grossit toujours autant, quel que soit le champ de vision réglé
 const champLun = (m) => (acog(m) ? (Math.atan(Math.tan((X.fov * Math.PI) / 360) / WEAPONS[3].acog) * 360) / Math.PI : WEAPONS[3].scope);
 const legDe = (m, w) => {
+  if (w === 0 && m?.lame) return undefined;
   const l = FINISH[m?.fins?.[w]]?.leg;
   if (l) A.legendes();
   return l;
@@ -2857,7 +2940,9 @@ function majLv() {
   pm.lv = STASH.lv();
 }
 // l'arme avec les valeurs du modèle porté
-const wpnA = (w) => armeDe(w, modEff(pm?.fins, w)),
+const ARME_LAME = { ...WEAPONS[0], name: 'Lame', mag: 1, sil: true, draw: 0.2, lame: true },
+  ARMES_LAME = LAMES.map((name) => ({ ...ARME_LAME, name })),
+  wpnA = (w) => (w === 0 && pm?.lame ? ARMES_LAME[pm.lameN || 0] : armeDe(w, modEff(pm?.fins, w))),
   wpnM = (b, w) => (b.npc ? WEAPONS[w] : armeDe(w, modEff(b.m?.fins, w))),
   pleins = () => WEAPONS.map((_, w) => wpnA(w).mag),
   wpn = () => wpnA(P.w),
@@ -2867,23 +2952,38 @@ let gerR = 60,
   wallN = 0;
 // une décharge de pompe dans un mur : trois impacts suffisent à l'oreille
 const wallSnd = (e, d) => wallN++ < 3 && heard(e, () => S.wall(d));
-function swap(i) {
-  if (i === P.w) return;
+function swap(i, lam = false) {
+  if (i === P.w && lam === !!P.lame) return;
+  if (lam) M2 = false;
+  if (i === P.w) {
+    // pistolet et lame partagent la même main : l'un sort quand l'autre rentre
+    P.lame = pm.lame = lam;
+    P.rel = 0;
+    P.cd = wpn().draw;
+    P.lamT = 0;
+    setGun(pm, WEAPONS[i]);
+    S.draw(legDe(pm, i));
+    return;
+  }
   if (P.st === 'hang' && !WEAPONS[i].short) return feed('Suspendu : pistolet seulement');
   P.hgW = 0;
   // changer d'arme ne fait pas sauter le temps de chambrage : il reprend au retour
   P.wait[P.w] = P.chT ? Math.max(0, P.cd) : 0;
   const T = drawTime(wpnA(i), wpn(), wpnA(P.lw));
   if (!WEAPONS[i].short) P.lw = i;
+  P.lame = pm.lame = lam;
+  P.lamT = 0;
   P.w = i;
   P.rel = 0;
   P.cd = T + (P.wait[i] || 0);
   P.chT = P.wait[i] ? P.cd : 0;
   setGun(pm, WEAPONS[i], undefined, T);
+  setKit(pm, P.kit, P.lw); // la lame rangée, c'est de nouveau le pistolet qui se voit à la cuisse
   S.draw(legDe(pm, i));
 }
 function reload() {
   const w = wpn();
+  if (w.lame) return;
   if (w.single || P.rel > 0 || P.ammo[P.w] >= w.mag) return;
   if (P.st === 'hang') return feed('Suspendu : impossible de recharger');
   P.rel = 1;
@@ -2940,7 +3040,120 @@ function trace(o, d, max, from) {
   }
   return res;
 }
-/* Coup de crosse : cône devant soi, 70 cm au-delà du corps. Mortel, mais pas à travers un mur ni derrière un couvert haut. */
+// raccourci : l'arme de mêlée en main, prise au passage si elle ne fait pas encore partie de l'équipement
+function prendLame() {
+  if (!P.avecL) {
+    STASH.poseLame({ on: 1 });
+    takeKit(true);
+    toast(LAMES[pm.lameN], 'À la place de ta deuxième arme longue. Le reste se règle dans Équipement');
+  }
+  swap(0, true);
+}
+// inspecter : la touche tenue fait tourner le geste en boucle ; bouger vite, frapper ou être touché l'arrête
+function lameTick(dt) {
+  if (!P.lame) return void (P.lamI = -1);
+  const calme = P.st === 'move' && P.g && P.lamU >= 1 && hsp() < 7 && P.hurtT > 0.3;
+  if (hit.has('KeyY') && calme && !(P.lamI >= 0)) ((P.lamI = 0), (P.combat = 0), S.cloth());
+  if (!(P.lamI >= 0)) return;
+  for (const c of CLACS[pm.lameN || 0]) if (P.lamI < c && P.lamI + dt >= c) S.clac();
+  if (!calme || M0) P.lamI = -1;
+  else if ((P.lamI += dt) >= LINSP[pm.lameN]) P.lamI = K.KeyY ? P.lamI - LINSP[pm.lameN] : -1;
+}
+/* Dash de la lame : cinq mètres dans la direction tenue, au sol comme en l'air. En l'air et vers l'avant, le regard donne la pente. */
+function dash(dir, wl, f) {
+  if (P.daC > 0 || !['move', 'slide', 'wallrun', 'vault', 'dive', 'roll', 'flip', 'corner', 'barre'].includes(P.st)) return false;
+  if (P.st === 'dive' || P.st === 'slide' || P.st === 'roll') {
+    // couché ou plié : il faut la place de se déplier
+    if (!free(P.p.x, P.p.y + 0.02, P.p.z, 1.2)) return false;
+  }
+  const av = dir.x * f.x + dir.z * f.z;
+  if (P.st === 'wallrun' && P.wn) {
+    const o = dir.x * P.wn.x + dir.z * P.wn.z;
+    if (o < 0.1) {
+      const x = dir.x + P.wn.x * (0.1 - o), z = dir.z + P.wn.z * (0.1 - o), l = Math.hypot(x, z) || 1; // prettier-ignore
+      dir = { x: x / l, z: z / l };
+    }
+    P.wrCd = 0.35;
+  }
+  const y = P.g || av < 0.5 ? 0 : cl(Math.sin(pitch), -0.5, 0.42),
+    h = Math.sqrt(1 - y * y);
+  P.dash = { x: dir.x * h, z: dir.z * h, y, sol: P.g, v: hsp(), d: 0 };
+  P.dd = dir;
+  P.daC = LAME.charge;
+  P.crouch = P.inCov = false;
+  P.over = P.skip = P.leapT = P.lift = P.slideTo = null;
+  P.wd = false;
+  P.vs = 0;
+  P.wj = Math.max(0, (P.wj || 0) - 1); // il rend un rebond : on repart d'un mur après l'avoir traversé
+  go('dash');
+  P.combat = Math.max(P.combat, 1);
+  punch = -5; // le champ de vision s'ouvre d'un coup
+  fig('dash', 0.3);
+  S.woosh();
+  S.swing();
+  Fx.dust(P.p, 8, 1.6);
+  return true;
+}
+/* Coup de lame : une fois par cible et par geste, à travers personne ni aucun mur. */
+const lamHit = new Set();
+let ruban = null;
+// dans le dos : il regarde du même côté que celui qui frappe, et l'attaquant est bien derrière lui
+const deDos = (b, a = P, g = fwd(b.yaw || 0)) => {
+  const x = b.p.x - a.p.x,
+    z = b.p.z - a.p.z,
+    l = Math.hypot(x, z) || 1;
+  return (g.x * x + g.z * z) / l > C.meleeDos;
+};
+function coupLame(pd) {
+  const u0 = P.lamU ?? 9;
+  P.lamU = u0 + pd / LAME.coup;
+  P.lamK = (P.lamK || 0) + ((u0 < 0.7 || P.st === 'dash' ? 1 : 0) - (P.lamK || 0)) * (1 - Math.exp(-(u0 < 0.7 ? 45 : 9) * pd));
+  if (!P.lame) return void (P.lamU = 9);
+  P.lamQ = Math.max(0, (P.lamQ || 0) - pd);
+  if (M0p) P.lamQ = 0.18; // un clic donné un peu tôt n'est pas perdu
+  if (P.lamQ > 0 && P.cd <= 0 && !['dead', 'mantle', 'over', 'hang', 'wheel', 'wallclimb'].includes(P.st)) {
+    P.lamQ = 0;
+    P.lamN = (P.lamT2 > 0 ? P.lamN + 1 : 0) || 0; // enchaînés, les coups alternent
+    P.lamT2 = 1;
+    P.lamU = 0;
+    P.cd = LAME.repos;
+    P.combat = Math.max(P.combat, 1.2);
+    lamHit.clear();
+    P.lamV = false;
+    S.swing();
+  }
+  P.lamT2 = Math.max(0, (P.lamT2 || 0) - pd);
+  const u = P.lamU;
+  if (u0 < 0.75 && u >= 0.75 && !lamHit.size && !P.lamV) P.lentT = LAME.rate; // dans le vide : on le paie
+  if (u < LAME.de || u0 > LAME.a) return;
+  const f = fwd(yaw),
+    o = V(P.p.x, P.p.y + P.h * 0.72, P.p.z),
+    cosA = Math.cos((LAME.angle * Math.PI) / 180);
+  for (const q of trace(o, f, R + LAME.portee, P).glass || []) (breakGlass(q, f[q.ax], true), (P.lamV = true));
+  for (const b of bots) {
+    if (!b.alive || pal(b) || lamHit.has(b)) continue;
+    let best = null,
+      bd = R + LAME.portee;
+    for (const s of b.sph) {
+      const c = s[0],
+        d = c.distanceTo(o) - s[1],
+        x = c.x - o.x,
+        z = c.z - o.z,
+        l = Math.hypot(x, z);
+      if (d < bd && (l < 0.25 || (x * f.x + z * f.z) / l > cosA) && los(o, c)) ((bd = d), (best = s));
+    }
+    if (!best) continue;
+    lamHit.add(b);
+    S.butt();
+    shake = Math.max(shake, 0.4);
+    const sd = P.lamN & 1 ? 1 : -1,
+      r = rgt(yaw),
+      s = { d: V(f.x + r.x * sd * 0.8, 0.1, f.z + r.z * sd * 0.8).normalize(), wp: wpn(), wid: 'lame', dmg: C.meleeFace, gone: 0, melee: true, lame: true, dos: deDos(b) };
+    (b.npc ? hitNpc : b.net ? hitNet : hitBot)(b, s, best[2] === 'head' ? 'head' : 'body', best[0].clone());
+    if (!b.alive) P.daC = 0; // une élimination rend le dash
+  }
+}
+/* Coup de crosse : cône devant soi, 70 cm au-delà du corps. Deux coups de face, un seul dans le dos, mais pas à travers un mur ni derrière un couvert haut. */
 const MEL = 0.5,
   melHit = new Set();
 function melee(dt) {
@@ -2969,7 +3182,7 @@ function melee(dt) {
     melHit.add(b);
     S.butt();
     shake = Math.max(shake, 0.35);
-    const s = { d: f.clone(), wp: wpn(), wid: 'crosse', dmg: 200, gone: 0, melee: true };
+    const s = { d: f.clone(), wp: wpn(), wid: 'crosse', dmg: C.meleeFace, gone: 0, melee: true, dos: deDos(b) };
     (b.npc ? hitNpc : b.net ? hitNet : hitBot)(b, s, best[2] === 'head' ? 'head' : 'body', best[0].clone());
   }
 }
@@ -3635,7 +3848,11 @@ function delBots(zone) {
     }
 }
 const styleNow = () =>
-  P.melT < 1
+  P.st === 'dash' || (P.lame && P.daC > LAME.charge - 0.6)
+    ? 'coup de lame en dash'
+    : P.lame && P.lamU < 1
+    ? 'coup de lame'
+    : P.melT < 1
     ? P.kick
       ? 'coup de pied sauté'
       : 'coup de crosse'
@@ -3655,7 +3872,7 @@ const styleNow = () =>
                 ? 'plein saut'
                 : null;
 function reward(name, head, st, net) {
-  STASH.kill({ net, head, fig: !!st, w: P.w });
+  STASH.kill({ net, head, fig: !!st, w: P.lame ? -1 : P.w }); // la lame ne fait pas monter la finition du pistolet
   P.hp = Math.min(100, P.hp + C.killHeal);
   if (C.btOn) P.adr = Math.min(100, P.adr + (st ? C.adrStyle : C.adrKill));
   HUD.style(name, { head, fig: st });
@@ -3676,7 +3893,9 @@ function touche(b, s, part, e, d, oneTap) {
   num(
     e,
     s.melee
-      ? 'Crosse'
+      ? s.dos
+        ? 'Dans le dos'
+        : String(Math.round(d))
       : oneTap
         ? part === 'head'
           ? 'Tête'
@@ -3697,8 +3916,8 @@ function hitNet(b, s, part, e) {
   }
   if (!b.alive || !NET.fight() || b.away) return Fx.burst(e, 4, '#f0a070', 2);
   const z = ZONE[part],
-    oneTap = s.melee || s.wp.one || (part === 'head' && headTap(s, b)),
-    d = oneTap ? 200 : s.dmg * falloff(s.wp, s.gone) * z.k;
+    oneTap = s.melee ? s.dos : s.wp.one || (part === 'head' && headTap(s, b)),
+    d = oneTap ? 200 : s.melee ? s.dmg : s.dmg * falloff(s.wp, s.gone) * z.k;
   if (part === 'head' && !oneTap) knock(b.m, s.d);
   else flinch(b.m, s.d, part === 'head' ? 1.3 : 0.8, part);
   b.hitD = s.d.clone();
@@ -3720,7 +3939,7 @@ function hitNet(b, s, part, e) {
   NET.hit(b.id, d, part, WEAPONS.indexOf(s.wp), s.d);
 }
 // force de l'impact qui emporte le corps à la mort, selon l'arme
-const RAGK = { pistolet: 0.9, fusil: 1, pompe: 1.35, sniper: 1.6 };
+const RAGK = { pistolet: 0.9, lame: 1.2, fusil: 1, pompe: 1.35, sniper: 1.6 };
 // élimination : la vue se resserre d'un coup puis revient, avec un léger roulis ; la visée ne bouge pas
 function feelKill(head) {
   punch = Math.max(punch, head ? 3.4 : 2.2);
@@ -3730,8 +3949,8 @@ function feelKill(head) {
 function hitBot(b, s, part, e) {
   if (!b.alive) return;
   const z = ZONE[part],
-    oneTap = s.melee || s.wp.one || (part === 'head' && headTap(s, b)),
-    d = oneTap ? Math.max(100, b.hp) : s.dmg * falloff(s.wp, s.gone) * z.k;
+    oneTap = s.melee ? s.dos : s.wp.one || (part === 'head' && headTap(s, b)),
+    d = oneTap ? Math.max(100, b.hp) : s.melee ? s.dmg : s.dmg * falloff(s.wp, s.gone) * z.k;
   if (b.hp >= 100) {
     b.t0 = now;
     b.nh = 0;
@@ -3750,7 +3969,7 @@ function hitBot(b, s, part, e) {
   feelKill(part === 'head');
   Ph.ragdoll(b.m, { x: b.v.x * 0.6, y: 0, z: b.v.z * 0.6 }, s.d, part, RAGK[s.wid] ?? 1);
   if (!s.melee) finit(b, pm, P.w);
-  STASH.eveille(P.w, 0);
+  if (!P.lame) STASH.eveille(P.w, 0);
   b.resp = 1.8;
   feed(b.name + ' · ' + (b.nh > 1 ? fr(now - b.t0, 2) + ' s, ' : '') + b.nh + (b.nh > 1 ? ' impacts' : ' impact'), 'good');
 }
@@ -3972,13 +4191,14 @@ function crosseBot(b) {
   if (d > R * 2 + C.meleeReach + 0.15 || Math.abs(P.p.y - b.p.y) > 1.3 || (d > 0.4 && (-Math.sin(b.yaw) * x - Math.cos(b.yaw) * z) / d < 0.7) || !los(head(b), head(P))) return; // prettier-ignore
   b.melF = true;
   S.butt();
-  hurt(NIVEAUX[arena.dif].tete ? 200 : 55, b, V(x / (d || 1), 0, z / (d || 1)), 'body');
+  // même règle pour eux : seulement dans le dos d'un coup, et jamais aux niveaux où ils ne tuent pas d'une balle
+  hurt(NIVEAUX[arena.dif].tete ? (deDos(P, b, fwd(yaw)) ? 200 : C.meleeFace) : 55, b, V(x / (d || 1), 0, z / (d || 1)), 'body');
 }
 // je touche un bot : l'effet est immédiat, le compte est tenu par celui qui le fait jouer
 function hitNpc(b, s, part, e) {
   if (!b.alive) return Fx.burst(e, 4, '#f0a070', 2);
-  const oneTap = s.melee || s.wp.one || (part === 'head' && headTap(s, b)),
-    d = oneTap ? 200 : s.dmg * falloff(s.wp, s.gone) * ZONE[part].k;
+  const oneTap = s.melee ? s.dos : s.wp.one || (part === 'head' && headTap(s, b)),
+    d = oneTap ? 200 : s.melee ? s.dmg : s.dmg * falloff(s.wp, s.gone) * ZONE[part].k;
   if (part === 'head' && !oneTap) knock(b.m, s.d);
   else flinch(b.m, s.d, part === 'head' ? 1.3 : 0.8, part);
   b.hitD = s.d.clone();
@@ -4426,6 +4646,7 @@ function optique(film) {
   OPT.r.value.set(_oq.x, _oq.y).normalize();
   if (a > 0.4 && _op.z < -0.02) OPT.c.value.set(_op.x, _op.y, _op.z, OEIL.w);
 }
+const _ql = new THREE.Quaternion(), _qm = new THREE.Quaternion(), _vl = new THREE.Vector3(); // prettier-ignore
 function eyeFP(dt) {
   const f = fpv,
     st = P.st,
@@ -4542,7 +4763,7 @@ function eyeFP(dt) {
   }
   /* Au pistolet : toujours une seule main, l'arme longue dans la gauche, comme vu de dos. La main gauche ne se libère que
      pour recharger ou s'accrocher : l'arme longue passe alors dans le dos. */
-  const porte = !long && !!pm.kit && P.rel <= 0 && !(P.insp >= 0) && !FPOFF.has(st) && !['corner', 'barre', 'hang'].includes(st);
+  const porte = !w.lame && !long && !!pm.kit && P.rel <= 0 && !(P.insp >= 0) && !FPOFF.has(st) && !['corner', 'barre', 'hang'].includes(st);
   if (porte) {
     two = 0;
     l.lerp(V(-0.27 + Math.sin(ph) * 0.006 * amp + f.sx * 0.6, -0.335 - Math.abs(Math.cos(ph)) * 0.012 * amp + f.sy * 0.5 + f.vy * 0.8 + Math.sin(f.t * 1.7 + 0.6) * 0.003 - 0.035 * a, 0.37 - 0.02 * a), 1 - run); // prettier-ignore
@@ -4684,6 +4905,81 @@ function eyeFP(dt) {
     o_.y = o_.y * c - x * s;
     u.x += Math.tan(k);
   }
+  if (w.lame) {
+    // la lame : même geste que vu de dehors, posé devant l'œil
+    const da = (f.da = (f.da || 0) + ((st === 'dash' ? 1 : 0) - (f.da || 0)) * (1 - Math.exp(-(st === 'dash' ? 40 : 9) * dt))),
+      G = gesteLame(P.lamU ?? 9, P.lamN || 0, da, null, pm.lameN || 0, (f.vieL = vieLame(pm.lameN || 0, P.lamT || 0, P.lamI ?? -1, P.lamK || 0, run, P.lamU < 1 ? P.lamU : -1, P.lamN || 0, da))),
+      libre = 1 - G.k,
+      e = 1 - sm(P.lamT / 0.17),
+      L = f.vieL,
+      vif = P.lamU < 0.62 || st === 'dash' ? 1 : P.lamI >= 0 ? (pm.lameN === 2 ? 0.5 : 0.12) : 0,
+      vf = (f.lvf = vif > (f.lvf || 0) ? vif : (f.lvf || 0) + (vif - (f.lvf || 0)) * (1 - Math.exp(-7 * dt))),
+      calme = libre * (P.lamI >= 0 ? 0.55 : 1),
+      tt = f.t,
+      R3 = (k, but, w, z) => {
+        const q = (f[k] ||= { x: but.clone(), v: V() }),
+          n = Math.max(1, Math.ceil(dt * 240)),
+          h = Math.min(dt, 0.05) / n;
+        if (P.lamT <= dt * 1.5) (q.x.copy(but), q.v.set(0, 0, 0));
+        for (let i = 0; i < n; i++) (q.v.addScaledVector(q.x, -w * w * h).addScaledVector(but, w * w * h).multiplyScalar(Math.exp(-2 * z * w * h)), q.x.addScaledVector(q.v, h));
+        return q.x;
+      };
+    // la main : elle flotte sur un huit, balance avec le pas, et tourne à contresens de l'arme qui vole
+    o_.set(G.o.x + (Math.sin(ph) * 0.013 * amp + f.sx) * libre - R_ * 0.03 * run * libre + 0.0055 * Math.sin(tt * 0.95) * calme + 0.013 * Math.cos(L.orb) * L.orbK, G.o.y + (f.sy + f.vy - Math.abs(Math.sin(ph)) * 0.015 * amp - (pm.land || 0) * 0.05 + R_ * 0.03 * run) * libre + 0.005 * Math.sin(tt * 1.9 + 0.6) * calme - 0.34 * bas + 0.013 * Math.sin(L.orb) * L.orbK, G.o.z + R_ * 0.05 * run * libre);
+    L3(o_, 0.26, -0.55, 0.25, e);
+    o_.copy(R3('lo', o_, mix(27, 88, vf), 0.78));
+    /* Le poignet : une vraie rotation qui a du poids. Il vise sa pose, la pointe de l'arme traîne quand la main accélère
+       et passe devant quand elle freine. Au repos il respire et roule, jamais tout à fait immobile. */
+    const Q_ = G.q.clone(),
+      A_ = axesLame(Q_),
+      tq = (ax, a) => Q_.premultiply(_ql.setFromAxisAngle(ax, a));
+    tq(A_.y, L.roul + calme * (0.075 * Math.sin(tt * 0.95 - 0.7) + 0.03 * Math.sin(tt * 2.3)) + libre * amp * 0.075 * Math.sin(ph - 0.8));
+    tq(V(1, 0, 0), calme * 0.05 * Math.sin(tt * 1.9 - 0.4) + 0.16 * Math.sin(L.orb + 0.9) * L.orbK - f.sy * libre + (pm.land || 0) * 0.35 * libre);
+    tq(V(0, 1, 0), calme * 0.045 * Math.sin(tt * 0.95 + 0.9) + 0.16 * Math.cos(L.orb + 0.9) * L.orbK - f.sx * 1.5 * libre);
+    if (run > 0.003) (tq(V(0, 0, 1), -0.3 * run * libre + R_ * 0.1 * run * libre), tq(V(1, 0, 0), -(0.22 + 0.12 * R_) * run * libre));
+    const q = (f.lq4 ||= { x: Q_.clone(), v: V(), p: f.lo.v.clone(), a: V() });
+    if (P.lamT <= dt * 1.5) (q.x.copy(Q_), q.v.set(0, 0, 0), q.p.copy(f.lo.v), q.a.set(0, 0, 0));
+    if (dt > 0) q.a.lerp(f.lo.v.clone().sub(q.p).divideScalar(dt), 1 - Math.exp(-55 * dt));
+    q.p.copy(f.lo.v);
+    {
+      const w = mix(17, 62, vf),
+        z = mix(0.52, 0.68, vf),
+        n = Math.max(1, Math.ceil(dt * 240)),
+        h = Math.min(dt, 0.05) / n,
+        bout = axesLame(q.x).b.multiplyScalar((pm.lameN || 0) < 2 ? -1 : 1),
+        tr = bout.cross(q.a.clone().multiplyScalar(-1)).multiplyScalar(mix(13, 7, vf)).clampLength(0, 0.42 * w * w);
+      for (let i = 0; i < n; i++) {
+        _ql.copy(Q_).multiply(_qm.copy(q.x).invert());
+        if (_ql.w < 0) _ql.set(-_ql.x, -_ql.y, -_ql.z, -_ql.w);
+        const s = Math.hypot(_ql.x, _ql.y, _ql.z),
+          k = s > 1e-6 ? (2 * Math.atan2(s, _ql.w)) / s : 2;
+        q.v.x += (_ql.x * k * w * w + tr.x) * h;
+        q.v.y += (_ql.y * k * w * w + tr.y) * h;
+        q.v.z += (_ql.z * k * w * w + tr.z) * h;
+        q.v.multiplyScalar(Math.exp(-2 * z * w * h));
+        const m = q.v.length();
+        if (m > 1e-6) q.x.premultiply(_ql.setFromAxisAngle(_vl.copy(q.v).divideScalar(m), m * h)).normalize();
+      }
+      const F = axesLame(q.x);
+      g.copy(F.g);
+      u.copy(F.h);
+    }
+    // la gauche : vivante, en contrepoids ; en course elle pompe comme d'habitude
+    const G_ = f.vieL.lh,
+      lx = V(G_.o.x + Math.sin(ph + 0.6) * 0.012 * amp + f.sx * 0.7, G_.o.y - Math.abs(Math.cos(ph)) * 0.013 * amp + f.sy * 0.6 + f.vy * 0.9 + Math.sin(f.t * 1.55 + 1) * 0.0045 - 0.3 * bas - (pm.land || 0) * 0.05, G_.o.z + Math.sin(f.t * 1.1) * 0.003);
+    if (run > 0.003) lx.lerp(l, run);
+    if (!['vault', 'mantle', 'over', 'corner', 'barre', 'hang', 'wheel', 'wallclimb'].includes(st)) {
+      l.copy(R3('ll', lx, mix(24, 60, vf), 0.7));
+      // son poignet respire aussi, décalé de l'autre
+      const ty = G_.y.clone(),
+        tp = G_.p.clone(),
+        k = V(0, 0, 1).multiplyScalar(0.07 * Math.sin(tt * 0.95 + 2.2) + 0.06 * amp * Math.sin(ph + 2.4)).add(V(1, 0, 0).multiplyScalar(0.075 * Math.sin(tt * 1.3 + 0.8) - f.vy * 1.5)).addScaledVector(ty, 0.1 * Math.sin(tt * 0.8 + 1)),
+        m = k.length();
+      if (m > 1e-5) (k.divideScalar(m), ty.applyAxisAngle(k, m), tp.applyAxisAngle(k, m));
+      f.lq = { y: R3('ly', ty, mix(15, 40, vf), 0.55).clone(), p: R3('lp', tp, mix(15, 40, vf), 0.55).clone() };
+    } else f.lq = null;
+    two = 0;
+  }
   // recul
   o_.z -= f.rz.x * mix(1, 0.62, a);
   o_.y += f.rp.x * 0.05 * (1 - a);
@@ -4706,6 +5002,8 @@ function eyeFP(dt) {
     d: W3(g).normalize(),
     u: W3(u).normalize(),
     lh: W3(l, 1),
+    lame: !!w.lame,
+    lq: w.lame && f.lq ? { y: W3(f.lq.y), p: W3(f.lq.p) } : null,
     vise: a,
     two,
     lg: porte && (!pm.sw || pm.sw.t > pm.sw.T * 0.45) && (pm.f2 ?? 1) < 0.6 && !(pm.tucked > 0.5),
@@ -4719,6 +5017,7 @@ function eyeFP(dt) {
 // ce que fait le personnage en ce moment, tel que l'animation et le réseau le décrivent
 function etat(pd, vue) {
   let mode = P.st;
+  if (mode === 'dash') mode = 'air';
   if (mode === 'move') mode = !P.g && P.coy < 0.02 ? 'air' : P.cover ? 'cover' : 'ground';
   // après le muret, le geste se prolonge en l'air jusqu'à la réception
   if (P.leapT != null) {
@@ -4742,7 +5041,7 @@ function etat(pd, vue) {
     lean: P.lean,
     scare: P.scare || 0,
     tip: P.st === 'dive' && P.near ? 1 - cl(P.t / 0.24, 0, 1) : 0,
-    v: P.v,
+    v: P.st === 'dash' ? { x: P.v.x * 0.35, y: P.v.y * 0.35, z: P.v.z * 0.35 } : P.v,
     mode,
     aimYaw: yaw,
     pitch,
@@ -4790,6 +5089,8 @@ function etat(pd, vue) {
     empty: !wpn().single && P.ammo[P.w] <= 0,
     bolt: wpn().bolt ? P.boltT / BOLT : 0,
     mel: P.melT,
+    lame: P.lame ? { u: P.lamU ?? 9, n: P.lamN || 0, da: P.st === 'dash' ? 1 : 0, m: pm.lameN || 0, insp: P.lamI ?? -1, vie: vieLame(pm.lameN || 0, P.lamT || 0, P.lamI ?? -1, P.lamK || 0, cl((hsp() - 6) / 2.5, 0, 1), P.lamU < 1 ? P.lamU : -1, P.lamN || 0, P.st === 'dash' ? 1 : 0) } : null,
+    dash: P.st === 'dash',
     tuck: mode === 'air' ? P.tuck || 0 : 0,
     sh: P.sh,
   };
@@ -4811,6 +5112,7 @@ function pose(pd) {
   pm.A.userData.U.uF.value = fpv.on ? (['roll', 'lroll', 'flip', 'wheel', 'land', 'over', 'slide', 'mantle', 'wallclimb'].includes(P.st) ? 2 : 1) : 0; // buste et tête effacés, ombre gardée
   // au pistolet, l'arme longue reste dans la main gauche pendant la course, comme vu de dos
   for (const id in pm.guns) if (id !== pm.wid) pm.guns[id][0].visible = (!fpv.on || (!!fpv.s?.lg && pm.at?.[id] === 'L')) && !!pm.kit?.includes(id); // les armes du dos ne passent pas devant l'œil
+  (ruban ||= trainee(scene))(pm.gun[0], !!P.lame && P.lamU >= 0.14 && P.lamU < 0.62, pd, pm.lameN || 0);
   vidange(pm, P.v);
   pSph = hitSpheres(pm);
   tracePas(pm, hsp());
@@ -4953,8 +5255,10 @@ export function tick(dt) {
     }
     const can = peutTirer();
     // Quick scope : un clic donné pendant que la lunette s'ouvre part dès qu'elle est ouverte, pas au jugé
-    let shoot = (w.auto ? M0 : M0p) && can;
-    if (!w.scope || P.blind) {
+    let shoot = !w.lame && (w.auto ? M0 : M0p) && can;
+    if (!NPC) coupLame(pd);
+    if (w.lame) P.rq = 0;
+    else if (!w.scope || P.blind) {
       // un clic donné un rien trop tôt n'est pas perdu
       if (M0p && !w.auto && !can && P.cd < 0.12 && P.rel <= 0) P.rq = 0.13;
       P.rq = Math.max(0, (P.rq || 0) - dt);
@@ -5145,7 +5449,7 @@ function hud(dt) {
   $('#scope').hidden = !scoped;
   $('#scope').classList.toggle('acog', acog(pm));
   HUD.vit({ hp: P.hp, adr: P.adr, on: C.btOn, flow: P.flow > 0.02 ? P.flow : 0, dt });
-  HUD.arm({ kit: P.kit, w: P.w, ammo: P.ammo, rel: P.rel, dt });
+  HUD.arm({ kit: P.kit, w: P.w, ammo: P.ammo, rel: P.rel, dt, dash: P.lame ? P.daC / LAME.charge : null, lame: !!P.avecL });
   HUD.ret({
     on: up,
     btU: P.bt / (P.btD || 1),
@@ -5658,6 +5962,7 @@ function netShot(b, w, d, list = shots, sp) {
   if (!b.eyes && !W_.sil) Fx.star(mz, mz.distanceTo(cam.position), pal(b) ? '#c8fff4' : '#ffb060', W_.scope ? 0.12 : 0.07);
 }
 let PROFIL = null;
+enLigne = () => !!NET.on;
 const NET = createNet({
   renomme: (a, b) => PROFIL?.nomme(a, b),
   P,
@@ -5767,7 +6072,7 @@ const NET = createNet({
     const a = b.att?.shift(),
       e = a?.e || b.m.b[part === 'head' ? 'head' : 'chest'].position.clone();
     P.adr = Math.min(100, P.adr + C.adrHit);
-    num(e, a?.melee ? 'Crosse' : hp <= 0 && d >= 200 ? (part === 'head' ? 'Tête' : 'Mortel') : part === 'body' ? d : ZONE[part].n + ' ' + d, part === 'head' ? 'crit' : part === 'arm' || part === 'leg' ? 'limb' : '');
+    num(e, a?.melee ? (d >= 200 ? 'Dans le dos' : String(d)) : hp <= 0 && d >= 200 ? (part === 'head' ? 'Tête' : 'Mortel') : part === 'body' ? d : ZONE[part].n + ' ' + d, part === 'head' ? 'crit' : part === 'arm' || part === 'leg' ? 'limb' : '');
     mark(part === 'head' ? 'head' : 'hit');
     part === 'head' ? S.head() : S.hit();
   },

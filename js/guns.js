@@ -97,6 +97,7 @@ const RANG = { pistolet: 0, fusil: 1, pompe: 2, sniper: 3 };
 export const modEff = (fins, w) => (FINISH[fins?.[w]]?.modele ? 0 : (FINISH[fins?.[w]]?.sur?.[w] ?? modDe(fins?.[RANG.sniper + 1], w)));
 const cleDe = (id, fin, mod = 0) => {
   const f = FINISH[fin];
+  if (mod > 3 && id === 'pistolet') return id + (mod + 1); // mêlée : la peinture seulement
   if (f?.modele) return typeof f.modele === 'string' ? id + ':' + f.modele : id + '*';
   const n = f?.sur?.[RANG[id]] ?? mod; // certaines finitions imposent leur modèle
   return (n ? id + (n + 1) : id) + (PLUS[f?.leg] ? '+' + f.leg : '');
@@ -128,8 +129,10 @@ export function finishMats(id, i, petit = false, mod = 0) {
       rub: std('#23292f', 0.86, 0.02), // caoutchouc et polymère mat
       verre: std('#bfeaff', 0.05, 0.1, { transparent: true, opacity: 0.13, depthWrite: false }),
     };
+  if (!i && d.lueur) m.acc = std(d.acc, 0.2, 0, { emissive: d.acc, emissiveIntensity: d.lueur });
   if (f.secret) m.acc = std('#ffd7a0', 0.3, 0, { emissive: '#ffa04a', emissiveIntensity: 2 });
   if (f.verre) m.verre = std(f.verre[0], 0.06, 0.1, { transparent: true, opacity: f.verre[1], depthWrite: false, emissive: f.verre[2], emissiveIntensity: f.verre[3] });
+  if (i && mod > 3 && d.lueur) m.acc = std(f.acc, 0.2, 0, { emissive: f.acc, emissiveIntensity: d.lueur * 0.75 }); // le fil reste lumineux
   if (f.lueur) m.acc = std(f.acc, 0.2, 0, { emissive: f.acc, emissiveIntensity: f.lueur });
   if (f.modele === true) {
     m.acc = std('#5cffc0', 0.3, 0, { emissive: '#12ff9c', emissiveIntensity: 1.5 }); // le cœur de lumière

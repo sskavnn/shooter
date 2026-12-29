@@ -54,8 +54,9 @@ const MD = [
     'corner',
     'barre',
     'over',
+    'dash',
   ],
-  FIG = new Set(['dive', 'wallrun', 'slide', 'vault', 'wheel', 'lroll', 'flip', 'hang', 'wallclimb', 'corner', 'barre', 'over']), // figures qui comptent en Voltige
+  FIG = new Set(['dive', 'wallrun', 'slide', 'vault', 'wheel', 'lroll', 'flip', 'hang', 'wallclimb', 'corner', 'barre', 'over', 'dash']), // figures qui comptent en Voltige
   PARTS = ['arm', 'leg', 'belly', 'body', 'head'],
   RETARD = 65, // chez l'arbitre : le temps que les états arrivent, avant de poser les corps
   SRV = '@', // nom du serveur parmi les expéditeurs
@@ -78,7 +79,7 @@ const SERIE = 6, // secondes entre deux éliminations pour qu'elles se suivent
 const DUR = { pistolet: 22, fusil: 10, pompe: 14, sniper: 16 }, // plus l'arme pardonne, moins elle rapporte
   /* Valeur de chaque figure, d'après de vraies parties : le plongeon et la roulade reviennent quinze fois par minute, la course au
      mur quatre fois, la barre ou le corner swing presque jamais. Plus c'est rare et difficile, plus ça rapporte. */
-  BEAU = { corner: 32, barre: 32, wheel: 30, hang: 28, flip: 26, over: 26, wallrun: 24, walljump: 24, wallclimb: 22, vault: 22, lroll: 20, slide: 18, mantle: 14, dive: 12, air: 10, roll: 6, land: 6 }; // prettier-ignore
+  BEAU = { corner: 32, barre: 32, wheel: 30, hang: 28, flip: 26, over: 26, wallrun: 24, walljump: 24, wallclimb: 22, vault: 22, lroll: 20, slide: 18, mantle: 14, dash: 14, dive: 12, air: 10, roll: 6, land: 6 }; // prettier-ignore
 /* La pirouette : rien sous un demi-tour franc, 4 points pour 180°, 12 pour un tour complet, 16 pour deux ; au sol, 60 %. */
 const TOUR = 1.8, // secondes avant le tir
   pirouette = (d) => (d < 150 ? 0 : 4 + 8 * num((d - 180) / 160, 0, 1) + 4 * num((d - 360) / 360, 0, 1));
@@ -520,7 +521,7 @@ export function createNet(g) {
       r2(P.v.z),
       r3(yaw),
       r3(pitch),
-      dead ? 11 : Math.max(0, MD.indexOf(q.mode)),
+      dead ? 11 : Math.max(0, MD.indexOf(q.dash ? 'dash' : q.mode)),
       fl,
       Math.round(P.hp),
       P.w,
@@ -562,7 +563,7 @@ export function createNet(g) {
       vz: num(a[6], -20, 20),
       yaw: wrap(a[7]),
       pitch: num(a[8], -1.3, 1.3),
-      mode: MD[a[9]] || 'ground',
+      mode: MD[a[9]] === 'dash' ? 'air' : MD[a[9]] || 'ground',
       combat: !!(f & 1),
       blind: !!(f & 2),
       g: !!(f & 4),

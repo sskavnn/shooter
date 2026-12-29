@@ -36,6 +36,8 @@ export const DEF = {
   btManual: 3.5,
   costDive: 25,
   costManual: 50,
+  meleeFace: 60, // crosse, pied ou lame : deux coups de face ou de côté, un seul dans le dos
+  meleeDos: 0.5, // dans le dos jusqu'à 60° de part et d'autre
   meleeReach: 0.7,
   meleeAngle: 38,
   btOn: 1,

@@ -2,8 +2,10 @@
    Ils acceptent toutes les finitions. La visée, le chargeur, la culasse et les prises de main sont au même endroit que sur l'arme
    d'origine : ce qui change dans leur comportement est dans config.js (VARIANTES). Silhouettes redessinées, sans logo ni marquage.
    Repère, en centimètres : f vers l'avant, y vers le haut, l'origine est la main droite. */
+import { MODELES as LAMES, TEINTES } from './lame.js';
 const PI2 = Math.PI * 2;
 export const DEFAUT = {
+  ...TEINTES, // les armes de mêlée (lame.js)
   fusil2: { skin: '#3d434b', sub: '#23272c', acc: '#8f9a94', metal: 0.4, rough: 0.46 },
   fusil3: { skin: '#535a63', sub: '#262a2f', acc: '#ffffff', metal: 0.35, rough: 0.5 },
   pistolet2: { skin: '#4d545d', sub: '#292d33', acc: '#ffffff', metal: 0.5, rough: 0.42 },
@@ -196,6 +198,7 @@ export const REELLES = {
     return { ...chargeur(K, () => { K.ex('sub', [[-0.2, -7.1], [-6, -5.9], [-6.7, -7.3], [-6.3, -7.9], [-0.3, -9.1], [0.2, -8.5]], 3.15, { bev: 0.3 }); K.bx('acc', -4.4, -2.2, -8.1, -7.7, 3.2, { bev: 0.03 }); }) }; // prettier-ignore
   },
   /* Beretta : la glissière est évidée sur le dessus, le canon court à nu entre deux flancs. */
+  ...LAMES,
   pistolet4(K) {
     K.in('slide');
     const arr = [[-1.5, 3.2], [1.5, 3.2], [1.5, 6], [1.05, 7.25], [-1.05, 7.25], [-1.5, 6]]; // prettier-ignore

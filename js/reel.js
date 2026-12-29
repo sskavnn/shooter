@@ -31,7 +31,7 @@ const when = (w, fin) => {
     i = Math.floor(q);
   return T[i] + (T[i + 1] - T[i]) * (q - i);
 };
-const FIGN = { dive: 'en plongeon', wallrun: 'en course au mur', slide: 'en glissade', vault: 'par-dessus l’obstacle', wheel: 'en roue', flip: 'en salto', hang: 'suspendu', corner: 'en corner swing', barre: 'à la barre', lroll: 'en roulade', roll: 'en roulade', over: 'par-dessus le mur', walljump: 'en wall jump', wallclimb: 'en grimpe', mantle: 'en montant', land: 'au sol', air: 'en l’air', cover: 'à couvert' }; // prettier-ignore
+const FIGN = { dash: 'en dash', dive: 'en plongeon', wallrun: 'en course au mur', slide: 'en glissade', vault: 'par-dessus l’obstacle', wheel: 'en roue', flip: 'en salto', hang: 'suspendu', corner: 'en corner swing', barre: 'à la barre', lroll: 'en roulade', roll: 'en roulade', over: 'par-dessus le mur', walljump: 'en wall jump', wallclimb: 'en grimpe', mantle: 'en montant', land: 'au sol', air: 'en l’air', cover: 'à couvert' }; // prettier-ignore
 
 const SERIES = ['', '', 'Doublé', 'Triplé', 'Quadruplé'],
   serieN = (n) => SERIES[n] ?? n + ' éliminations de suite';

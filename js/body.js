@@ -129,7 +129,7 @@ function parts(o, g, lo = 1) {
     ]);
     // la main droite a deux jeux de doigts : refermés sur la poignée, ou ouverts quand l'arme flotte (repliés dans la paume sinon)
     for (const ouverte of k < 0 ? [0, 1] : [1])
-    add(k > 0 ? 3 : ouverte ? 3.45 : 3.25, 0.0064, 0.008, [
+    add(k > 0 ? 3.1 : ouverte ? 3.45 : 3.25, 0.0064, 0.008, [
       ...Z.flatMap((z, i) =>
         !ouverte
           ? i
@@ -653,6 +653,7 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
         {
           int id=int(vI+.5),o=int(uO+.5);
           if(vI>3.15&&vI<3.5&&(vI>3.35)!=(uMain>.45))discard; // doigts droits : refermés ou ouverts
+          if(uMain<-.5&&vI>3.05&&vI<3.5)discard; // mains articulées : les doigts moulés disparaissent (mains.js)
           // à la première personne, le buste, le cou et la tête s'effacent : on voit ses bras, ses jambes, jamais l'intérieur du torse
           if(uF>.5&&(id==1||id==7||id==8||(id==0&&vB.y>1.03)||(id==11&&vB.y>1.15)||(id==3&&vB.y>1.44&&abs(vB.x)<.1)))discard;
           if(uF>.5){${FENETRE}}

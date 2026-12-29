@@ -13,7 +13,7 @@ const decode = (t) => {
     const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));
     // un lien peut être abîmé ou trafiqué : on ne garde que ce qui a la bonne forme (le reste est vérifié par l'inventaire)
     if (o?.v !== 1 || typeof o.i !== 'string' || !/^[a-z0-9]{8,20}$/.test(o.i) || typeof o.p !== 'string' || !Array.isArray(o.inv) || o.inv.length > 400) return null;
-    return { v: 1, i: o.i, p: o.p, n: ent(o.n), inv: o.inv.filter((k) => typeof k === 'string'), c: ent(o.c, 1e7), d: [ent(o.d?.[0], 99) + manque(o.g), ent(o.d?.[1], 99)], g: CADEAUX.length, y: ent(o.y, 99), m: o.m && typeof o.m === 'object' ? o.m : {}, e: Array.isArray(o.e) ? o.e : [], k: o.k, t: ent(o.t, 255), s: ent(o.s, 99) };
+    return { v: 1, i: o.i, p: o.p, n: ent(o.n), inv: o.inv.filter((k) => typeof k === 'string'), c: ent(o.c, 1e7), d: [ent(o.d?.[0], 99) + manque(o.g), ent(o.d?.[1], 99)], g: CADEAUX.length, y: ent(o.y, 99), m: o.m && typeof o.m === 'object' ? o.m : {}, e: Array.isArray(o.e) ? o.e : [], k: o.k, l: o.l, t: ent(o.t, 255), s: ent(o.s, 99) };
   } catch {
     return null;
   }

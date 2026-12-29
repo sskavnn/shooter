@@ -28,6 +28,7 @@ const headIcon = () => {
   return s;
 };
 
+const fr1 = (v) => v.toFixed(1).replace('.', ',');
 export function createHud($, { key, weapons, arme }) {
   const H = {},
     was = new Map(); // n'écrit dans la page que ce qui a changé
@@ -133,15 +134,16 @@ export function createHud($, { key, weapons, arme }) {
   let nameT = 0,
     curW = null,
     lastN = -1;
-  H.arm = ({ kit, w, ammo, rel, dt }) => {
+  H.arm = ({ kit, w, ammo, rel, dt, dash = null, lame = false }) => {
     const W = (arme || ((i) => weapons[i]))(w),
       a = ammo[w];
     if (W !== curW) {
       curW = W;
       nameT = 1.8;
+      sil.style.visibility = W.lame ? 'hidden' : '';
       gun(sil, W.id);
       txt(name, W.name);
-      txt(cap, W.single ? '' : String(W.mag));
+      txt(cap, W.single || W.lame ? '' : String(W.mag));
       pop(main, 'swp');
       tick.replaceChildren(...Array.from({ length: W.mag }, () => el('i')));
       tick.className = 'tick ' + W.id;
@@ -149,20 +151,33 @@ export function createHud($, { key, weapons, arme }) {
     }
     nameT -= dt;
     cls(name, 'v', nameT > 0);
-    txt(n, rel > 0 ? '–' : String(a));
-    cls(am, 'dry', rel <= 0 && a <= Math.max(1, W.mag * 0.25) && !W.single);
+    if (dash == null) txt(n, rel > 0 ? '–' : String(a));
+    cls(am, 'lame', dash != null);
+    if (dash != null) {
+      txt(n, dash > 0 ? fr1(dash * 3) : 'Dash');
+      if (tick.children[0]) ((tick.children[0].className = 'f1'), (tick.children[0].style.cssText = `max-width:none;transform-origin:right;transform:scaleX(${Math.max(0.02, 1 - dash)})`));
+    }
+    if (dash == null) cls(am, 'dry', rel <= 0 && a <= Math.max(1, W.mag * 0.25) && !W.single);
     cls(am, 'rel', rel > 0);
     const shown = rel > 0 ? Math.floor((1 - rel) * W.mag) : a;
-    if (shown !== lastN) {
+    if (dash == null && shown !== lastN) {
       lastN = shown;
       for (let i = 0; i < tick.children.length; i++) tick.children[i].className = i < shown ? 'f1' : '';
     }
+    // la lame prend la place de la deuxième arme longue
+    if (!!R[2].lame !== lame) {
+      R[2].lame = lame;
+      R[2].s.style.visibility = lame ? 'hidden' : '';
+      txt(R[2].k, key('Digit3'));
+      if (lame) (txt(R[2].c, 'Lame'), cls(R[2].r, 'z', false));
+    }
+    if (lame) cls(R[2].r, 'a', dash != null);
     kit.forEach((q, i) => {
       const o = R[i];
       gun(o.s, weapons[q].id);
       txt(o.k, key('Digit' + (i + 1)));
       txt(o.c, String(ammo[q]));
-      cls(o.r, 'a', q === w);
+      cls(o.r, 'a', q === w && !(dash != null && i === 0));
       cls(o.r, 'z', ammo[q] <= 0);
     });
   };

@@ -4,6 +4,7 @@ import { WEAPONS, VARIANTES, LONGS, kitOk } from './config.js';
 import { FINISH, RARITY } from './guns.js';
 import { CHOIX, modDe, modMis } from './reelles.js';
 import { eveil as ouvreScene } from './secret.js';
+import { NOMS as LAMES, DITS as LAMES_D } from './lame.js';
 import { SEUILS, GAINS, niveau, EVEIL, STADES } from './mythe.js';
 export const PRICE = 150,
   COMBO = 7, // secondes pour enchaîner
@@ -12,6 +13,7 @@ export const PRICE = 150,
   PITIE = 30, // caisses ordinaires au plus pour avoir une légendaire ou mieux
   CHANCE = 10; // % de chances d'une arme de collection dans une légendaire garantie : caisse offerte, ou 30e caisse sans rien
 const NW = WEAPONS.length,
+  MEL = NW, // l'onglet de la mêlée, après les quatre armes
   POOL = [1, 2, 3, 4, 5, 6].map((r) => FINISH.map((f, i) => [f, i]).filter(([f]) => f.r === r).map(([, i]) => i)), // prettier-ignore
   cl1 = (v) => Math.max(0, Math.min(1, v)),
   fr = (n) => n.toLocaleString('fr-FR');
@@ -23,7 +25,7 @@ const el = (t, c, x) => {
   if (x != null) e.textContent = x;
   return e;
 };
-export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, musique, perso, solo = () => false }) {
+export function createStash({ store, $, S, feed, onEquip, onKit, onMel, snap, onLv, musique, perso, solo = () => false }) {
   // certaines finitions n'existent que pour une arme
   const va = (w, f) => FINISH[f].arme == null || FINISH[f].arme === w,
     tirage = (r) => { const f = POOL[r - 1][Math.floor(Math.random() * POOL[r - 1].length)]; return { w: FINISH[f].arme ?? Math.floor(Math.random() * NW), f }; }, // prettier-ignore
@@ -36,6 +38,8 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
       return own.has(w + ':' + f) ? f : 0;
     }),
     kit = kitOk(store.get('kit', [0, 1, 2])),
+    // arme de mêlée : portée ou non, le modèle, une finition par modèle
+    mel = melOk(store.get('mel', { m: store.get('lame', 0) })),
     tireur = Math.max(0, Math.min(255, store.get('tireur', 0) | 0)), // modèle choisi pour chaque arme (voir reelles.js)
     // éliminations faites avec chaque légendaire, et celles de la partie en cours
     mait = Object.assign({}, store.get('mait', {})),
@@ -51,6 +55,7 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
     comboN = 0,
     comboT = 0;
   const save = () => {
+      store.set('mel', mel);
       store.set('coins', coins);
       store.set('inv', [...own]);
       store.set('eq', eq);
@@ -60,6 +65,16 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
     },
     // finition à l'essai : en solo seulement, jamais gardée ni montrée aux autres
     Z = { fins: () => [...eq.map((f, w) => (essai?.w === w && solo() ? essai.f : f)), tireur], weapon: () => tabW, kit: () => kit };
+  /* Mêlée : elle porte toutes les finitions qui ne sont que de la peinture. En posséder une sur n'importe quelle arme suffit. */
+  const vaL = (f) => { const q = FINISH[f]; return !!q && !q.secret && q.arme == null; }, // prettier-ignore
+    aL = (f) => !f || (vaL(f) && WEAPONS.some((_, w) => own.has(w + ':' + f))),
+    finL = (m) => (aL(mel.f[m]) ? mel.f[m] : 0);
+  Z.lame = () => ({ on: !!mel.on, m: mel.m, f: essai?.w === MEL && solo() ? essai.f : finL(mel.m) });
+  Z.poseLame = (o) => {
+    Object.assign(mel, o);
+    save();
+    draw();
+  };
 
   // ---------- gagner ----------
   /* Un combo, c'est enchaîner les éliminations avant la fin du chrono. Il multiplie les pièces, jamais la puissance. */
@@ -302,6 +317,14 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
     onEquip();
   };
 
+  const equipL = (f) => {
+    essai = null;
+    mel.f[mel.m] = f;
+    save();
+    draw();
+    onEquip();
+  };
+
   // ---------- écran ----------
   const draw = () => {
     for (const e of document.querySelectorAll('.purse')) e.textContent = fr(coins);
@@ -354,6 +377,33 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
         row.append(q);
       }
     }
+    // mêlée : elle prend la deuxième place, celle de la deuxième arme longue
+    const rm = $('#kitm');
+    rm.textContent = '';
+    [-1, 0, 1, 2, 3].forEach((n) => {
+      const q = el('button', 'kit' + (n < 0 ? ' rien' : ''));
+      if (n >= 0) {
+        const m = el('img');
+        m.alt = '';
+        snap(0, finL(n), (u) => (m.src = u), 4 + n);
+        q.append(m);
+      }
+      q.append(el('b', '', n < 0 ? 'Aucune' : LAMES[n]), el('small', '', n < 0 ? 'Deux armes longues' : LAMES_D[n]));
+      q.setAttribute('aria-pressed', n < 0 ? !mel.on : !!mel.on && mel.m === n);
+      q.onclick = () => {
+        mel.on = n < 0 ? 0 : 1;
+        if (n >= 0) ((mel.m = n), (tabW = MEL));
+        else if (tabW === MEL) tabW = kit[2];
+        essai = null;
+        save();
+        draw();
+        onEquip();
+        onMel?.();
+      };
+      rm.append(q);
+    });
+    $('#kit2').classList.toggle('pris', !!mel.on);
+    $('#kitn').textContent = mel.on ? LAMES[mel.m] + ' à la place de « ' + WEAPONS[kit[2]].name + ' », qui revient dès que tu choisis « Aucune ». Deux coups de face, un seul dans le dos ; clic droit : dash. Hors ligne seulement pour l’instant.' : 'Une arme de mêlée prend la place de ta deuxième arme longue et te donne le dash. Hors ligne seulement pour l’instant.'; // prettier-ignore
     const tabs = $('#gtabs');
     tabs.textContent = '';
     WEAPONS.forEach((w, i) => {
@@ -366,6 +416,16 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
       };
       tabs.append(q);
     });
+    const tm = el('button', '', 'Mêlée');
+    tm.setAttribute('aria-pressed', tabW === MEL);
+    tm.onclick = () => {
+      tabW = MEL;
+      draw();
+      onEquip();
+    };
+    tabs.append(tm);
+    $('#gcount').textContent = own.size + ' sur ' + (aSec() ? TOTAL + NW : TOTAL + ' + ???');
+    if (tabW === MEL) return dessineL();
     // plusieurs modèles par arme : même temps pour éliminer, à peu de chose près, mais un autre caractère
     const mod = $('#gmod'),
       seul = FINISH[Z.fins()[tabW]].modele || FINISH[Z.fins()[tabW]].sur?.[tabW] != null;
@@ -430,13 +490,51 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
       GAINS.forEach((t, i) => u.append(el('li', i < v ? 'ok' : '', t)));
       lvl.append(u);
     }
-    $('#gcount').textContent = own.size + ' sur ' + (aSec() ? TOTAL + NW : TOTAL + ' + ???');
+  };
+  // l'onglet Mêlée : les quatre modèles, puis les finitions
+  const dessineL = () => {
+    const mod = $('#gmod'),
+      box = $('#gfins');
+    $('#gniv').hidden = true;
+    mod.hidden = false;
+    mod.textContent = box.textContent = '';
+    LAMES.forEach((nom, n) => {
+      const q = el('button', 'kit'),
+        m = el('img');
+      m.alt = '';
+      snap(0, n === mel.m ? Z.lame().f : finL(n), (u) => (m.src = u), 4 + n);
+      q.append(m, el('b', '', nom), el('small', '', LAMES_D[n]));
+      q.setAttribute('aria-pressed', mel.m === n);
+      q.onclick = () => {
+        mel.m = n;
+        essai = null;
+        save();
+        draw();
+        onEquip();
+      };
+      mod.append(q);
+    });
+    mod.append(el('p', '', 'Chaque modèle garde sa finition. Une finition gagnée sur n’importe quelle arme marche aussi ici.'));
+    FINISH.map((f, i) => [f, i]).filter(([, i]) => !i || vaL(i)).sort(([a, i], [b, j]) => a.r - b.r || i - j).forEach(([f, i]) => { // prettier-ignore
+      const has = aL(i),
+        libre = solo(),
+        test = libre && essai?.w === MEL && essai.f === i,
+        q = el('button', 'r' + f.r + (has ? '' : ' lock')),
+        m = el('img');
+      m.alt = '';
+      snap(0, i, (u) => (m.src = u), 4 + mel.m);
+      q.append(m, el('b', '', f.n), el('small', '', test ? 'À l’essai, en solo' : has ? RARITY[f.r].n : libre ? RARITY[f.r].n + ' · essayer' : RARITY[f.r].n + ', à gagner'));
+      q.setAttribute('aria-pressed', test || (finL(mel.m) === i && !(libre && essai?.w === MEL)));
+      q.disabled = !has && !libre;
+      q.onclick = () => (has ? equipL(i) : essaie(MEL, i));
+      box.append(q);
+    });
   };
   Z.draw = draw;
   // la bande défile ou la scène secrète est à l'écran : le décor en 3D derrière peut attendre
   Z.occupe = () => (rolling?.file ? 1 : scene ? 2 : 0);
   // profil : tout ce qui appartient au joueur, à emporter ou à recevoir
-  Z.etat = () => ({ t: tireur, n: rev, inv: [...own], c: coins, d: [...dons], g: CADEAUX.length, y: serie, m: { ...mait }, e: [...eq], k: [...kit] });
+  Z.etat = () => ({ t: tireur, n: rev, inv: [...own], c: coins, d: [...dons], g: CADEAUX.length, y: serie, m: { ...mait }, e: [...eq], k: [...kit], l: { ...mel, f: [...mel.f] } });
   Z.pose = (o) => {
     rolling?.stop();
     essai = null;
@@ -450,6 +548,7 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
     eq = eq.map((_, w) => (own.has(w + ':' + (o.e[w] | 0)) ? o.e[w] | 0 : 0));
     kit = kitOk(o.k);
     tireur = o.t | 0;
+    mel = melOk(o.l);
     store.set('tireur', tireur);
     rev = o.n - 1; // l'enregistrement qui suit remet le même numéro
     store.set('cadeau', CADEAUX.length); // les cadeaux manquants ont été ajoutés à la lecture du profil
@@ -468,6 +567,10 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
     draw();
   };
   return Z;
+}
+function melOk(o) {
+  const n = (v, m) => Math.max(0, Math.min(m, Math.floor(+v) || 0));
+  return { on: o?.on ? 1 : 0, m: n(o?.m, 3), f: [0, 1, 2, 3].map((i) => n(o?.f?.[i], FINISH.length - 1)) };
 }
 // finitions annoncées par un autre joueur : quatre petits entiers, sinon rien
 // une finition par arme, puis le modèle du fusil à verrou
