@@ -4869,7 +4869,7 @@ function eyeFP(dt) {
   }
   if (P.insp >= 0) {
     // inspection : l'enchaînement est décrit dans inspecte.js ; les chocs de la main se sentent dans l'arme
-    f.iv = vue(mythe(pm, P.w, 5), P.insp, !long, pm.gun[0].userData.cle);
+    f.iv = vue(mythe(pm, P.w, 5), P.insp, pm.gun[0].userData.cle);
     f.ie = f.iv.e;
     f.iv.c = pm.rcP?.choc || 0;
   } else f.ie = (f.ie || 0) * Math.exp(-16 * dt); // interrompue : elle s'efface au lieu de sauter
