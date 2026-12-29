@@ -3652,11 +3652,12 @@ export function poseMan(m, s, dt) {
     const loin = m.rcK > 0.01 && m.rcP ? V(G0[0], G0[1], G0[2] + pk * 0.085).distanceTo(m.rcP.p) : 0,
       tenue = PR?.L && !m.short ? 1 - m.rcK * sm((loin - 0.012) / 0.1) : 0;
     if (tenue > 0.001) cup.slerp(handQ('L', PR.L.y, PR.L.n, g.quaternion, new THREE.Quaternion()), tenue);
-    if (serre > 0.001) cup.slerp(handQ('L', rec_.prise[0], rec_.prise[1], g.quaternion, new THREE.Quaternion()), rec_.prise[2]);
+    const pr = m.rcK > 0.01 && m.rcP?.prise; // gardée un instant après la recharge, le temps que la main s'en aille
+    if (pr && pr[2] > 0.001) cup.slerp(handQ('L', pr[0], pr[1], g.quaternion, new THREE.Quaternion()), pr[2]);
     if (rec_) {
       // jamais plus vite qu'un vrai poignet, dans le repère de l'arme : pas de main qui se retourne d'un coup
       const loc = _q1.copy(g.quaternion).invert().multiply(cup);
-      if (m.hLr) loc.copy(m.hLr.rotateTowards(loc, 30 * dt));
+      if (m.hLr) loc.copy(m.hLr.rotateTowards(loc, (m.short ? 36 : 30) * dt));
       else m.hLr = loc.clone();
       cup.copy(g.quaternion).multiply(loc);
     } else m.hLr = null;
@@ -3711,13 +3712,26 @@ export function poseMan(m, s, dt) {
       if (G?.dd) D.maj(...G.dd, dt, 1.2);
       else if (bh > 0.02) D.maj(PR.R.main, 'pince', sm(bh * 2), dt, 1.3);
       else D.maj(PR.R.main, m.levD > 0.02 ? 'ouverte' : PR.R.tir, 0, dt, 1.6, (d) => (m.levD > 0.02 ? sm(m.levD) : d === 1 ? presse : 0), 0.12);
-      if (G?.dg) L.maj(...G.dg, dt, rec_ ? 1.9 : 1.2);
+      if (G?.dg) L.maj(...G.dg, dt, rec_ ? 1.9 : 1.2, null, mix(1, 0.12, serre));
       else if (volG || m.levL > 0.02) L.maj(libre, 'ouverte', Math.max(sm(m.levG), sm(m.levL)), dt);
       else if (porteG) L.maj(prises(m.guns[m.lw][0].userData.cle)[FE ? 'L' : 'P'].main, 'repos', 0, dt, 1, null, 0.12);
       else L.maj(libre, PR.L?.main || 'repos', tenue * sm(on), dt, 1.2, null, mix(1, 0.12, tenue * on));
     }
     if (m.mains) for (const q of m.mains) q.me.visible = vifs;
-    if (rec_) tourne(g, rec_.tour || 0, rec_.roule || 0, rec_.mag && (!u.pump || rec_.suit) ? u.mag : null);
+    if (rec_) {
+      const q0 = g.quaternion.clone().invert(),
+        p0 = g.position.clone();
+      tourne(g, rec_.tour || 0, rec_.roule || 0, rec_.mag && (!u.pump || rec_.suit) ? u.mag : null);
+      // l'arme se couche avec le poing qui la tient (poing : l'angle qu'il suit) ; il ne la laisse tourner seule que dans les vrilles
+      const suivi = rec_.tour ? 0 : (rec_.poing ?? rec_.roule ?? 0);
+      if (suivi) {
+        const g1 = { quaternion: q0.clone().invert(), position: p0.clone() };
+        tourne(g1, 0, suivi, null);
+        const dq = g1.quaternion.clone().multiply(q0);
+        B.haR.position.sub(p0).applyQuaternion(dq).add(g1.position);
+        B.haR.quaternion.premultiply(dq);
+      }
+    }
     else if (bu && u.cle.startsWith('sniper2')) tourne(g, 0, verrouM40(bu)); // M40A3 : sa propre façon de manœuvrer le verrou
     const leg = s.lame ? undefined : FINISH[u.fin]?.leg; // sur une lame, une légendaire n'est que sa peinture
     const code = m.lv?.[WID.indexOf(m.wid)] || 0,
