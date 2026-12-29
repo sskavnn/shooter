@@ -5,9 +5,10 @@ import { makeGun, paintGun, FINISH, modDe } from './guns.js';
 import { geste, effets, tourne } from './legendes.js';
 import { creeMain } from './mains.js';
 import { geste as gesteLame, vie as vieLame, anime as animeLame, PORTEES, CALMES, GARDES_T } from './lame.js';
-import { recharge, verrouM40 } from './recharges.js';
+import { recharge } from './recharges.js';
 import { prises, APPOINT } from './prises.js';
 import { vue, gestes } from './inspecte.js';
+import { mainVerrou } from './inspections.js';
 import { STYLES } from './styles.js';
 import { ornements, eclate, nivDe, stadeDe } from './mythe.js';
 import { vit } from './contretemps.js';
@@ -3759,6 +3760,9 @@ export function poseMan(m, s, dt) {
   const GU = m.gun[0].userData,
     style = FINISH[GU.fin]?.leg,
     rl = s.reload > 0 ? recharge(m, 1 - s.reload, !!s.empty, prise(m), style && ((q, o) => geste(style, m, q, !!s.empty, o))) : null;
+  // au tir, la main droite va vraiment prendre la boule du verrou (inspections.js)
+  const PV = GU.bolt && bu && !ins && !rl && !s.lame ? prises(GU.cle).R : null,
+    mv = PV && mainVerrou(GU.cle, bu, sm(bu / 0.14) * (1 - sm((bu - 0.88) / 0.12)), { p: PV.p, q: handQ('R', PV.y, PV.n, new THREE.Quaternion(), new THREE.Quaternion()) }, PV.main);
   if (GU.bolt) {
     GU.bolt.position.z = GU.bolt0[1] + bk * 0.1;
     GU.bolt.rotation.z = bh * 1.05; // le levier se lève avant de tirer
@@ -3800,7 +3804,7 @@ export function poseMan(m, s, dt) {
     else if (el) pole.addScaledVector(cR, -si * 0.3 * el.k); // bras libre : coude contre le corps
     if (s.lame && !FE && mode === 'ground') pole.copy(dn).multiplyScalar(0.6).addScaledVector(cB, 1 - 0.75 * (m.garde || 0)).addScaledVector(cR, si * mix(0.22, 0.5, m.garde || 0)); // le coude derrière, pas sur le côté
     if (flat) pole.addScaledVector(cR, si * 0.5).add(V(0, 0.35, 0)); // coudes écartés, posés au sol
-    if (bh && S === 'R') {
+    if (bh && S === 'R' && !mv && !ins) {
       // verrou : la main va prendre la boule du levier et la suit
       const a = bh * 1.05;
       // le poignet reste dehors et dessous : les doigts pincent la boule, rien ne touche la lunette
@@ -3810,6 +3814,7 @@ export function poseMan(m, s, dt) {
     const rd = S === 'R' && !s.lame ? ins?.rd : null;
     if (rd) m.rdP = rd;
     m.rdK = rd ? 1 : ins ? 0 : (m.rdK || 0) * Math.exp(-16 * dt);
+    if (mv && S === 'R') wr.copy(mv.p).applyQuaternion(g.quaternion).add(G);
     if (m.rdK > 0.004 && S === 'R') wr.lerp(m.rdP.p.clone().applyQuaternion(g.quaternion).add(G), m.rdK);
     const tgt = wr.clone();
     if (FE?.lame && S === 'R') (m.yMain ||= V()).set(-0.02, -0.1, -1).normalize().applyQuaternion(g.quaternion);
@@ -3830,6 +3835,7 @@ export function poseMan(m, s, dt) {
     // paume contre la poignée, pouce dessus ; au verrou, la main se retourne vers le levier
     if (PR) handQ(S, PR.R.y.clone().lerp(V(-0.65, 0.67, -0.4), bh), PR.R.n.clone().lerp(V(-1, -0.2, -0.75), bh), g.quaternion, B['ha' + S].quaternion);
     else handQ(S, V(-0.02, -0.1, -1), V(-1, 0, 0), g.quaternion, B['ha' + S].quaternion);
+    if (mv && S === 'R') B['ha' + S].quaternion.copy(g.quaternion).multiply(mv.q);
     if (m.rdK > 0.004 && S === 'R') B['ha' + S].quaternion.slerp(g.quaternion.clone().multiply(m.rdP.q), m.rdK);
     if (FE) (FE.lame || poignet(S, sho), torsion(S));
     if (!FE) qLim(m, 'h' + S, qCh, B['ha' + S].quaternion, 34 * dt); // un peu plus vite que l'arme, dans le même repère : la main ne quitte jamais sa prise
@@ -3879,8 +3885,10 @@ export function poseMan(m, s, dt) {
     if (m.rcK > 0.01 && m.rcP) t.lerp(m.rcP.p.clone().applyQuaternion(g.quaternion).add(g.position), Math.max(m.rcK, serre));
     const place = serre && t.clone();
     const lamS = s.lame && !FE && mode === 'ground' ? m.garde || 0 : -1;
+    const surArme = ins && !FE && m.rcK > 0.01 ? t.clone() : null;
     bras('L', sL, t, lamS >= 0 ? dn.clone().multiplyScalar(0.6).addScaledVector(cR, -mix(0.22, 0.4, lamS)).addScaledVector(cB, 1 - 0.85 * lamS) : dn.clone().addScaledVector(cR, mix(-0.5, -0.12, m.rk)).addScaledVector(cB, 1.3 * m.rk));
     if (serre) t.lerp(place, serre); // main détachée : elle reste sur ce qu'elle tient, même un peu au-delà du bras
+    if (surArme) t.lerp(surArme, m.rcK); // main détachée : en inspection elle reste sur l'arme, même un peu au-delà du bras
     B.haL.position.copy(t);
     // main libre : dans le prolongement du bras ; sur l'arme : en coupe dessous, ou contre le flanc
     const sens = t.clone().sub(B.faL.position);
@@ -3964,6 +3972,7 @@ export function poseMan(m, s, dt) {
         appui = ['cover', 'vault', 'mantle', 'over', 'hang', 'corner', 'barre', 'wheel', 'wallclimb', 'wallrun'].includes(mode),
         libre = rec_?.mag || rec_?.mag2 ? 'saisie' : ins?.o > 0.5 || (m.short && G) ? 'saisie' : m.plat > 0.3 ? 'mur' : appui ? 'plat' : 'repos';
       if (G?.dd) D.maj(...G.dd, dt, 1.2);
+      else if (mv) D.maj(...mv.dd, dt, 2);
       else if (bh > 0.02) D.maj(PR.R.main, 'pince', sm(bh * 2), dt, 1.3);
       else D.maj(PR.R.main, PR.R.tir, 0, dt, 1.6, (d) => (d === 1 ? presse : 0), 0.12);
       if (G?.dg) L.maj(...G.dg, dt, rec_ ? 1.9 : 1.2);
@@ -3973,7 +3982,7 @@ export function poseMan(m, s, dt) {
     }
     if (m.mains) for (const q of m.mains) q.me.visible = vifs;
     if (rec_) tourne(g, rec_.tour || 0, rec_.roule || 0, rec_.mag && (!u.pump || rec_.suit) ? u.mag : null);
-    else if (bu && u.cle.startsWith('sniper2')) tourne(g, 0, verrouM40(bu)); // M40A3 : sa propre façon de manœuvrer le verrou
+    
     const leg = s.lame ? undefined : FINISH[u.fin]?.leg; // sur une lame, une légendaire n'est que sa peinture
     const code = m.lv?.[WID.indexOf(m.wid)] || 0,
       insp = rec_ ? null : ins;

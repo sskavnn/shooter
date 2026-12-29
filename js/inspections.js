@@ -9,6 +9,7 @@
    Entre deux clés la courbe est continue ; la rotation suit la place avec un léger retard, c'est ce qui donne du poids. */
 import * as THREE from 'three';
 import { posture } from './mains.js';
+import { ECARTS } from './ecarts.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   Q = () => new THREE.Quaternion(),
   cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)),
@@ -79,8 +80,19 @@ const CULASSE = {
   pistolet3: G_({ p: [-0.06, 0.108, 0.023], y: [0.965, -0.248, -0.084], n: [-0.247, -0.969, 0.017], t: [[0.589, 0.588, -0.554], [0.647, 0.74, -0.184], [0.602, 0.798, 0.015]], d: [[18, 64, 4, -3], [24, 62, 4, 0], [29, 45, 8, 3], [24, 17, 42, 8]] }), // prettier-ignore
   pistolet4: G_({ p: [-0.053, 0.105, 0.021], y: [0.961, -0.256, -0.109], n: [-0.247, -0.965, 0.087], t: [[0.527, 0.572, -0.628], [0.702, 0.69, -0.176], [0.624, 0.777, 0.083]], d: [[25, 59, 7, -3], [18, 60, 27, 0], [30, 32, 36, 3], [26, 12, 34, 8]] }), // prettier-ignore
 };
-const TIRETTE = { fusil2: D_({ p: [0.098, 0.107, 0.155], y: [-0.756, -0.058, -0.652], n: [-0.481, -0.627, 0.613], t: [[0.79, 0.498, -0.357], [0.775, 0.624, 0.104], [0.64, 0.752, 0.158]], d: [[48, 41, 20, -3], [36, 39, 21, 1], [76, 63, 37, 7], [66, 58, 35, 14]] }) }; // prettier-ignore
+const TIRETTE = { fusil2: D_({ p: [0.11, 0.119, 0.161], y: [-0.778, -0.032, -0.628], n: [-0.433, -0.696, 0.572], t: [[0.784, 0.498, -0.37], [0.764, 0.6, 0.235], [0.734, 0.631, 0.253]], d: [[50, 49, 25, -3], [24, 38, 20, 1], [75, 59, 34, 7], [65, 61, 37, 14]] }) }; // prettier-ignore
 
+// la boule du verrou, levier levé, pincée entre le pouce et l'index
+const BOULE = {
+  sniper: D_({ p: [0.133, 0.047, 0.13], y: [-0.729, 0.49, -0.479], n: [-0.683, -0.576, 0.45], t: [[0.643, 0.633, -0.432], [0.572, 0.814, -0.095], [0.506, 0.858, 0.095]], d: [[50, 56, 30, -3], [48, 64, 38, 1], [59, 50, 30, 7], [67, 55, 35, 15]] }), // prettier-ignore
+  sniper2: D_({ p: [0.123, 0.043, 0.134], y: [-0.83, 0.424, -0.363], n: [-0.558, -0.618, 0.554], t: [[0.632, 0.721, -0.284], [0.754, 0.567, -0.33], [0.613, 0.79, -0.019]], d: [[56, 56, 29, -3], [33, 44, 26, 1], [72, 69, 42, 7], [68, 54, 35, 15]] }), // prettier-ignore
+};
+// pouce, index et majeur ouverts, les deux autres déjà repliés : la main arrive sans que ses doigts balaient l'arme
+const PRET = posture([[0.08, 0.55, -0.83], [0.05, 0.8, -0.6], [0.1, 0.92, -0.38]], [[14, 16, 10, -5], [18, 26, 14, 1], [66, 58, 34, 7], [66, 60, 36, 14]], true);
+PRET.pret = true;
+// les doigts juste desserrés, le pouce reculé le long de la main : la poignée passe sans le toucher
+const LACHE = posture([[0.02, 0.5, -0.86], [-0.1, 0.8, -0.59], [-0.05, 0.93, -0.36]], [[0, 10, 8, -8], [2, 14, 10, -1], [6, 16, 12, 6], [10, 18, 14, 12]], true);
+LACHE.pret = true;
 // un crochet : les doigts devant le levier d'armement, qui le tirent vers l'arrière
 const LEVIER = {
     fusil: G_({ p: [-0.116, -0.06, -0.107], y: [0.682, 0.725, 0.1], n: [-0.076, -0.065, 0.995], t: [[0.408, 0.623, -0.667], [0.353, 0.829, -0.434], [0.278, 0.913, -0.298]], d: [[12, 25, 23, -3], [23, 37, 30, 0], [32, 42, 31, 3], [37, 45, 31, 8]] }), // prettier-ignore
@@ -91,15 +103,21 @@ const LEVIER = {
   PAUME = G_({ p: [-0.047, -0.033, -0.198], y: [0.802, 0.036, -0.597], n: [-0.044, 0.999, 0.001], t: [[0.516, 0.604, -0.607], [0.591, 0.757, -0.278], [0.533, 0.845, -0.055]], d: [[8, 7, 3, -3], [13, 13, 35, 0], [28, 13, 34, 3], [47, 5, 34, 8]] }), // prettier-ignore
   // la paume à plat contre le flanc gauche : arme longue, arme de poing
   FLANC = G_({ p: [-0.056, 0.024, 0.022], y: [0.058, 0.492, -0.868], n: [0.998, -0.003, 0.066], t: [[0.366, 0.588, -0.722], [0.356, 0.826, -0.437], [0.24, 0.935, -0.261]], d: [[16, 9, 6, -2], [9, 9, 7, 0], [7, 19, 14, 3], [7, 17, 14, 7]] }), // prettier-ignore
-  FLANCP = G_({ p: [-0.056, 0.007, -0.01], y: [0.066, 0.369, -0.927], n: [0.997, -0.054, 0.049], t: [[0.366, 0.61, -0.703], [0.334, 0.839, -0.429], [0.218, 0.941, -0.258]], d: [[16, 15, 10, -2], [9, 12, 8, 0], [8, 13, 10, 3], [9, 23, 17, 7]] }), // prettier-ignore
-  // l'index passé dans le pontet, tendu vers le flanc gauche : l'arme tourne autour (AXE), la main reste où elle est
-  AXE = V(0, -0.012, -0.03),
-  PIVOT = D_({ p: [0.113, 0.022, -0.035], y: [-1.0, -0.009, 0.027], n: [0.027, 0.001, 1.0], t: [[0.161, 0.662, -0.732], [0.18, 0.819, -0.545], [0.296, 0.928, -0.224]], d: [[-4, 12, 9, -4], [64, 44, 28, 3], [60, 50, 31, 9], [50, 40, 28, 17]] }); // prettier-ignore
+  FLANCP = G_({ p: [-0.056, 0.007, -0.01], y: [0.066, 0.369, -0.927], n: [0.997, -0.054, 0.049], t: [[0.366, 0.61, -0.703], [0.334, 0.839, -0.429], [0.218, 0.941, -0.258]], d: [[16, 15, 10, -2], [9, 12, 8, 0], [8, 13, 10, 3], [9, 23, 17, 7]] }); // prettier-ignore
+const RECUL = 0.045; // m
 const REPOS = [[0.13, -0.16, 0.36], [0, 0, 1], [0, 1, 0]], // prettier-ignore
   REPOSP = [[0.12, -0.145, 0.3], [0, 0, 1], [0, 1, 0]], // prettier-ignore
   BAS = [[-0.29, -0.36, 0.36], [0.3, 0.9, 0.3], [0.9, 0, 0.3]], // au pistolet, la gauche attend en bas
   // le pouce et la paume restent, les quatre doigts se soulèvent
-  PIANO = posture([[0.594, 0.772, -0.227], [0.577, 0.709, -0.406], [0.463, 0.837, -0.292]], [[0, 0, 0, -6], [-4, 2, 0, 1], [-6, 8, 4, 5], [-8, 10, 6, 8]], false); // prettier-ignore
+  PIANO = posture([[0.45, 0.73, -0.515], [0.781, 0.5, -0.373], [0.568, 0.749, -0.341]], [[0, 0, 0, -6], [-4, 2, 0, 1], [-6, 8, 4, 5], [-8, 10, 6, 8]], false); // prettier-ignore
+// la main droite pendant un lancer, de a à b : elle s'ouvre, suit d'en dessous, et se referme sur la poignée qui revient
+const lance = (c, a, b) => {
+  const m = b - a,
+    P = c.glisse(c.poignee, [0.05, -0.09, 0.05]),
+    D = c.glisse(c.poignee, [0.004, -0.05, 0.022]), // tout droit vers le bas : le pouce ne croise pas la crosse
+    O = c.glisse(c.poignee, [0, -0.004, 0.004]);
+  return [[0, c.poignee, 'prise'], [a - 0.035, c.poignee, 'prise'], [a - 0.004, O, LACHE], [a + 0.17 * m, D, LACHE], [a + 0.4 * m, P, 'ouverte'], [b - 0.4 * m, P, 'ouverte'], [b - 0.14 * m, D, LACHE], [b, O, LACHE], [b + 0.022, c.poignee, 'prise'], [1, c.poignee, 'prise']]; // prettier-ignore
+};
 /* Chaque geste : T, sa durée ; sons : [son, moment, volume, hauteur] ; arme ; pistes(c) : le reste.
    c.ici(p, y, n) et c.oeil(p, y, n, droite) : une main ; c.objet(p, haut, avant) : le chargeur montré devant l'œil. */
 const M = {
@@ -135,14 +153,14 @@ const M = {
       return {
         M: [[0.16, P], [0.2, c.glisse(P, [0, -0.15, 0])], [0.26, c.objet([-0.13, -0.05, 0.42], [0.1, 0.95, -0.3], [-0.98, 0.05, -0.1])], [0.315, c.objet([-0.115, -0.03, 0.4], [-0.02, 0.92, -0.4], [-0.95, 0.05, 0.1])], [0.37, c.objet([-0.105, -0.035, 0.4], [-0.16, 0.92, -0.36], [-0.35, 0.1, 0.92])], [0.43, c.glisse(P, [0, -0.13, 0.004])], [0.468, P]], // prettier-ignore
         L: [[0, c.prise, 'prise'], [0.06, c.prise, 'prise'], [0.105, c.glisse(c.prise, [-0.05, -0.08, 0.06]), 'ouverte'], [0.145, 'tenu', H.doigts], [0.5, 'tenu', H.doigts], [0.545, c.glisse(c.prise, [-0.07, -0.05, 0.08]), 'ouverte'], [0.6, c.prise, 'prise'], [1, c.prise, 'prise']], // prettier-ignore
-        R: [[0, c.poignee, 'prise'], [0.6, c.poignee, 'prise'], [0.645, c.glisse(c.poignee, [0.09, 0.06, 0.05]), 'ouverte'], [0.69, T_, TIRETTE.fusil2.doigts], [0.806, T_, TIRETTE.fusil2.doigts], [0.85, c.oeil([0.2, -0.05, 0.34], [-0.25, 0.95, 0.2], [-0.75, 0.1, -0.6], true), 'plat'], [0.895, c.glisse(c.poignee, [0.05, -0.02, 0.05]), 'ouverte'], [0.935, c.poignee, 'prise'], [1, c.poignee, 'prise']], // prettier-ignore
+        R: [[0, c.poignee, 'prise'], [0.6, c.poignee, 'prise'], [0.645, c.glisse(c.poignee, [0.09, 0.06, 0.05]), PRET], [0.69, T_, TIRETTE.fusil2.doigts], [0.806, T_, TIRETTE.fusil2.doigts], [0.85, c.oeil([0.2, -0.05, 0.34], [-0.25, 0.95, 0.2], [-0.75, 0.1, -0.6], true), PRET], [0.895, c.glisse(c.poignee, [0.05, -0.02, 0.05]), 'ouverte'], [0.935, c.poignee, 'prise'], [1, c.poignee, 'prise']], // prettier-ignore
       };
     },
   },
   /* Glock : chargeur montré puis claqué de la paume, la glissière prise par-dessus et entrouverte, un coup de poignet pour finir. */
   pistolet3: {
     T: 4.9,
-    sons: [['pist_out', 0.135, 0.8, 1.1], ['pist_in', 0.44, 0.9, 1], ['pist_culasse', 0.655, 0.4, 1.35], ['pist_culasse', 0.785, 0.8, 1.12]], // prettier-ignore
+    sons: [['pist_out', 0.095, 0.8, 1.1], ['pist_in', 0.44, 0.9, 1], ['pist_culasse', 0.655, 0.4, 1.35], ['pist_culasse', 0.785, 0.8, 1.12]], // prettier-ignore
     arme: [
       [0, ...REPOSP],
       [0.045, [0.135, -0.175, 0.28], [0.05, -0.16, 1], [0.12, 1, 0.15]],
@@ -164,25 +182,30 @@ const M = {
         bas = c.oeil(...BAS);
       r.choc = 0.5 * coup(u, 0.14, 0.07) + 1.2 * coup(u, 0.452, 0.1) + 0.9 * coup(u, 0.787, 0.1);
       r.tire = 0.62 * creneau(u, 0.65, 0.7, 0.782, 0.795);
-      const S = c.decale(CULASSE.pistolet3, [0, 0, 0.043 * r.tire]);
+      const S = c.decale(CULASSE.pistolet3, [0, 0, 0.043 * r.tire]),
+        // la paume sous le talon du chargeur
+        tape = (h) => c.ici([-0.05, -0.158 - h, 0.075 + 0.26 * h], [0.86, 0.05, -0.5], [0.05, 0.98, -0.2]);
       return {
-        M: [[0.14, P], [0.18, c.glisse(P, [0, -0.13, 0.034])], [0.24, c.objet([-0.095, -0.03, 0.34], [0.15, 0.94, -0.3], [-0.98, 0.1, -0.1])], [0.295, c.objet([-0.085, -0.012, 0.33], [0.02, 0.92, -0.4], [-0.94, 0.08, 0.15])], [0.35, c.objet([-0.07, -0.015, 0.33], [-0.15, 0.92, -0.36], [-0.35, 0.1, 0.93])], [0.41, c.glisse(P, [0, -0.125, 0.033])], [0.452, P]], // prettier-ignore
-        L: [[0, bas, 'repos'], [0.03, bas, 'repos'], [0.12, 'tenu', H.doigts], [0.475, 'tenu', H.doigts], [0.53, c.ici([-0.15, 0.02, -0.02], [0.9, 0.4, 0], [0.3, -0.9, 0.2]), 'ouverte'], [0.61, S, CULASSE.pistolet3.doigts], [0.786, S, CULASSE.pistolet3.doigts], [0.83, c.oeil([-0.15, -0.1, 0.34], [0.35, 0.9, 0.25], [0.8, -0.1, -0.5]), 'ouverte'], [0.95, bas, 'repos'], [1, bas, 'repos']], // prettier-ignore
+        M: [[0.095, P], [0.12, c.glisse(P, [0, -0.062, 0.0165])], [0.147, c.glisse(P, [0, -0.062, 0.0165])], [0.185, c.glisse(P, [0, -0.13, 0.034])], [0.24, c.objet([-0.095, -0.03, 0.34], [0.15, 0.94, -0.3], [-0.98, 0.1, -0.1])], [0.295, c.objet([-0.085, -0.012, 0.33], [0.02, 0.92, -0.4], [-0.94, 0.08, 0.15])], [0.35, c.objet([-0.07, -0.015, 0.33], [-0.15, 0.92, -0.36], [-0.35, 0.1, 0.93])], [0.385, c.glisse(P, [0, -0.125, 0.033])], [0.405, c.glisse(P, [0, -0.062, 0.0165])], [0.44, c.glisse(P, [0, -0.062, 0.0165])], [0.452, P]], // prettier-ignore
+        L: [[0, bas, 'repos'], [0.03, bas, 'repos'], [0.14, 'tenu', H.doigts], [0.403, 'tenu', H.doigts], [0.427, tape(0.095), 'plat'], [0.44, tape(0.062), 'plat'], [0.452, tape(0), 'plat'], [0.468, tape(0.006), 'plat'], [0.505, c.ici([-0.17, -0.04, 0.02], [0.9, 0.35, 0.1], [0.2, 0.2, 0.9]), 'ouverte'], [0.555, c.ici([-0.15, 0.13, 0.03], [0.95, -0.1, 0], [-0.1, -0.98, 0.1]), 'ouverte'], [0.62, S, CULASSE.pistolet3.doigts], [0.786, S, CULASSE.pistolet3.doigts], [0.83, c.oeil([-0.15, -0.1, 0.34], [0.35, 0.9, 0.25], [0.8, -0.1, -0.5]), 'ouverte'], [0.95, bas, 'repos'], [1, bas, 'repos']], // prettier-ignore
       };
     },
   },
-  /* Pistolet d'origine : deux tours au doigt, il retombe dans la main, puis la glissière entrouverte par-dessus. */
+  /* Pistolet d'origine : montré de profil, lancé, il fait un tour complet et retombe dans la main ; puis la glissière entrouverte par-dessus. */
   pistolet: {
-    T: 4.5,
-    sons: [['pist_vide', 0.44, 0.7, 0.9], ['pist_culasse', 0.655, 0.4, 1.3], ['pist_culasse', 0.77, 0.8, 1.05]], // prettier-ignore
-    tour: (u) => 4 * Math.PI * (0.35 * sm(part(u, 0.19, 0.44)) + 0.65 * part(u, 0.19, 0.44)),
+    T: 4.7,
+    sons: [['pist_vide', 0.392, 0.7, 0.9], ['pist_culasse', 0.655, 0.4, 1.3], ['pist_culasse', 0.77, 0.8, 1.05]], // prettier-ignore
+    tour: (u) => 2 * Math.PI * part(u, 0.24, 0.39),
+    vol: (u) => { const t = part(u, 0.24, 0.39); return 0.27 * 4 * t * (1 - t); }, // prettier-ignore
     arme: [
       [0, ...REPOSP],
       [0.045, [0.13, -0.18, 0.28], [0.05, -0.2, 1], [0.1, 1, 0.2]],
-      [0.15, [0.1, -0.09, 0.37], [-0.86, 0.3, 0.42], [0.28, 0.95, -0.14]],
-      [0.2, [0.085, -0.075, 0.38], [-0.93, 0.12, 0.34], [0.12, 0.99, -0.05]],
-      [0.42, [0.08, -0.06, 0.385], [-0.94, 0.16, 0.3], [0.16, 0.98, -0.05]],
-      [0.46, [0.09, -0.1, 0.37], [-0.88, 0.36, 0.32], [0.34, 0.93, -0.1]],
+      [0.13, [0.1, -0.1, 0.38], [-0.88, 0.3, 0.36], [0.28, 0.95, -0.1]],
+      [0.195, [0.1, -0.165, 0.4], [-0.96, 0.1, 0.26], [0.1, 0.99, 0]],
+      [0.24, [0.1, -0.12, 0.41], [-0.95, 0.18, 0.26], [0.18, 0.98, 0]],
+      [0.39, [0.1, -0.12, 0.41], [-0.95, 0.18, 0.26], [0.18, 0.98, 0]],
+      [0.425, [0.1, -0.165, 0.39], [-0.92, 0.24, 0.3], [0.24, 0.97, 0]],
+      [0.48, [0.095, -0.11, 0.37], [-0.84, 0.36, 0.42], [0.34, 0.93, -0.1]],
       [0.56, [0.085, -0.125, 0.36], [-0.66, 0.3, 0.7], [0.28, 0.85, -0.45]],
       [0.66, [0.08, -0.12, 0.36], [-0.74, 0.3, 0.6], [0.1, 0.72, -0.69]],
       [0.76, [0.085, -0.115, 0.355], [-0.77, 0.26, 0.58], [0.0, 0.7, -0.72]],
@@ -191,13 +214,12 @@ const M = {
       [1, ...REPOSP],
     ],
     pistes(c, r, u) {
-      const bas = c.oeil(...BAS),
-        piv = PIVOT;
-      r.choc = 0.9 * coup(u, 0.44, 0.08) + 0.9 * coup(u, 0.772, 0.1);
+      const bas = c.oeil(...BAS);
+      r.choc = 0.9 * coup(u, 0.392, 0.08) + 0.9 * coup(u, 0.772, 0.1);
       r.tire = 0.6 * creneau(u, 0.65, 0.695, 0.768, 0.78);
       const S = c.decale(CULASSE.pistolet, [0, 0, 0.043 * r.tire]);
       return {
-        R: [[0, c.poignee, 'prise'], [0.13, c.poignee, 'prise'], [0.185, piv, PIVOT.doigts], [0.435, piv, PIVOT.doigts], [0.475, c.poignee, 'prise'], [1, c.poignee, 'prise']], // prettier-ignore
+        R: lance(c, 0.24, 0.39),
         L: [[0, bas, 'repos'], [0.42, bas, 'repos'], [0.54, c.ici([-0.15, 0.09, 0.02], [0.95, 0.1, 0], [0.1, -0.95, 0.2]), 'ouverte'], [0.61, S, CULASSE.pistolet.doigts], [0.77, S, CULASSE.pistolet.doigts], [0.82, c.oeil([-0.15, -0.1, 0.34], [0.35, 0.9, 0.25], [0.8, -0.1, -0.5]), 'ouverte'], [0.94, bas, 'repos'], [1, bas, 'repos']], // prettier-ignore
       };
     },
@@ -293,7 +315,7 @@ const M = {
         S = c.decale(F, [0, 0, c.course * r.tire]),
         tape = (h) => c.ici([-0.052, -0.148 - h, 0.04], [0.91, 0.249, -0.331], [-0.195, 0.963, 0.188]);
       return {
-        L: [[0, c.prise, 'prise'], [0.05, c.prise, 'prise'], [0.13, c.oeil([-0.15, -0.24, 0.42], [0.25, 0.9, 0.35], [0.8, 0.2, -0.5]), 'ouverte'], [0.22, c.oeil([-0.2, -0.33, 0.4], [0.3, 0.9, 0.3], [0.9, 0, 0.3]), 'repos'], [0.42, c.oeil([-0.18, -0.32, 0.4], [0.3, 0.9, 0.3], [0.9, 0.2, 0]), 'repos'], [0.51, tape(0.08), 'plat'], [0.548, tape(0), 'plat'], [0.575, tape(0.012), 'plat'], [0.63, c.glisse(F, [-0.06, -0.03, -0.03]), 'ouverte'], [0.695, S, F.doigts], [0.79, S, F.doigts], [0.83, c.glisse(F, [-0.07, -0.02, 0.07]), 'ouverte'], [0.92, c.prise, 'prise'], [1, c.prise, 'prise']], // prettier-ignore
+        L: [[0, c.prise, 'prise'], [0.045, c.prise, 'prise'], [0.075, c.glisse(c.prise, [-0.012, -0.05, 0]), 'ouverte'], [0.135, c.oeil([-0.15, -0.24, 0.42], [0.25, 0.9, 0.35], [0.8, 0.2, -0.5]), 'ouverte'], [0.22, c.oeil([-0.2, -0.33, 0.4], [0.3, 0.9, 0.3], [0.9, 0, 0.3]), 'repos'], [0.42, c.oeil([-0.18, -0.32, 0.4], [0.3, 0.9, 0.3], [0.9, 0.2, 0]), 'repos'], [0.51, tape(0.08), 'plat'], [0.548, tape(0), 'plat'], [0.575, tape(0.012), 'plat'], [0.63, c.glisse(F, [-0.06, -0.03, -0.03]), 'ouverte'], [0.695, S, F.doigts], [0.79, S, F.doigts], [0.83, c.glisse(F, [-0.07, -0.02, 0.07]), 'ouverte'], [0.885, c.glisse(c.prise, [-0.012, -0.055, 0]), 'ouverte'], [0.925, c.prise, 'prise'], [1, c.prise, 'prise']], // prettier-ignore
       };
     },
   },
@@ -326,7 +348,7 @@ const M = {
         paf = (e) => c.glisse(FLANC, [-e, 0, 0]);
       return {
         L: [[0, c.prise, 'prise'], [0.57, c.prise, 'prise'], [0.64, paf(0.09), 'plat'], [0.68, paf(0.075), 'plat'], [0.715, paf(0), FLANC.doigts], [0.745, paf(0.012), 'plat'], [0.83, c.glisse(c.prise, [-0.05, -0.04, 0.06]), 'ouverte'], [0.89, c.prise, 'prise'], [1, c.prise, 'prise']], // prettier-ignore
-        R: [[0, c.poignee, 'prise'], [0.13, c.poignee, 'prise'], [0.19, c.glisse(c.poignee, [0.09, 0.06, 0.05]), 'ouverte'], [0.25, T_, TIRETTE.fusil2.doigts], [0.472, T_, TIRETTE.fusil2.doigts], [0.525, c.oeil([0.2, -0.06, 0.36], [-0.25, 0.95, 0.2], [-0.75, 0.1, -0.6], true), 'ouverte'], [0.6, c.poignee, 'prise'], [1, c.poignee, 'prise']], // prettier-ignore
+        R: [[0, c.poignee, 'prise'], [0.13, c.poignee, 'prise'], [0.19, c.glisse(c.poignee, [0.09, 0.06, 0.05]), PRET], [0.25, T_, TIRETTE.fusil2.doigts], [0.472, T_, TIRETTE.fusil2.doigts], [0.525, c.oeil([0.2, -0.06, 0.36], [-0.25, 0.95, 0.2], [-0.75, 0.1, -0.6], true), PRET], [0.6, c.poignee, 'prise'], [1, c.poignee, 'prise']], // prettier-ignore
       };
     },
   },
@@ -410,10 +432,10 @@ const M = {
       [1, ...REPOS],
     ],
     pistes(c, r, u) {
-      r.verrou = u > 0.5 && u < 0.8 ? part(u, 0.5, 0.8) : 0;
       r.choc = 0.5 * coup(u, 0.65, 0.05) + 0.9 * coup(u, 0.735, 0.08);
       const a = c.prise;
       return {
+        V: [0.5, 0.8],
         L: [[0, a, 'prise'], [0.12, a, 'prise'], [0.16, c.glisse(a, [-0.005, -0.012, 0.0]), 'plat'], [0.24, c.glisse(a, [-0.005, -0.012, -0.12]), 'plat'], [0.36, c.glisse(a, [-0.005, -0.012, 0.09]), 'plat'], [0.42, a, 'prise'], [1, a, 'prise']], // prettier-ignore
       };
     },
@@ -437,11 +459,11 @@ const M = {
       [1, ...REPOS],
     ],
     pistes(c, r, u) {
-      r.verrou = u > 0.13 && u < 0.4 ? part(u, 0.13, 0.4) : 0;
       r.choc = 0.5 * coup(u, 0.262, 0.05) + 0.9 * coup(u, 0.345, 0.08);
       const a = c.prise,
-        R0 = c.oeil([0.27, -0.2, 0.4], [-0.35, 0.9, 0.2], [-0.8, -0.1, -0.5], true);
+        R0 = c.oeil([0.32, -0.25, 0.38], [-0.35, 0.9, 0.2], [-0.8, -0.1, -0.5], true);
       return {
+        V: [0.13, 0.4],
         L: [[0, a, 'prise'], [0.44, a, 'prise'], [0.49, c.glisse(PAUME, [0, -0.004, -0.03]), 'plat'], [0.53, PAUME, PAUME.doigts], [0.57, PAUME, 'plat'], [0.76, PAUME, 'plat'], [0.82, PAUME, PAUME.doigts], [0.9, a, 'prise'], [1, a, 'prise']], // prettier-ignore
         R: [[0, c.poignee, 'prise'], [0.52, c.poignee, 'prise'], [0.565, c.glisse(c.poignee, [0.06, -0.03, 0.06]), 'ouverte'], [0.63, R0, 'repos'], [0.71, R0, 'repos'], [0.77, c.glisse(c.poignee, [0.06, -0.02, 0.05]), 'ouverte'], [0.82, c.poignee, 'prise'], [1, c.poignee, 'prise']], // prettier-ignore
       };
@@ -523,17 +545,15 @@ const S_ = {
       return { L: [...part1(c, 0.08), [0.22, offre(c, -0.14, -0.21, 0.38), 'ouverte'], [0.35, offre(c, -0.11, -0.25, 0.4), 'ouverte'], [0.47, offre(c, -0.14, -0.22, 0.4), 'ouverte'], [0.55, c.oeil([-0.18, -0.13, 0.36], [0.35, 0.75, 0.5], [0.75, -0.2, 0.5]), 'ouverte'], ...part2(c, 0.645)] }; // prettier-ignore
     },
   },
-  // deux tours au doigt, puis un vrai lancer : elle part, fait un tour, la main la rattrape
+  // le poignet la fait miroiter d'un flanc à l'autre, puis un vrai lancer : elle part, fait un tour, la main la rattrape
   dorure: {
-    tour: (u) => 4 * Math.PI * (0.3 * sm(part(u, 0.13, 0.36)) + 0.7 * part(u, 0.13, 0.36)) + 2 * Math.PI * part(u, 0.535, 0.65),
-    vol: (u) => { const t = part(u, 0.535, 0.65); return 0.36 * 4 * t * (1 - t); }, // prettier-ignore
-    arme: [...DEBUT, [0.12, [0.13, -0.11, 0.5], [-0.93, 0.26, 0.24], [0.28, 0.96, 0]], [0.35, [0.12, -0.09, 0.53], [-0.95, 0.16, 0.22], [0.16, 0.98, 0]], [0.41, [0.13, -0.11, 0.5], [-0.92, 0.3, 0.24], [0.32, 0.94, -0.05]], [0.49, [0.13, -0.2, 0.5], [-0.95, 0.12, 0.26], [0.12, 0.99, 0]], [0.535, [0.13, -0.13, 0.51], [-0.95, 0.16, 0.24], [0.16, 0.98, 0]], [0.65, [0.13, -0.13, 0.51], [-0.95, 0.16, 0.24], [0.16, 0.98, 0]], [0.685, [0.13, -0.18, 0.49], [-0.88, 0.26, 0.4], [0.28, 0.95, 0]], ...QUEUE], // prettier-ignore
+    tour: (u) => 2 * Math.PI * part(u, 0.505, 0.65),
+    vol: (u) => { const t = part(u, 0.505, 0.65); return 0.4 * 4 * t * (1 - t); }, // prettier-ignore
+    arme: [...DEBUT, [0.14, [0.16, -0.13, 0.47], [-0.3, 0.84, 0.45], [0.9, 0.3, -0.2]], [0.22, [0.16, -0.115, 0.48], [-0.14, 0.95, 0.28], [0.7, 0.24, -0.67]], [0.3, [0.15, -0.115, 0.48], [-0.16, 0.95, 0.27], [-0.6, 0.12, -0.79]], [0.37, [0.155, -0.12, 0.48], [-0.3, 0.88, 0.37], [0.6, 0.45, -0.66]], [0.46, [0.13, -0.2, 0.5], [-0.95, 0.12, 0.26], [0.12, 0.99, 0]], [0.505, [0.13, -0.13, 0.51], [-0.95, 0.16, 0.24], [0.16, 0.98, 0]], [0.65, [0.13, -0.13, 0.51], [-0.95, 0.16, 0.24], [0.16, 0.98, 0]], [0.685, [0.13, -0.18, 0.49], [-0.88, 0.26, 0.4], [0.28, 0.95, 0]], ...QUEUE], // prettier-ignore
     pistes(c, r, u) {
-      r.choc = 0.5 * coup(u, 0.36, 0.1) + 1.4 * coup(u, 0.652, 0.12);
-      const loin = c.oeil([-0.26, -0.3, 0.34], [0.35, 0.85, 0.4], [0.8, 0.2, -0.5]),
-        attend = c.glisse(c.poignee, [0.02, -0.03, 0.01]),
-        R = [[0, c.poignee, 'prise'], [0.08, c.poignee, 'prise'], [0.125, PIVOT, PIVOT.doigts], [0.36, PIVOT, PIVOT.doigts], [0.395, c.poignee, 'prise'], [0.53, c.poignee, 'prise'], [0.56, attend, 'ouverte'], [0.625, attend, 'ouverte'], [0.65, c.poignee, 'prise'], [1, c.poignee, 'prise']]; // prettier-ignore
-      return { R, L: [...part1(c, 0.05), [0.12, loin, 'ouverte'], [0.4, loin, 'repos'], [0.55, c.oeil([-0.24, -0.26, 0.36], [0.35, 0.85, 0.4], [0.8, 0.2, -0.5]), 'ouverte'], [0.68, loin, 'repos'], ...(c.prise ? [[0.765, c.prise, 'prise'], [1, c.prise, 'prise']] : [[0.79, c.oeil(...BAS), 'repos'], [1, c.oeil(...BAS), 'repos']])] }; // prettier-ignore
+      r.choc = 1.4 * coup(u, 0.652, 0.12);
+      const loin = c.oeil([-0.26, -0.3, 0.34], [0.35, 0.85, 0.4], [0.8, 0.2, -0.5]);
+      return { R: lance(c, 0.505, 0.65), L: [...part1(c, 0.05), [0.12, loin, 'ouverte'], [0.4, loin, 'repos'], [0.55, c.oeil([-0.24, -0.26, 0.36], [0.35, 0.85, 0.4], [0.8, 0.2, -0.5]), 'ouverte'], [0.68, loin, 'repos'], ...(c.prise ? [[0.765, c.prise, 'prise'], [1, c.prise, 'prise']] : [[0.79, c.oeil(...BAS), 'repos'], [1, c.oeil(...BAS), 'repos']])] }; // prettier-ignore
     },
   },
   // au fond de l'eau : tout est lent, une longue caresse de l'arrière à la bouche, puis la main dérive
@@ -590,15 +610,45 @@ const arme = (g, u) => {
   A.p.y += 0.0024 * e * Math.sin(u * 27 + 1);
   return A;
 };
-// l'arme tourne autour du doigt passé dans le pontet : la place de ce tour, dans l'arme avant le tour
-const autour = (g, u) => { const q = Q().setFromAxisAngle(V(1, 0, 0), g.tour(u)), p = AXE.clone().sub(AXE.clone().applyQuaternion(q)); p.y += g.vol?.(u) || 0; return { p, q }; }; // prettier-ignore
+// lancée, l'arme tourne autour de son centre : la place de ce tour, dans l'arme avant le tour
+const autour = (g, u, cle) => { const q = Q().setFromAxisAngle(V(1, 0, 0), g.tour(u)), a = cle?.startsWith('pistolet') ? V(0, 0.02, -0.03) : V(0, 0.01, -0.1), p = a.clone().sub(a.clone().applyQuaternion(q)); p.y += g.vol?.(u) || 0; return { p, q }; }; // prettier-ignore
+/* Petits écarts mesurés sur la peau (ecarts.js) : ils sortent la main de l'arme quand elle arrive, repart ou passe tout près.
+   Donnés avant le tour d'un lancer, dans le repère de l'arme. */
+const ecart = (E, u) => {
+  if (!E || u <= E[0][0] || u >= E.at(-1)[0]) return null;
+  const T = (E.t ||= E.map((k) => k[0]));
+  return v3(lisse(T, tr(T, u), u, (i) => E[i].slice(1))).multiplyScalar(0.001);
+};
+export const angleTour = (style, cle, u) => geste(style, cle).tour?.(u) || 0;
 export function vuePropre(style, cle, u) {
   const g = geste(style, cle),
-    A = g.tour ? sur(arme(g, u), autour(g, u)) : arme(g, u),
+    A = g.tour ? sur(arme(g, u), autour(g, u, cleDe(cle))) : arme(g, u),
     a = V(0, 0, -1).applyQuaternion(A.q),
     h = V(0, 1, 0).applyQuaternion(A.q),
     z = (v) => ((v.z = -v.z), v);
   return { o: z(A.p), g: z(a), u: z(h), av: 0.88, e: sm(part(u, 0, 0.06)) * (1 - sm(part(u, 0.94, 1))) };
+}
+/* La main droite au verrou : elle quitte la poignée, pince la boule, la suit et revient. w : avancement du verrou, de 0 à 1 ;
+   k : 0 à la poignée, 1 sur la boule. Même course que le verrou dans man.js ; sert au tir comme à l'inspection. */
+export function mainVerrou(cle, w, k, poignee, prise) {
+  const B = BOULE[cleDe(cle)];
+  if (!B || k <= 0) return null;
+  const tire = sm((w - 0.28) / 0.2) - sm((w - 0.56) / 0.2),
+    an = 1.05 * (sm((w - 0.06) / 0.16) - sm((w - 0.84) / 0.16)),
+    boule = (t) => V(0.044 * Math.cos(t), 0.053 + 0.044 * Math.sin(t), 0.08),
+    q = Q().setFromAxisAngle(V(0, 0, 1), 0.45 * (an - 1.05)),
+    p = B.p.clone().sub(boule(1.05)).applyQuaternion(q).add(boule(an)),
+    vers = w <= 0.5,
+    x = vers ? k : 1 - k;
+  p.z += 0.1 * tire;
+  p.x += 0.007 * tire; // la joue de la crosse est juste derrière
+  p.y += 0.006 * tire;
+  p.lerp(poignee.p, 1 - k).x += 0.32 * k * (1 - k); // elle s'écarte de l'arme en chemin
+  return {
+    p,
+    q: poignee.q.clone().slerp(q.multiply(B.q), k),
+    dd: vers ? (x < 0.5 ? [prise, LACHE, sm(x / 0.25)] : [PRET, B.doigts, sm(part(x, 0.7, 1))]) : x < 0.5 ? [B.doigts, PRET, sm(x / 0.25)] : [LACHE, prise, sm(part(x, 0.7, 1))],
+  };
 }
 /* Les mains et la mécanique, dans le repère de l'arme. p, qL : la gauche ; rd : la droite quand elle quitte la poignée ;
    dg, dd : leurs doigts (voir prises.js) ; mag, mr : le chargeur ; tire, tirette, verrou, rack : les pièces qui bougent. */
@@ -626,9 +676,10 @@ export function gestePropre(style, cle, u, { G0, d, PR }) {
     base = cleDe(cle);
   if (style && d.bolt) {
     // sous une finition mythique, le verrou se manœuvre à la fin, flanc droit vers l'œil
-    r.verrou = u > 0.735 && u < 0.92 ? part(u, 0.735, 0.92) : 0;
+    K.V = [0.735, 0.92];
     r.choc += 0.8 * coup(part(u, 0.735, 0.92), 0.71, 0.3);
   }
+  if (K.V) r.verrou = u > K.V[0] && u < K.V[1] ? part(u, ...K.V) : 0;
   let Mg = c.puits;
   if (K.M) {
     const T = K.M.map((k) => k[0]);
@@ -640,15 +691,30 @@ export function gestePropre(style, cle, u, { G0, d, PR }) {
     }
   }
   const tenu = CHARGEUR[base] && sur(Mg, CHARGEUR[base]),
-    piste = (L) => suit(L.map((k) => k[0]), u, (i) => (L[i][1] === 'tenu' ? tenu : L[i][1])), // prettier-ignore
+    ferme = (x) => x === 'prise' || (typeof x === 'object' && !x.pret),
+    // la main lâche et reprend dans l'axe de sa paume : elle recule d'abord, doigts ouverts, et n'arrive jamais de côté
+    piste = (L, droite) => {
+      const T = L.map((k) => k[0]),
+        P = suit(T, u, (i) => (L[i][1] === 'tenu' ? tenu : L[i][1])),
+        i = tr(T, u),
+        q = part(u, T[i], T[i + 1]),
+        a = ferme(L[i][2]),
+        b = ferme(L[i + 1][2]),
+        e = a === b ? 0 : a ? sm((q - 0.05) / 0.4) * (1 - sm((q - 0.5) / 0.5)) : sm(q / 0.5) * sm((0.92 - q) / 0.35);
+      if (e) P.p.add(V(droite ? -1 : 1, 0, 0).applyQuaternion(P.q).multiplyScalar(RECUL * e));
+      return P;
+    },
     // les doigts s'ouvrent dès le départ et ne se referment qu'en arrivant
     doigts = (L, prise) => {
-      const i = tr(L.map((k) => k[0]), u), // prettier-ignore
+      const T = L.map((k) => k[0]),
+        k = tr(T, u + 0.02), // les doigts mettent un instant à s'ouvrir : ils partent un peu avant la main
+        av = ferme(L[k][2]) && !ferme(L[k + 1][2]),
+        i = av ? k : tr(T, u),
         a = L[i][2],
         b = L[i + 1][2],
-        q = part(u, L[i][0], L[i + 1][0]),
-        n = (x) => (x === 'prise' ? prise : x);
-      return [n(a), n(b), typeof b === 'object' || b === 'prise' ? sm((q - 0.4) / 0.6) : sm(q / 0.7)];
+        q = part(av ? u + 0.02 : u, L[i][0], L[i + 1][0]),
+        n = (x) => (x === 'prise' ? prise : x === 'ouverte' && L === K.R ? LACHE : x);
+      return [n(a), n(b), ferme(b) ? sm((q - 0.7) / 0.3) : sm(q / 0.35)];
     };
   const L = piste(K.L);
   r.p = L.p;
@@ -657,13 +723,23 @@ export function gestePropre(style, cle, u, { G0, d, PR }) {
   if (K.R) {
     const i = tr(K.R.map((k) => k[0]), u); // prettier-ignore
     if (K.R[i][1] !== c.poignee || K.R[i + 1][1] !== c.poignee) {
-      r.rd = piste(K.R);
+      r.rd = piste(K.R, true);
       r.dd = doigts(K.R, PR.R.main);
     }
   }
+  if (K.V) {
+    const [a, b] = K.V,
+      w = mainVerrou(base, part(u, a, b), creneau(u, a - 0.055, a + 0.012, b - 0.015, b + 0.05), c.poignee, PR.R.main);
+    if (w) ((r.rd = w), (r.dd = w.dd));
+  }
+  const E = ECARTS[`${S_[style] ? style : ''}|${base}`] || {},
+    eL = ecart(E.L, u),
+    eR = ecart(E.R, u);
+  if (eL) L.p.add(eL);
+  if (eR) r.rd = { p: (r.rd || c.poignee).p.clone().add(eR), q: (r.rd || c.poignee).q };
   if (g.tour) {
     // les mains ne tournent pas avec elle
-    const B = autour(g, u);
+    const B = autour(g, u, base);
     ({ p: r.p, q: r.qL } = dans(B, L));
     if (r.rd) r.rd = dans(B, r.rd);
   }
