@@ -64,69 +64,9 @@ export const posture = (t, d, droite) => {
   return droite ? p : gauche(p);
 };
 
-/* ----- forme : un tube par doigt, renflé aux articulations, arrondi au bout ----- */
-let forme = {};
-const figurine = {},
-  main1 = (sd) => (figurine[sd] ||= formeMain(sd, DOIGTS, PO, !!window.__FACETTES, window.__TOURS || 1)); // la figurine a sa propre main, paume comprise
-function geometrie(sd) {
-  if (forme[sd]) return forme[sd];
-  const P = [],
-    N = [],
-    SI = [],
-    SW = [],
-    IX = [],
-    SEG = 14;
-  DOIGTS.forEach((D, d) => {
-    const L = D.l,
-      T = L[0] + L[1] + L[2],
-      j1 = L[0],
-      j2 = L[0] + L[1],
-      R = (y) => {
-        const k = y < j1 ? [y / j1, 0] : y < j2 ? [(y - j1) / L[1], 1] : [Math.min(1, (y - j2) / L[2]), 2],
-          bos = 0.0009 * (Math.exp(-(((y - j1) / 0.007) ** 2)) + Math.exp(-(((y - j2) / 0.006) ** 2)));
-        return D.r[k[1]] + (D.r[k[1] + 1] - D.r[k[1]]) * k[0] + bos;
-      },
-      ys = [];
-    const r0 = D.r[0],
-      r3 = D.r[3];
-    for (let i = 0; i <= 5; i++) ys.push([-r0 * Math.cos((i / 5) * Math.PI * 0.5), r0 * Math.sin((i / 5) * Math.PI * 0.5)]);
-    for (let i = 1; i <= 26; i++) ys.push([(T * i) / 26, R((T * i) / 26)]);
-    for (let i = 1; i <= 6; i++) ys.push([T + r3 * Math.sin((i / 6) * Math.PI * 0.5), Math.max(1e-4, r3 * Math.cos((i / 6) * Math.PI * 0.5))]);
-    const base = P.length / 3,
-      mil = (y, j) => Math.max(0, Math.min(1, (y - j) / 0.016 + 0.5));
-    ys.forEach(([y, r], i) => {
-      const [ya, ra] = ys[Math.max(0, i - 1)],
-        [yb, rb] = ys[Math.min(ys.length - 1, i + 1)],
-        pente = Math.atan2(ra - rb, yb - ya);
-      for (let s = 0; s < SEG; s++) {
-        const a = (s / SEG) * Math.PI * 2,
-          c = Math.cos(a),
-          e = Math.sin(a);
-        P.push(D.p[0] * sd + c * r, D.p[1] + y, D.p[2] + e * r);
-        N.push(c * Math.cos(pente), Math.sin(pente), e * Math.cos(pente));
-        const w1 = mil(y, j1),
-          w2 = mil(y, j2);
-        SI.push(d * 3, d * 3 + 1, d * 3 + 2, 0);
-        SW.push(1 - w1, w1 * (1 - w2), w1 * w2, 0);
-        if (i) {
-          const o = base + i * SEG,
-            n = (s + 1) % SEG;
-          IX.push(o + s - SEG, o + s, o + n, o + s - SEG, o + n, o + n - SEG);
-        }
-      }
-    });
-  });
-  const g = new THREE.BufferGeometry(),
-    n = P.length / 3;
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4));
-  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4));
-  g.setAttribute('ed', new THREE.Float32BufferAttribute(new Float32Array(n), 1));
-  g.setAttribute('pid', new THREE.Float32BufferAttribute(new Float32Array(n).fill(3), 1));
-  g.setIndex(IX);
-  return (forme[sd] = g);
-}
+/* ----- forme : une main d'un seul tenant, paume comprise (main-forme.js) ----- */
+const forme = {},
+  geometrie = (sd) => (forme[sd] ||= formeMain(sd, DOIGTS, PO, !!window.__FACETTES, window.__TOURS || 1));
 const VIT = [21, 27, 24, 20.5, 17]; // pouce, index... auriculaire
 const _q = new THREE.Quaternion();
 /* Une main : os accrochés à celui de la paume. maj(pose A, pose B, mélange, dt, vivacité, vague, souffle).
@@ -134,7 +74,7 @@ const _q = new THREE.Quaternion();
 export function creeMain(os, matiere, droite) {
   const sd = droite ? 1 : -1,
     lib = droite ? POSES : GAUCHE,
-    me = new THREE.SkinnedMesh((matiere.userData.U?.uO.value > 6 ? main1 : geometrie)(sd), matiere),
+    me = new THREE.SkinnedMesh(geometrie(sd), matiere),
     B = [];
   DOIGTS.forEach((D) => {
     let pa = me,
