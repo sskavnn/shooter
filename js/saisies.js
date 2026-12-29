@@ -4,7 +4,7 @@
      cart   la cartouche, ou les deux paires du Benelli
      gliss  la glissière prise par-dessus ; bout : son avant, pour regarder dans la chambre
      levier le levier d'armement, à gauche ; te : la poignée en T ; claque : la main à plat sur l'arrêtoir
-   Ces nombres sont calculés : sur la vraie peau de la main, chaque doigt qui tient est à 2 mm ou moins de la pièce, et n'entre pas de plus de 2 mm dans l'arme. */
+   Ces nombres sont calculés : sur la vraie peau de la main, chaque doigt qui tient est à environ 3 mm ou moins de la pièce, et n'entre pas de plus d'environ 2 mm dans l'arme. */
 import * as THREE from 'three';
 import { posture } from './mains.js';
 const CALCUL = {
