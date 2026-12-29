@@ -52,6 +52,8 @@ export const POSES = {
   saisie: [PP, doigt(26, 40, 26, -3), doigt(30, 44, 28), doigt(33, 46, 28, 3), doigt(36, 46, 28, 8)],
   ouverte: [PO, doigt(8, 14, 10, -8), doigt(10, 16, 11, -1), doigt(14, 19, 13, 6), doigt(19, 22, 15, 14)],
   repos: [PO, doigt(20, 26, 18, -5), doigt(26, 33, 23), doigt(32, 38, 27, 4), doigt(37, 42, 30, 10)],
+  // paume et doigts à plat sur une paroi : rien ne dépasse du côté de la paume
+  mur: [pouce([-0.02, 0.62, -0.78], [0.02, 0.8, -0.6], [0.02, 0.9, -0.43]), doigt(0, 2, 2, -8), doigt(0, 2, 2, -1), doigt(0, 3, 2, 6), doigt(1, 4, 3, 14)],
   plat: [PO, doigt(3, 5, 4, -2), doigt(4, 6, 5), doigt(12, 20, 14, 3), doigt(20, 28, 20, 7)],
 };
 const miroir = (q) => new THREE.Quaternion(q.x, -q.y, -q.z, q.w),
