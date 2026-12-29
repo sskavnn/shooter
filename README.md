@@ -12,6 +12,8 @@ Si la connexion coupe ou si la page est rechargée en plein match, la place est 
 
 En équipe, **clic molette** signale l'adversaire ou l'endroit visé : un repère s'affiche quelques secondes chez tes coéquipiers. Il reste où l'adversaire a été vu, sans le suivre.
 
+Mode **Mallette** : une mallette attend au centre de la carte. Il suffit de passer dessus pour la prendre ; l'équipe qui la porte marque 1 point par seconde, et la première à 100 gagne. Le porteur n'a que son pistolet, tout le monde voit où il est, et il ne marque plus s'il reste 5 secondes au même endroit. **G** la lance, et elle tombe avec lui.
+
 Touches, viseur, tenue et direction du shootdodge se règlent dans **Options**.
 
 ## Lancer sur son ordinateur
@@ -33,7 +35,7 @@ npm install
 npm test
 ```
 
-En une minute environ, le test vérifie que le jeu démarre sans erreur, puis ouvre deux navigateurs qui rejoignent le même groupe et jouent une manche. Il marche sans les relais publics ni jsDelivr. Si tu changes la version de Three.js ou de Jolt dans `index.html`, change-la aussi dans `package.json`.
+En deux minutes environ, le test vérifie que le jeu démarre sans erreur, puis ouvre deux navigateurs qui rejoignent le même groupe et jouent une manche, puis une partie de Mallette. Il marche sans les relais publics ni jsDelivr. Si tu changes la version de Three.js ou de Jolt dans `index.html`, change-la aussi dans `package.json`.
 
 ## Mettre en ligne
 
@@ -58,6 +60,7 @@ Dans **Settings → Pages**, choisis **Deploy from a branch**, branche `main`, d
 | `js/world.js` | décor et lumière |
 | `js/physics.js` | corps désarticulés et caisses (Jolt) |
 | `js/net.js` | règles du multijoueur : groupe, prêt, manches, scores |
+| `js/mallette.js`, `js/porte.js` | mode Mallette : ses règles, et l'objet affiché |
 | `js/p2p.js` | liaison directe entre les navigateurs |
 | `js/lobby.js` | menu du groupe et tableau des scores |
 

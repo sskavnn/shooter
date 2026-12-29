@@ -47,7 +47,7 @@ export const ACTS = [
   ['WheelDown', 'Arme suivante'],
   ['WheelUp', 'Arme précédente'],
   ['KeyT', 'Lancer l’exercice'],
-  ['KeyG', 'Prêt, en ligne'],
+  ['KeyG', 'Prêt, en ligne ; lancer la mallette'],
   ['Tab', 'Réglages, scores'],
 ];
 const ALT = { ArrowUp: 'KeyW', ArrowDown: 'KeyS', ArrowLeft: 'KeyA', ArrowRight: 'KeyD', ShiftRight: 'ShiftLeft' },
@@ -382,7 +382,7 @@ export function createPrefs({ store, $, onSkin, onCross, onBind, onOpt, onReset,
           'Partie',
           [
             ['KeyT', 'Lancer l’exercice de la zone'],
-            ['KeyG', 'Se dire prêt, en ligne'],
+            ['KeyG', 'Se dire prêt, en ligne. En mode Mallette : lancer la mallette'],
             ['Tab', 'Scores en ligne ; réglages avancés en solo'],
           ],
         ],

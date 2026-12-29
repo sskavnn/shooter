@@ -16,11 +16,19 @@ import { SKINS } from './prefs.js';
 import { readFins } from './stash.js';
 import { reelTime } from './reel.js';
 import { FINISH } from './skins.js';
+import { MAL, neuve, pas as pasMal, vol, lance, code as codeMal, decode as decodeMal } from './mallette.js';
 export const MODES = {
   elim: { n: 'Élimination', d: 'Une vie par manche, premier à 5', target: 5, time: 100 },
   // solo : pas d'équipe, chacun a son propre numéro de camp (0 à 9)
   ffa: { n: 'Chacun pour soi', d: 'FFA, tous contre tous : retour en 3 s, premier à 15 éliminations', target: 15, time: 420, back: 1, solo: 1 },
   tdm: { n: 'Mêlée par équipe', d: 'Retour en 3 s, premier à 25', target: 25, time: 420, back: 1 },
+  mal: {
+    n: 'Mallette',
+    d: 'Un point par seconde à l’équipe qui tient la mallette, pistolet seulement pour le porteur. Rester sur place arrête les points. Première à 100',
+    target: 100,
+    time: 420,
+    back: 1,
+  },
   style: {
     n: 'Voltige',
     d: 'Un point par élimination, deux en pleine figure, trois si c’est dans la tête. Premier à 40',
@@ -263,6 +271,7 @@ export function createNet(g) {
     rot: 0,
     cv: 1,
     ab: {},
+    mal: null, // la mallette, en mode Mallette
     att: 0, // match en pause : secondes d'attente qui restent
     cfg: { ...CFG, ...cfgOk({ vu: g.view(), nb: g.store.get('bots', {}).n, dif: g.store.get('bots', {}).dif, sl: g.store.get('bots', {}).sl, ...g.store.get('match', CFG) }) }, // au départ, la vue de celui qui crée le groupe
   });
@@ -1021,6 +1030,7 @@ export function createNet(g) {
       w: Math.floor(num(m.w, -1, MAX - 1, -1)),
       ab: abOk(m.ab),
       att: num(m.att, 0, ATTENTE),
+      mal: m.mode === 'mal' ? decodeMal(m.mal) : null,
       best:
         typeof m.best?.k === 'string'
           ? { k: m.best.k.slice(0, 120), s: num(m.best.s, 0, 200), x: num(m.best.x, 0, 99) | 0, hp: num(m.best.hp, 0, 100, 100), f: Object.hasOwn(BEAU, m.best.f) ? m.best.f : '', g: num(m.best.g, 0, 20) | 0, r: num(m.best.r, 0, 3600) | 0, n: num(m.best.n, 1, 99, 1) | 0, q: (Array.isArray(m.best.q) ? m.best.q : []).slice(0, MONTRE - 1).map((c) => String(c).slice(0, 120)) }
@@ -1100,6 +1110,7 @@ export function createNet(g) {
           if (a[1] === 'h' && BT.moi && typeof a[2] === 'string' && a[2].startsWith('B:'))
             g.blesse(a[2], num(a[3], 0, 200), PARTS[a[4]] || 'body', { x: num(a[6], -1, 1), y: 0, z: num(a[7], -1, 1) }, p.peer, a[5]);
           else if (a[1] === 'k') BT.moi && g.elimine(a[2]);
+          else if (a[1] === 'j') N.host && jette(p.peer, { x: num(a[2], -1, 1, 0), y: num(a[3], -1, 1, 0), z: num(a[4], -1, 1, 0) });
           else if (a[1] === 'i') r.bot && (r.bot.insT = 0); // il inspecte son arme
           else if (a[1] === 'p') {
             if (a.slice(2, 5).every(Number.isFinite) && (!N.live || (!N.solo() && N.M.tm[p.peer] === N.team)))
@@ -1381,6 +1392,33 @@ export function createNet(g) {
     L: g.bots().filter((b) => b.s || b.st === 'dead').map((b) => [b.i, ...enc(b, b.s || {}, b.yaw, b.pitch, b.m.yaw ?? b.yaw, b.lun)]), // prettier-ignore
   });
 
+  // ---------- la Mallette ----------
+  const ou = (id) => {
+    if (id === me) return { p: g.P.p, h: g.P.h };
+    const s = recs.get(id)?.buf.at(-1);
+    return s ? { p: s, h: s.h } : null;
+  };
+  const jette = (id, d) => {
+    const M = N.M,
+      q = ou(id);
+    if (!M.mal || M.mal.h !== id || M.ph !== 'play' || M.att > 0 || !q || Math.hypot(d.x, d.y, d.z) < 0.1) return;
+    lance(M.mal, { x: q.p.x, y: q.p.y + (q.h || 1.8) * 0.72, z: q.p.z }, d);
+    lastM = 0;
+  };
+  N.porteur = () => (N.on && N.live && N.M.mal?.h) || '';
+  N.lance = (d) => {
+    if (N.porteur() !== me || N.M.ph !== 'play') return false;
+    N.host ? jette(me, d) : push(ev, 10, ['j', r3(d.x), r3(d.y), r3(d.z)]);
+    return true;
+  };
+  // état de la mallette en une ligne, pour le haut de l'écran
+  N.malDit = () => {
+    const m = N.M.mal,
+      q = m?.h ? ((N.M.tm[m.h] ?? -1) === N.team ? 'ton équipe' : 'les adversaires') : '';
+    if (!m) return '';
+    if (q) return m.f ? 'porteur immobile, points arrêtés' : 'points pour ' + q;
+    return m.e === 3 ? 'au sol, retour au centre dans ' + Math.max(1, Math.ceil(MAL.retour - m.t)) + ' s' : m.e === 2 ? 'mallette en l’air' : 'mallette au centre';
+  };
   // ---------- hôte ----------
   // revenu sous un autre identifiant alors que l'ancien n'a pas encore été oublié : l'ancien ne compte plus
   const double = (r, t) => !!r.k && t - r.seen > 1500 && ((N.ready && r.k === jeton) || [...recs.values()].some((o) => o !== r && o.k === r.k && o.j < Infinity && o.seen > r.seen));
@@ -1488,6 +1526,7 @@ export function createNet(g) {
     seat();
     const reset = () => {
         M.sc = [0, 0];
+        M.mal = null;
         M.best = null;
         for (const k in M.st) M.st[k] = [0, 0];
         for (const k in M.ab) M.ab[k].st = [0, 0];
@@ -1497,6 +1536,8 @@ export function createNet(g) {
       pause = M.att > 0;
     M.att = enJeu && !two ? Math.max(0, ...Object.values(M.ab).map((a) => a.t)) : 0;
     if (M.att > 0 !== pause) lastM = 0;
+    // une fois la carte en place, la mallette attend sur son socle
+    if (M.mode === 'mal' && !M.mal && ['count', 'play'].includes(M.ph) && wkey.startsWith(M.map + ':' + M.f + ':')) M.mal = neuve(Math.random() < 0.5 ? 0 : 1);
     if (M.att > 0) return; // plus d'adversaire : chrono arrêté, on l'attend
     // il est revenu : la manche repart de zéro, une mêlée reprend là où elle en était
     if (pause && two && enJeu && (M.mode === 'elim' || M.ph === 'count')) return round(M.mode === 'elim' ? 3.5 : 6);
@@ -1519,6 +1560,11 @@ export function createNet(g) {
       M.pl = line();
       if (M.left <= 0) set('play', full.time + (M.f > 2 && M.mode === 'elim' ? 30 : 0));
     } else if (M.ph === 'play') {
+      if (M.mode === 'mal' && M.mal) {
+        const J = M.pl.filter((id) => L.includes(id) && alive(id) && ou(id)).map((id) => ({ id, team: M.tm[id], ...ou(id) }));
+        if (pasMal(M.mal, dt, J)) lastM = 0;
+        M.sc = M.mal.s.map((v) => Math.min(full.target, Math.floor(v)));
+      }
       const up = [0, 0];
       for (const id of M.pl) if (L.includes(id) && alive(id)) up[M.tm[id]]++; // sans objet en chacun pour soi
       const end = (w) => {
@@ -1716,7 +1762,14 @@ export function createNet(g) {
       rule(t, dt);
     } else {
       if (N.M.att > 0) N.M.att = Math.max(0.01, N.M.att - dt);
-      else N.M.left = Math.max(0, N.M.left - dt);
+      else {
+        N.M.left = Math.max(0, N.M.left - dt);
+        const m = N.M.mal;
+        if (m && N.M.ph === 'play') {
+          m.t += dt;
+          if (m.e === 2) vol(m, dt);
+        }
+      }
       if (was) send({ m: null });
     }
     react();
@@ -1760,6 +1813,7 @@ export function createNet(g) {
           pl: M.pl.slice(),
           ab: Object.fromEntries(Object.entries(M.ab).map(([k, a]) => [k, { ...a, t: r2(a.t) }])),
           att: r2(M.att),
+          mal: codeMal(M.mal),
           cfg: { ...M.cfg },
         };
       }
@@ -1796,7 +1850,7 @@ export function createNet(g) {
         team: [0, 1].map((k) => L.filter((p) => (p.team === N.team) === !k).map((p) => ({ dead: p.dead, me: p.me }))),
         score: solo ? [kills(me), Math.max(0, ...autres.map((p) => kills(p.id)))] : [M.sc[N.team], M.sc[1 - N.team]], // seul : moi, et le meilleur des autres
         time: M.ph === 'count' ? String(Math.ceil(t)) : M.ph === 'play' ? mmss : M.ph === 'over' ? 'Fin' : '–',
-        sub: M.ph === 'count' ? 'prépare-toi' : (M.mode === 'elim' ? 'manche ' + M.n + ' · ' : solo ? eme(rang(me)) + ' sur ' + L.length + ' · ' : '') + 'premier à ' + T,
+        sub: M.ph === 'count' ? 'prépare-toi' : (M.mal && M.ph === 'play' ? N.malDit() + ' · ' : M.mode === 'elim' ? 'manche ' + M.n + ' · ' : solo ? eme(rang(me)) + ' sur ' + L.length + ' · ' : '') + 'premier à ' + T,
         urgent: M.ph === 'play' && t < 15,
       },
       ok: M.ph === 'over' ? mine + ' · ' + ok + ' sur ' + all : '',
