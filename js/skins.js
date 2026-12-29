@@ -358,14 +358,15 @@ leE += vec3(0.5, 0.95, 1.0) * step(0.8, ph) * smoothstep(0.17, 0.0, length(pf - 
 
 // ---------- peinture ----------
 const css = ([a, b, c]) => `rgb(${Math.round(a * 255)},${Math.round(b * 255)},${Math.round(c * 255)})`;
-/* Prépare les deux toiles pour une arme : B donne ses limites en centimètres [f0, f1, y0, y1]. */
-function peindre(f, id, B, W, H) {
+/* Prépare les deux toiles pour une arme : B donne ses limites en centimètres [f0, f1, y0, y1].
+   petit : les vignettes arrivent par dizaines ; peintes par le processeur, elles ne font pas attendre la carte graphique, donc le jeu. */
+function peindre(f, id, B, W, H, petit) {
   const [f0, f1, y0, y1] = B,
     toile = (w, h) => {
       const c = document.createElement('canvas');
       c.width = w;
       c.height = h;
-      const x = c.getContext('2d');
+      const x = c.getContext('2d', { willReadFrequently: petit });
       x.setTransform(w / (f1 - f0), 0, 0, -h / (y1 - y0), (-f0 * w) / (f1 - f0), (y1 * h) / (y1 - y0));
       x.lineCap = x.lineJoin = 'round';
       return x;
@@ -480,7 +481,7 @@ vec2 vz = vMapUv + (vec2(mg, 0.0) + dt) / uBords; diffuseColor.rgb = textureGrad
 export function peinture(i, id, B, { petit = false, optique = null } = {}) {
   const f = FINISH[i],
     k = petit ? 0.5 : 1,
-    [map, mask] = peindre(f, id, B, (id === 'pistolet' ? 1024 : 2048) * k, (id === 'pistolet' ? 768 : 512) * k),
+    [map, mask] = peindre(f, id, B, (id === 'pistolet' ? 1024 : 2048) * k, (id === 'pistolet' ? 768 : 512) * k, petit),
     fait = (color) =>
       peau(new THREE.MeshPhysicalMaterial({ color, map, clearcoat: f.vernis ?? 0.35, clearcoatRoughness: f.vernis ? 0.05 : 0.22 }), {
         mask,
