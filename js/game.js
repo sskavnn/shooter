@@ -115,7 +115,7 @@ const rd = await openGL(),
   cam = new THREE.PerspectiveCamera(70, 1, 0.06, 600);
 scene.add(base);
 rd.shadowMap.enabled = true;
-rd.shadowMap.type = THREE.PCFSoftShadowMap;
+rd.shadowMap.type = THREE.PCFShadowMap; // adouci par sun.shadow.radius
 rd.toneMapping = THREE.NeutralToneMapping; // garde les couleurs franches
 rd.toneMappingExposure = 1.0;
 {
@@ -133,6 +133,7 @@ sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 110 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.03;
+sun.shadow.radius = 2.5; // douceur des bords ; au-delà, du grain apparaît
 scene.add(sun, sun.target);
 let comp,
   quality = store.get('q', 2),
