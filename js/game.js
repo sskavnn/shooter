@@ -56,6 +56,7 @@ import * as Ph from './physics.js';
 import * as Fx from './fx.js';
 import * as A from './audio.js';
 import { createNet } from './net.js';
+import { createPorte } from './porte.js';
 import { createLobby } from './lobby.js';
 import { createPrefs, sensRow, SKINS } from './prefs.js';
 import { createStash } from './stash.js';
@@ -3069,6 +3070,7 @@ let gerR = 60,
 const wallSnd = (e, d) => wallN++ < 3 && heard(e, () => S.wall(d));
 function swap(i, lam = false) {
   if (i === P.w && lam === !!P.lame) return;
+  if (!NPC && porteMal() && (i || lam)) return feed('Mallette en main : pistolet seulement');
   if (lam) M2 = false;
   if (i === P.w) {
     // pistolet et lame partagent la même main : l'un sort quand l'autre rentre
@@ -5333,6 +5335,7 @@ export function tick(dt) {
   note(dt);
   if (NET.on && hit.has('KeyG')) NET.toggleOk();
   NET.step();
+  mallette();
   if (REEL) {
     // film de fin de match : la partie s'arrête derrière, le reste de la page suit le film
     if (!REEL.on && NET.reelAt && performance.now() > NET.reelAt) {
@@ -5772,6 +5775,7 @@ export function render(dt) {
   W.live(performance.now() / 1000);
   slowAmt += ((film ? REEL.slow * 0.75 : P.bt > 0 ? 1 : 0) - slowAmt) * (1 - Math.exp(-9 * dt));
   caughtAmt += ((P.caught && !film ? 1 : 0) - caughtAmt) * (1 - Math.exp(-9 * dt));
+  dessineMal(dt);
   if (!film) hud(dt);
   if (SCENE && !film && !$('#menu').hidden) {
     TPS.value = (performance.now() / 1000) % 3600;
@@ -6061,29 +6065,104 @@ function signaux() {
       SIG.delete(k);
       continue;
     }
-    // hors de l'écran, le repère reste au bord, du bon côté
-    pr.copy(o.p).applyMatrix4(cam.matrixWorldInverse);
-    const der = pr.z > -0.1,
-      l = o.p.distanceTo(cam.position);
-    let x = pr.x,
-      y = pr.y;
-    if (!der) {
-      pr.applyMatrix4(cam.projectionMatrix);
-      x = pr.x;
-      y = pr.y;
-    }
-    const m = Math.max(Math.abs(x) / 0.9, Math.abs(y) / 0.8),
-      bord = der || m > 1;
-    if (bord) {
-      x /= m || 1;
-      y /= m || 1;
-    }
-    o.e.classList.toggle('bord', bord);
-    o.e.style.opacity = Math.min(1, o.t * 2);
-    o.e.style.transform = `translate(${(((x + 1) / 2) * innerWidth).toFixed(1)}px,${(((1 - y) / 2) * innerHeight).toFixed(1)}px)`;
-    const s = Math.round(l) + ' m';
-    if (o.e.children[2].textContent !== s) o.e.children[2].textContent = s;
+    repere(o.e, o.p, Math.min(1, o.t * 2));
   }
+}
+// pose un repère à l'écran ; hors du champ, il reste au bord, du bon côté
+function repere(e, p, vis) {
+  pr.copy(p).applyMatrix4(cam.matrixWorldInverse);
+  const der = pr.z > -0.1,
+    l = p.distanceTo(cam.position);
+  let x = pr.x,
+    y = pr.y;
+  if (!der) {
+    pr.applyMatrix4(cam.projectionMatrix);
+    x = pr.x;
+    y = pr.y;
+  }
+  const m = Math.max(Math.abs(x) / 0.9, Math.abs(y) / 0.8),
+    bord = der || m > 1;
+  if (bord) {
+    x /= m || 1;
+    y /= m || 1;
+  }
+  e.classList.toggle('bord', bord);
+  e.style.opacity = vis;
+  e.style.transform = `translate(${(((x + 1) / 2) * innerWidth).toFixed(1)}px,${(((1 - y) / 2) * innerHeight).toFixed(1)}px)`;
+  const s = Math.round(l) + ' m';
+  if (e.children[2].textContent !== s) e.children[2].textContent = s;
+}
+/* ---------- la Mallette ----------
+   Le meneur du match tient les règles (net.js, mallette.js). Ici : l'objet, son repère, et ce que le porteur peut faire. */
+const PORTE = createPorte(scene),
+  porteMal = () => !!NET?.on && NET.porteur() === NET.moi && P.st !== 'dead';
+let malH = '',
+  malE = null,
+  malF = 0,
+  malW = null; // arme à reprendre une fois la mallette lancée
+function mallette() {
+  const m = NET.on && NET.live && NET.M.ph !== 'over' ? NET.M.mal : null,
+    moi = porteMal();
+  pm.mal = moi;
+  for (const b of bots) if (b.net) b.m.mal = !!m && m.h === b.id;
+  if (!m) {
+    malH = '';
+    malF = 0;
+    malW = null;
+    return;
+  }
+  if (moi) {
+    if (malH !== m.h) {
+      malW = P.w || P.lame ? [P.w, !!P.lame] : null;
+      P.inv = 0; // le porteur n'est jamais protégé
+    }
+    if (P.w !== 0 || P.lame) swap(0);
+    if (hit.has('KeyG')) {
+      const { pt } = aimPoint(),
+        o = V(P.p.x, P.p.y + P.h * 0.72, P.p.z);
+      NET.lance(pt.sub(o).normalize());
+    }
+  }
+  if (m.h !== malH) {
+    const b = bots.find((q) => q.id === m.h),
+      ami = b && pal(b);
+    if (moi) toast('Tu as la mallette', X.key('KeyG') + ' pour la lancer');
+    else if (b) feed(b.name + ' a la mallette', ami ? '' : 'bad');
+    if (m.h) S.signal(!moi && !ami);
+    else if (malH) (feed('Mallette lâchée'), S.pop());
+    malH = m.h;
+  }
+  // lancée ou perdue : l'arme d'avant revient, après une mort au retour en jeu
+  if (!moi && malW && P.st !== 'dead') {
+    const [w, l] = malW;
+    malW = null;
+    if (l ? P.avecL : P.kit.includes(w)) swap(w, l);
+  }
+  if (m.f && !malF && moi) toast('Bouge', 'Les points sont arrêtés'), S.fail();
+  malF = m.f;
+}
+function dessineMal(dt) {
+  const m = NET.on && NET.live && NET.M.ph !== 'over' && !REEL?.on ? NET.M.mal : null,
+    moi = !!m && m.h === NET.moi,
+    b = m?.h && !moi ? bots.find((q) => q.id === m.h) : null;
+  if (!m || (m.h && !moi && !b?.s)) {
+    PORTE.cache();
+    if (malE) malE.hidden = true;
+    return;
+  }
+  const c = moi ? { m: pm, yaw: pm.yaw ?? yaw, sol: P.p.y } : b ? { m: b.m, yaw: b.m.yaw ?? b.yaw, sol: b.p.y } : null;
+  PORTE.montre(m, c, dt);
+  if (!malE) {
+    malE = document.createElement('i');
+    malE.append(document.createElement('s'), document.createElement('b'), document.createElement('span'));
+    $('#sigs').append(malE);
+  }
+  malE.hidden = moi && P.st !== 'dead'; // le porteur sait où elle est
+  if (malE.hidden) return;
+  malE.className = 'mal' + (b ? (pal(b) ? ' ami' : ' foe') : '');
+  const nom = b ? b.name : 'Mallette';
+  if (malE.children[1].textContent !== nom) malE.children[1].textContent = nom;
+  repere(malE, b ? V(b.p.x, b.p.y + b.h + 0.75, b.p.z) : PORTE.at.clone().setY(PORTE.at.y + 0.85), 1);
 }
 function netBot(id) {
   return {
