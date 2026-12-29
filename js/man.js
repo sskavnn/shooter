@@ -11,7 +11,8 @@ import { vue, gestes } from './inspecte.js';
 import { STYLES } from './styles.js';
 import { ornements, eclate, nivDe, stadeDe } from './mythe.js';
 import { vit } from './contretemps.js';
-import { contamine, makeBody, BONES, LEN, HB } from './body.js';
+import { contamine, reliefs } from './effets-mains.js';
+import { makeBody, BONES, LEN, HB } from './body.js';
 export { LEN };
 import { groundAt, coverAt, coverInfo, lintel } from './level.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
@@ -3990,7 +3991,8 @@ export function poseMan(m, s, dt) {
     else if (u.piv) vit(g, { t: m.t, dt, stade: nivDe(code) > 3 ? stadeDe(code) : 0, choc: m.pt < 0.05 ? 1 : 0, u: rec_ ? 1 - s.reload : -1, pk, vise: FE ? s.fp.vise || 0 : 0, insp: insp?.ecl || 0 });
     else if (leg || u.ecl) eclate(g, insp?.ecl || 0, m.t);
     if (leg || u.lg) effets(g, { style: leg, u: rec_ ? 1 - s.reload : -1, v: u.bolt && bu ? bu : -1, rl: rec_ || insp, court: m.short, insp: insp ? s.insp : -1, nage: insp?.nage || 0, ecl: insp?.ecl || 0 });
-    contamine(m.A, leg, leg && nivDe(code) > 3 ? stadeDe(code) : -1, dt);
+    contamine(m.A, leg, leg && nivDe(code) > 3 ? stadeDe(code) : -1, dt, FE ? s.fp.vise || 0 : 0);
+    if (m.mains) reliefs(m.mains, m.A, FE ? s.fp.vise || 0 : 0, m.t, dt);
     if (leg || u.orn) ornements(g, leg, leg && nivDe(code) > 3 ? stadeDe(code) : -1, FE ? s.fp.vise || 0 : 0, m.t, dt, rec_ || insp ? 1 : 0, insp?.nage || 0, m.pt < 0.05 ? 1 : 0);
   }
   if (mode === 'roll') {

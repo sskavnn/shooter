@@ -175,8 +175,13 @@ export function formeMain(sd, DOIGTS, pouce, facettes = false, tours = 2) {
   g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(ordre.flatMap((i) => W[i][1]), 4)); // prettier-ignore
   g.setAttribute('ed', new THREE.Float32BufferAttribute(new Float32Array(n), 1));
   g.setAttribute('pid', new THREE.Float32BufferAttribute(new Float32Array(n).fill(3), 1));
-  // pour les effets de skins : côté × (1 + distance au bout du doigt, 0,10 à la base des doigts, puis vers le poignet)
-  g.setAttribute('fh', new THREE.Float32BufferAttribute(ordre.map((i) => { const [, y, , d, t] = P[i], L = d < 0 ? 0 : DOIGTS[d].l.reduce((a, b) => a + b) + DOIGTS[d].r[3]; return sd * (1 + (d < 0 ? 0.1 + Math.max(0, 0.062 - y) : 0.1 * cl(1 - t / L, 0, 1.2))); }), 1)); // prettier-ignore
+  // côté et distance au bout du doigt, de 0 à 0,2 au poignet : les effets de skin avancent dessus (effets-mains.js)
+  const loin = ([, y, , d, t]) => {
+    if (d < 0) return 0.162 - y;
+    const D = DOIGTS[d], fin = D.l[0] + D.l[1] + D.l[2] + D.r[3] * 0.95; // prettier-ignore
+    return Math.max(0, fin - t) + (0.162 - D.p[1] - fin) * (1 - cl(t / 0.035)); // en vrais mètres, l'écart rattrapé à la base
+  };
+  g.setAttribute('fh', new THREE.Float32BufferAttribute(ordre.map((i) => sd * (1 + loin(P[i]))), 1));
   const f = facettes ? F.map((_, i) => [i * 3, i * 3 + 1, i * 3 + 2]) : F;
   g.setIndex(f.flatMap(([a, b, q]) => (sd > 0 ? [a, q, b] : [a, b, q]))); // le modèle est une main gauche
   g.computeVertexNormals();

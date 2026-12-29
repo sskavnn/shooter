@@ -208,16 +208,16 @@ export function ornements(g, style, stade, vise, t, dt, agite = 0, nage = 0, cho
         O.updateMatrix();
         I.setMatrixAt(n++, O.matrix);
       }
-    // la méduse : elle pulse, elle flotte à gauche de l'arme ; à l'inspection, quatre autres la rejoignent et tournent autour
+    // la méduse : elle pulse, elle flotte bas, contre l'arme, sans boucher la vue à gauche ; à l'inspection, quatre autres la rejoignent et tournent autour
     D.C.forEach((q, m_) => {
       const tt = t + m_ * 1.7,
         b = Math.sin(tt * 3.1),
-        s = (D.court ? 0.02 : 0.036) * k * (m_ ? nage * (0.8 + m_ * 0.12) : stade > 0 ? 1 + 0.35 * nage : 0),
+        s = (D.court ? 0.015 : 0.022) * k * (m_ ? 1.5 : cl(1 - 1.6 * vise)) * (m_ ? nage * (0.8 + m_ * 0.12) : stade > 0 ? 1 + 0.35 * nage : 0),
         an = tt * 0.9 + (m_ * PI2) / 4,
         R = D.court ? 0.13 : 0.17,
         P = m_
           ? V(Math.cos(an) * R, 0.05 + Math.sin(an) * R * 0.8, (D.court ? 0 : -0.08) + Math.sin(an * 1.7) * (D.court ? 0.07 : 0.24))
-          : V(-(D.court ? 0.07 : 0.105) - 0.014 * Math.sin(t * 0.9), (D.court ? 0.035 : 0.05) + 0.016 * Math.sin(t * 1.3), (D.court ? -0.05 : -0.12) + 0.035 * Math.sin(t * 0.7));
+          : V(-(D.court ? 0.06 : 0.076) - 0.006 * Math.sin(t * 0.9), (D.court ? 0 : 0.002) + 0.008 * Math.sin(t * 1.3), (D.court ? -0.01 : -0.035) + 0.016 * Math.sin(t * 0.7));
       q.visible = s > 0.002;
       q.position.copy(P);
       q.scale.set(s * (1 - 0.13 * b) + 1e-5, s * (1 + 0.16 * b) + 1e-5, s * (1 - 0.13 * b) + 1e-5);

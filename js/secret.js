@@ -182,6 +182,7 @@ export function compagnon(g, on, stade, vise, t, dt, grand = 0) {
     }
     return;
   }
+  for (const q of u.cor) q.visible = vise < 0.35; // vue à travers le viseur, elle boucherait la mire
   if (!u.ast) {
     const G = (u.ast = new THREE.Group()),
       A = new THREE.Mesh(quad, matAstre()),
