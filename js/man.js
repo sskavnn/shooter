@@ -3598,6 +3598,18 @@ export function poseMan(m, s, dt) {
     } else {
       ankle(B['sh' + S].quaternion, B['ft' + S].quaternion);
       qLim(m, 'f' + S, B['sh' + S].quaternion, B['ft' + S].quaternion, 28 * dt);
+      if (mode === 'ground' && s.g !== false && m.lt < 0.4) {
+        // réception : la pointe et le talon restent au-dessus du sol pendant que le pied se met à plat
+        const fq = B['ft' + S].quaternion,
+          lo = ft.y + Math.min(V(0, -0.085, -0.07).applyQuaternion(fq).y, V(0, -0.085, 0.05).applyQuaternion(fq).y),
+          g = Math.min(groundAt(ft.x, ft.z, p.y + 0.3), p.y);
+        if (lo < g - 0.004 && g > p.y - 0.6) {
+          ft.y += g - 0.004 - lo;
+          m.pol['k' + S].pn = null; // le genou plie aussi vite qu'il le faut
+          limbS(m, 'k' + S, m.qout.hip, dt, 14, B['th' + S], B['sh' + S], hp, ft, LEN.th, LEN.sh, kp);
+          B['ft' + S].position.copy(ft);
+        }
+      }
     }
     {
       // orteils : quand le talon se lève, ils restent à plat et le pied plie à leur base
