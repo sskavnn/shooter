@@ -4,6 +4,7 @@
    roulis (le dessus de l'arme penche à droite). Entre deux clés, la courbe est continue : l'arme décrit des arcs et ne s'arrête jamais net. */
 import * as THREE from 'three';
 import { STYLES } from './styles.js';
+import { propre, vuePropre, gestePropre } from './inspections.js'; // sans finition mythique, chaque modèle a son geste
 const DE = (k) => Object.fromEntries(Object.entries(STYLES).map(([n, s]) => [n, s[k]]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)),
@@ -73,7 +74,8 @@ export const leve = (style, u) => {
 };
 
 // place et orientation de l'arme ; court : arme de poing, tenue un peu plus près
-export function vue(style, u, court) {
+export function vue(style, u, court, cle) {
+  if (!style && propre(cle)) return vuePropre(cle, u);
   const h = leve(style, u).d,
     av = style === 'dorure' ? 0.07 * Math.max(cloche(u, 0.07, 0.11, 0.33, 0.39), cloche(u, 0.42, 0.46, 0.66, 0.72)) : 0,
     [x, y, z, a, b, c] = courbe(VUE[style || ''], u),
@@ -94,7 +96,8 @@ export function vue(style, u, court) {
 /* Les mains et la mécanique, dans le repère de l'arme (mètres, l'avant vers -z).
    Rend p : où va la main gauche ; o : 1 quand elle se plaque sur le flanc ; tire, verrou, rack : culasse, verrou, pompe ;
    tour, roule, haut : l'arme elle-même ; ecl, nage : pièces écartées, méduses. */
-export function gestes(style, u, { G0, d, court }) {
+export function gestes(style, u, { G0, d, court, PR }) {
+  if (!style && PR && propre(d.cle)) return gestePropre(d.cle, u, { G0, d, PR });
   const long = !court,
     m = d.mag0 || [-0.03, -0.05],
     pompe = !!d.pump && !d.semi,
