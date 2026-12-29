@@ -13,7 +13,7 @@ const decode = (t) => {
     const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));
     // un lien peut être abîmé ou trafiqué : on ne garde que ce qui a la bonne forme (le reste est vérifié par l'inventaire)
     if (o?.v !== 1 || typeof o.i !== 'string' || !/^[a-z0-9]{8,20}$/.test(o.i) || typeof o.p !== 'string' || !Array.isArray(o.inv) || o.inv.length > 400) return null;
-    return { v: 1, i: o.i, p: o.p, n: ent(o.n), inv: o.inv.filter((k) => typeof k === 'string'), c: ent(o.c, 1e7), d: [ent(o.d?.[0], 99) + manque(o.g), ent(o.d?.[1], 99)], g: CADEAUX.length, m: o.m && typeof o.m === 'object' ? o.m : {}, e: Array.isArray(o.e) ? o.e : [], k: o.k, t: o.t === 1 ? 1 : 0, s: ent(o.s, 99) };
+    return { v: 1, i: o.i, p: o.p, n: ent(o.n), inv: o.inv.filter((k) => typeof k === 'string'), c: ent(o.c, 1e7), d: [ent(o.d?.[0], 99) + manque(o.g), ent(o.d?.[1], 99)], g: CADEAUX.length, y: ent(o.y, 99), m: o.m && typeof o.m === 'object' ? o.m : {}, e: Array.isArray(o.e) ? o.e : [], k: o.k, t: ent(o.t, 255), s: ent(o.s, 99) };
   } catch {
     return null;
   }
@@ -28,7 +28,7 @@ export function reunit(a, b) {
     neuf = b.n > a.n ? b : a;
   return meme
     ? { ...neuf, inv, m }
-    : { ...b, n: Math.max(a.n, b.n) + 1, inv, m, c: Math.max(a.c, b.c), d: [Math.min(a.d[0], b.d[0]), Math.min(a.d[1], b.d[1])] };
+    : { ...b, n: Math.max(a.n, b.n) + 1, inv, m, c: Math.max(a.c, b.c), y: Math.max(a.y, b.y), d: [Math.min(a.d[0], b.d[0]), Math.min(a.d[1], b.d[1])] };
 }
 export function createProfil({ store, $, STASH, nom, setNom, skin, setSkin, page, base }) {
   const Z = {},

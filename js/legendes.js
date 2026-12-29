@@ -3,6 +3,7 @@
    Tout dépend seulement de l'avancement du geste (u, de 0 à 1) : les autres joueurs, le film et le ralenti voient la même chose.
    Repère de l'arme, en mètres : l'origine est la main droite, l'avant est vers -z. */
 import * as THREE from 'three';
+import { STYLES } from './styles.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)),
   sm = (t) => ((t = cl(t)), t * t * (3 - 2 * t)),
@@ -17,6 +18,7 @@ const rng = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
 export function geste(style, m, u, vide, { G0, trajet, bosse, ceint }) {
   const d = m.gun[0].userData,
     court = m.short;
+  if (STYLES[style]) return STYLES[style].geste(m, u, vide, { G0, trajet, bosse, ceint }, d);
   if (d.pump) {
     const L = {
       prisme: [[0, ...G0], [0.12, -0.07, -0.17, 0.0], [0.34, -0.09, -0.2, -0.03], [0.72, -0.07, -0.16, -0.08], [0.88, ...G0], [1.01, ...G0]],
@@ -131,13 +133,16 @@ function monte(g, style) {
   u.lg = null;
   if (!style) return null;
   const G = new THREE.Group(),
-    I = new THREE.InstancedMesh(FORMES()[style], matieres()[style], N);
+    ST = STYLES[style],
+    nb = ST?.n || N,
+    I = ST ? new THREE.InstancedMesh(ST.forme(), ST.matiere(), nb) : new THREE.InstancedMesh(FORMES()[style], matieres()[style], N);
+  if (ST?.teinte) for (let i = 0; i < nb; i++) I.setColorAt(i, new THREE.Color(ST.teinte(i)));
   if (style === 'prisme') for (let i = 0; i < N; i++) I.setColorAt(i, new THREE.Color(['#ff4fc3', '#35d6ff', '#7a5cff', '#ffffff', '#2f8bff', '#ff8ae0'][i % 6]));
   if (style === 'ultime') for (let i = 0; i < N; i++) I.setColorAt(i, new THREE.Color(i ? (i % 3 ? '#ffc079' : '#fff1d6') : '#000000')); // le premier est le puits, noir
   I.frustumCulled = false;
   I.userData.keep = true;
   I.visible = false; // rien à montrer tant que l'arme ne recharge pas
-  for (let i = 0; i < N; i++) I.setMatrixAt(i, NUL);
+  for (let i = 0; i < nb; i++) I.setMatrixAt(i, NUL);
   G.userData.grains = I;
   G.add(I);
   // copies du chargeur ou de la cartouche : celui qu'on jette, ou les trois cartouches
@@ -177,7 +182,13 @@ export function effets(g, e) {
   G.position.copy(AXE).sub(AXE.clone().applyQuaternion(G.quaternion));
   if (!actif) return;
   const u = e.u,
-    P = V();
+    P = V(),
+    ST = STYLES[e.style];
+  if (ST) {
+    ST.effets({ I, C, u, v: u >= 0 || e.insp >= 0 ? -1 : e.v, insp: u < 0 ? e.insp : -1, nage: e.nage, d, rl, n: ST.n });
+    I.instanceMatrix.needsUpdate = true;
+    return;
+  }
   if (e.u < 0 && e.insp >= 0) {
     // inspection : éclats en orbite, pièces qui montent, ou méduses et bulles en liberté
     const k = e.style === 'prisme' || e.style === 'contretemps' ? e.ecl : e.style === 'abysse' || e.style === 'ultime' ? e.nage : 0;

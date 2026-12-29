@@ -2,6 +2,9 @@
 import * as THREE from 'three';
 import { FINISH, peinture } from './skins.js';
 import { MODELES, repos } from './contretemps.js';
+import { modele as varie } from './modeles.js';
+import { PLUS } from './exclusives.js';
+import { REELLES, DEFAUT, modDe } from './reelles.js';
 import { couronne, compagnon } from './secret.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -12,6 +15,7 @@ const DEFAULT = {
   pompe: { skin: '#ffd24a', sub: '#1b3f6b', acc: '#ffffff' },
   sniper: { skin: '#8fe04a', sub: '#1b3f6b', acc: '#ffffff' },
   sniper2: { skin: '#6d7a4c', sub: '#2b2f31', acc: '#ff3a22', rough: 0.62, metal: 0.02 },
+  ...DEFAUT,
 };
 // Matières partagées par tous les joueurs : une finition n'est peinte qu'une fois
 const mats = new Map();
@@ -88,7 +92,15 @@ const degage = (mat) => {
   mat.customProgramCacheKey = () => 'optique';
 };
 // une finition de collection a son propre modèle
-const cleDe = (id, fin, mod = 0) => (FINISH[fin]?.modele ? id + '*' : mod ? id + '2' : id);
+const RANG = { pistolet: 0, fusil: 1, pompe: 2, sniper: 3 };
+// le modèle vraiment en main : certaines finitions ont le leur (alors l'arme garde ses valeurs d'origine) ou en imposent un
+export const modEff = (fins, w) => (FINISH[fins?.[w]]?.modele ? 0 : (FINISH[fins?.[w]]?.sur?.[w] ?? modDe(fins?.[RANG.sniper + 1], w)));
+const cleDe = (id, fin, mod = 0) => {
+  const f = FINISH[fin];
+  if (f?.modele) return typeof f.modele === 'string' ? id + ':' + f.modele : id + '*';
+  const n = f?.sur?.[RANG[id]] ?? mod; // certaines finitions imposent leur modèle
+  return (n ? id + (n + 1) : id) + (PLUS[f?.leg] ? '+' + f.leg : '');
+};
 // limites de l'arme peinte, en centimètres : [arrière, avant, bas, haut]
 function boite(c) {
   const h = shapes.get(c);
@@ -117,7 +129,9 @@ export function finishMats(id, i, petit = false, mod = 0) {
       verre: std('#bfeaff', 0.05, 0.1, { transparent: true, opacity: 0.13, depthWrite: false }),
     };
   if (f.secret) m.acc = std('#ffd7a0', 0.3, 0, { emissive: '#ffa04a', emissiveIntensity: 2 });
-  if (f.modele) {
+  if (f.verre) m.verre = std(f.verre[0], 0.06, 0.1, { transparent: true, opacity: f.verre[1], depthWrite: false, emissive: f.verre[2], emissiveIntensity: f.verre[3] });
+  if (f.lueur) m.acc = std(f.acc, 0.2, 0, { emissive: f.acc, emissiveIntensity: f.lueur });
+  if (f.modele === true) {
     m.acc = std('#5cffc0', 0.3, 0, { emissive: '#12ff9c', emissiveIntensity: 1.5 }); // le cœur de lumière
     m.verre = std('#8affd6', 0.05, 0.1, { transparent: true, opacity: 0.28, depthWrite: false, emissive: '#0fae70', emissiveIntensity: 0.4 });
     m.gold = std('#e8b765', 0.22, 0.85);
@@ -201,12 +215,13 @@ function builder() {
       put(slot, g, true);
     },
     // section [x, y] tirée le long du canon, arêtes cassées
-    xs(slot, pts, f1, f2, { bev = 0.2 } = {}) {
-      const sh = new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b))),
-        g = new THREE.ExtrudeGeometry(sh, { depth: f2 - f1 - bev * 2, bevelEnabled: bev > 0, bevelSize: bev, bevelOffset: -bev, bevelThickness: bev, bevelSegments: 1 }); // prettier-ignore
+    xs(slot, pts, f1, f2, { bev = 0.2, lisse = false, holes = [] } = {}) {
+      const sh = new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b)));
+      for (const h of holes) sh.holes.push(new THREE.Path(h.map(([a, b]) => new THREE.Vector2(a, b))));
+      const g = new THREE.ExtrudeGeometry(sh, { depth: f2 - f1 - bev * 2, bevelEnabled: bev > 0, bevelSize: bev, bevelOffset: -bev, bevelThickness: bev, bevelSegments: 1 }); // prettier-ignore
       g.translate(0, 0, -f2 + bev);
       g.scale(0.01, 0.01, 0.01);
-      put(slot, g);
+      put(slot, g, lisse); // lisse : grands pans coupés, pas des arêtes à user
     },
     // vis à tête fendue, sur un flanc ou sur les deux
     vis(f, y, x, r = 0.34) {
@@ -595,7 +610,9 @@ function remplit(g, id, fin, petit, mod) {
   const c = cleDe(id, fin, mod);
   if (!shapes.has(c)) {
     const K = builder(),
-      info = (c.endsWith('*') ? MODELES[id] : MAKE[c])(K);
+      [base, plus] = c.split('+'),
+      info = c.includes(':') ? varie(c.split(':')[1], id, MAKE[id], K) : (c.endsWith('*') ? MODELES[id] : MAKE[base] || REELLES[base])(K);
+    if (plus) PLUS[plus](K, id, info);
     shapes.set(c, { geo: K.done(), info });
   }
   const { geo, info } = shapes.get(c),
@@ -616,12 +633,14 @@ function remplit(g, id, fin, petit, mod) {
   }
   if (u.mag) u.mag.position.set(0, ...u.mag0);
   if (u.bolt) u.bolt.position.set(0, ...u.bolt0);
+  if (u.mag2) u.mag2.visible = false;
   if (id === 'pompe') u.mag.visible = false; // la cartouche n'apparaît que dans la main, pendant la recharge
   repos(g);
   if (FINISH[fin]?.secret) couronne(g, true);
   return g;
 }
-// mod : 1 pour l'autre modèle, quand l'arme en a un
+export { modDe };
+// mod : numéro du modèle choisi, 0 pour celui d'origine
 export const makeGun = (id, fin = 0, petit = false, mod = 0) => remplit(new THREE.Group(), id, fin, petit, mod);
 // change la finition sans reconstruire l'arme, sauf si la finition a son propre modèle
 export function paintGun(g, id, fin, mod = 0) {

@@ -586,7 +586,7 @@ const SOUFFLE = {
 const chauds = new Map(); // canons encore chauds : un filet de fumée après une rafale
 /* p : bouche, d : direction, at : bouche vivante (elle suit l'arme), fp : vu par le tireur, ads : dans son viseur.
    Dans le viseur, le souffle s'écarte et s'éteint plus vite : la cible reste lisible. */
-export function muzzle(p, d, id = 'fusil', { at = null, fp = false, ads = false, scope = false, feu = null } = {}) {
+export function muzzle(p, d, id = 'fusil', { at = null, fp = false, ads = false, scope = false, feu = null, sil = false } = {}) {
   const [C1, C2, C3] = feu || ['#fff6dc', '#ffb04a', '#ff9a3c'],
     q = SOUFFLE[id] || SOUFFLE.fusil,
     D = V3(d.x, d.y, d.z).normalize(),
@@ -595,6 +595,11 @@ export function muzzle(p, d, id = 'fusil', { at = null, fp = false, ads = false,
     v = ads ? 0.55 : fp ? 0.8 : 1,
     al = ads ? 0.4 : fp ? 0.6 : 1,
     o = V3(p.x, p.y, p.z);
+  if (sil) {
+    // silencieux : pas de flamme, un filet de fumée
+    if (!scope) for (let i = 0; i < 2; i++) nuee(0, o.clone().addScaledVector(D, 0.04 + i * 0.06), D.clone().multiplyScalar(1 + i * 1.6).add(V3(r(0.3), 0.25, r(0.3))), { c: '#dbe6f2', s: 0.02 * v, s2: 0.1 * v, a: 0.3 * al, l: 0.3, lift: 0.6, drag: 0.87 });
+    return;
+  }
   light.position.copy(o).addScaledVector(D, 0.2);
   light.intensity = q.i;
   ft = 0.05;

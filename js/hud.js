@@ -28,7 +28,7 @@ const headIcon = () => {
   return s;
 };
 
-export function createHud($, { key, weapons }) {
+export function createHud($, { key, weapons, arme }) {
   const H = {},
     was = new Map(); // n'écrit dans la page que ce qui a changé
   const set = (e, k, v) => {
@@ -131,13 +131,13 @@ export function createHud($, { key, weapons }) {
     if (mask[id]) e.style.setProperty('--m', `url(${mask[id]})`);
   };
   let nameT = 0,
-    curW = -1,
+    curW = null,
     lastN = -1;
   H.arm = ({ kit, w, ammo, rel, dt }) => {
-    const W = weapons[w],
+    const W = (arme || ((i) => weapons[i]))(w),
       a = ammo[w];
-    if (w !== curW) {
-      curW = w;
+    if (W !== curW) {
+      curW = W;
       nameT = 1.8;
       gun(sil, W.id);
       txt(name, W.name);

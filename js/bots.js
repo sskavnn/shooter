@@ -385,7 +385,7 @@ export function createCerveaux(g) {
       } else {
         s.t += dt;
         // l'oreille : un tir jusqu'à 34 m, une course jusqu'à 11 m, une recharge de tout près
-        const bruit = c.fireT > 0 ? 34 : hyp(c.v.x, c.v.z) > 6 && c.g ? 11 : 0;
+        const bruit = c.fireT > 0 ? (c.sil ? 12 : 34) : hyp(c.v.x, c.v.z) > 6 && c.g ? 11 : 0;
         if (d < bruit && (s.oT = (s.oT || 0) - dt) <= 0) {
           s.oT = 0.35;
           s.x = c.p.x + gauss() * d * 0.05;

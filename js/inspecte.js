@@ -3,6 +3,8 @@
    Repère de l'œil : x à droite, y en haut, z devant. Angles en degrés : lacet (canon vers la gauche), site (canon vers le haut),
    roulis (le dessus de l'arme penche à droite). Entre deux clés, la courbe est continue : l'arme décrit des arcs et ne s'arrête jamais net. */
 import * as THREE from 'three';
+import { STYLES } from './styles.js';
+const DE = (k) => Object.fromEntries(Object.entries(STYLES).map(([n, s]) => [n, s[k]]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)),
   sm = (t) => ((t = cl(t)), t * t * (3 - 2 * t)),
@@ -35,11 +37,12 @@ function courbe(K, u) {
   }
   return r;
 }
-export const DUREE = { '': 4.2, prisme: 5, dorure: 5, abysse: 5.2, contretemps: 5.4, ultime: 5.8 };
+export const DUREE = { '': 4.2, prisme: 5, dorure: 5, abysse: 5.2, contretemps: 5.4, ultime: 5.8, ...DE('duree') };
 
 /* Trajectoires : [instant, x, y, z, lacet, site, roulis]. Toutes commencent par un petit élan à contresens, montrent un flanc,
    passent canon en l'air, montrent l'autre, et reviennent avec un léger dépassement. */
 const VUE = {
+  ...DE('vue'),
   '': [[0, 0.13, -0.16, 0.36, 0, 0, 0], [0.05, 0.15, -0.19, 0.33, -7, -6, 6], [0.17, 0.09, -0.1, 0.45, 66, 27, -20], [0.25, 0.08, -0.085, 0.46, 74, 19, -9], [0.4, 0.07, -0.08, 0.455, 80, 13, -3], [0.48, 0.05, -0.12, 0.42, 42, 44, 6], [0.545, -0.03, -0.13, 0.42, -22, 42, 26], [0.62, -0.09, -0.09, 0.47, -66, 20, 24], [0.7, -0.1, -0.085, 0.475, -72, 14, 15], [0.83, -0.095, -0.08, 0.47, -76, 10, 9], [0.92, 0.07, -0.17, 0.36, -8, 16, -10], [1, 0.13, -0.16, 0.36, 0, 0, 0]],
   // cristal : l'arme quitte la main, éclate et se recompose devant les yeux
   prisme: [[0, 0.13, -0.16, 0.36, 0, 0, 0], [0.05, 0.15, -0.2, 0.33, -8, -9, 8], [0.16, 0.08, -0.1, 0.48, 70, 24, -18], [0.28, 0.06, -0.06, 0.56, 82, 10, -6], [0.45, 0.04, -0.05, 0.58, 86, 6, 0], [0.6, 0.05, -0.06, 0.56, 80, 9, 4], [0.68, 0.06, -0.12, 0.44, 40, 38, 6], [0.76, -0.08, -0.09, 0.47, -62, 20, 24], [0.87, -0.09, -0.08, 0.47, -72, 12, 10], [0.94, 0.07, -0.17, 0.36, -6, 14, -10], [1, 0.13, -0.16, 0.36, 0, 0, 0]],
@@ -56,6 +59,7 @@ const VUE = {
 /* Là où un poignet devrait se tordre ou traverser l'arme, elle quitte la main et flotte au-dessus des paumes ouvertes, puis la main la reprend.
    droite, gauche : à quel point chaque main a lâché, de 0 à 1. */
 const LEVE = {
+  ...DE('leve'),
   '': [0.37, 0.435, 0.86, 0.93, 0.425],
   prisme: [0.17, 0.25, 0.87, 0.94, 0.66],
   dorure: [0.06, 0.12, 0.87, 0.94, 0.68],
@@ -93,7 +97,7 @@ export function vue(style, u, court) {
 export function gestes(style, u, { G0, d, court }) {
   const long = !court,
     m = d.mag0 || [-0.03, -0.05],
-    pompe = !!d.pump,
+    pompe = !!d.pump && !d.semi,
     verrou = !!d.bolt,
     boit = [-0.062, d.my - 0.012, 0.0], // contre le boîtier
     fond = [-0.045, m[0] - 0.115, m[1] - 0.01], // sous le chargeur
@@ -110,7 +114,8 @@ export function gestes(style, u, { G0, d, court }) {
     r.choc += 0.8 * coup(q, pompe ? 0.7 : 0.71, 0.3);
   };
   const H = court ? [-0.03, 0.075, 0.035] : [-0.07, d.my + 0.012, -0.045]; // l'arrière de la glissière, le levier d'armement
-  if (style === 'prisme') {
+  if (STYLES[style]) ({ K, O } = STYLES[style].main(r, u, { av, boit, talon, fond, d, long }));
+  else if (style === 'prisme') {
     r.ecl = cloche(u, 0.2, 0.36, 0.56, 0.66);
     r.roule = PI2 * sm(part(u, 0.24, 0.62));
     r.haut = 0.05 * r.ecl + 0.008 * Math.sin(u * 40) * r.ecl;

@@ -231,6 +231,32 @@ export const WEAPONS = [
     open: 0.12, // temps d'ouverture de la lunette : vif sous la main ; plus long, il se sent comme un retard
   },
 ];
+/* Variantes : le modèle choisi change un peu l'arme. Règle : le temps pour éliminer au torse reste le même à 10 % près,
+   et chaque avantage se paie ailleurs. Ne figurent que les valeurs qui changent ; numéros des modèles : reelles.js.
+   coups : balles au torse, puis dans un membre. sil : silencieux, l'arme s'entend de moins loin et sa flamme se voit à peine. */
+export const VARIANTES = {
+  pistolet: {
+    1: { name: 'USP-S', mag: 12, dmg: 44, rate: 7, ads: 0.0028, kick: 0.0065, near: 20, far: 38, draw: 0.27, sil: true, plus: 'Silencieux, précis, peu de recul', moins: '12 balles, un peu plus lent' }, // prettier-ignore
+    2: { name: 'Glock', mag: 20, dmg: 35.5, rate: 8.6, ads: 0.0046, hip: 0.015, kick: 0.0095, near: 12, far: 30, draw: 0.21, plus: '20 balles, cadence élevée, dégainé vite', moins: 'Une balle de plus au-delà de 14 m, moins précis' }, // prettier-ignore
+    3: { name: 'Beretta', mag: 15, dmg: 48, rate: 7, near: 20, far: 38, kick: 0.0105, walk: 4, plus: 'Trois balles suffisent où qu’elles touchent', moins: '15 balles, plus de recul, plus lent' }, // prettier-ignore
+  },
+  fusil: {
+    1: { name: 'M4', rate: 9.8, dmg: 34, near: 20, far: 40, kick: 0.0092, hip: 0.024, walk: 3.35, plus: 'Cadence élevée, maniable', moins: 'Une balle de plus au-delà de 21 m' }, // prettier-ignore
+    2: { name: 'M4 classique', mag: 25, rate: 8.3, dmg: 40, near: 32, far: 55, ads: 0.0018, kick: 0.0094, hip: 0.029, walk: 3, plus: 'Frappe fort et loin', moins: '25 balles, cadence plus lente' }, // prettier-ignore
+  },
+  pompe: {
+    1: { name: 'Benelli M4', mag: 6, rate: 2, dmg: 13.4, near: 8, far: 21, ads: 0.034, kick: 0.043, chamber: false, semi: true, plus: 'Semi-automatique : pas de pompe entre deux tirs', moins: '6 cartouches, plombs plus faibles, portée plus courte' }, // prettier-ignore
+  },
+};
+const VAR = new Map();
+export const arme = (w, m = 0) => {
+  const W = WEAPONS[w],
+    v = VARIANTES[W?.id]?.[m];
+  if (!v) return W;
+  const k = W.id + m;
+  if (!VAR.has(k)) VAR.set(k, { ...W, ...v });
+  return VAR.get(k);
+};
 // Équipement : toujours le pistolet, plus deux armes longues différentes
 export const LONGS = WEAPONS.map((w, i) => i).filter((i) => !WEAPONS[i].short);
 export const kitOk = (k) => {

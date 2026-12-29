@@ -65,10 +65,11 @@ const MD = [
 const PH = ['hub', 'tour', 'count', 'play', 'end', 'over'],
   CFG = { mode: 'elim', map: -1, f: 0, bt: 1 }; // carte -1 : rotation ; format 0 : selon le nombre de joueurs
 /* Kill of the game des modes sans manche (chacun pour soi, mêlée, Voltige). On y revient en jeu tout de suite : ce qui fait la
-   différence, c'est d'enchaîner. Sur 100 points : 35 pour la série d'éliminations, 35 pour le mouvement, 15 pour l'arme, 15 pour
-   la vie qu'il restait. w : arme, -1 pour la crosse ; figs : [figure, secondes avant le tir] sur les 6 dernières ;
+   différence, c'est d'enchaîner. Sur 100 points : 40 pour la série d'éliminations, 40 pour le mouvement, 20 pour l'arme. Par-dessus,
+   des bonus : le risque (peu de vie, jusqu'à 15), la rotation avant le tir (jusqu'à 16), une cible en pleine figure (3). w : arme, -1 pour la crosse ; figs : [figure, secondes avant le tir] sur les 6 dernières ;
    serie : éliminations d'avant dans le même élan, la plus récente d'abord, { dt : écart avec la suivante, figs } ;
-   vie : éliminations depuis son dernier retour en jeu. */
+   vie : éliminations depuis son dernier retour en jeu ;
+   tour : degrés tournés d'un même côté juste avant le tir, volt : pendant une figure ou en l'air. */
 const SERIE = 6, // secondes entre deux éliminations pour qu'elles se suivent
   GAIN = [16, 10, 6, 3], // chaque élimination de plus rapporte, de moins en moins
   LIEN = [7, 7, 6, 5, 4], // chaque figure différente enchaînée avant le tir, selon sa valeur
@@ -78,8 +79,11 @@ const DUR = { pistolet: 22, fusil: 10, pompe: 14, sniper: 16 }, // plus l'arme p
   /* Valeur de chaque figure, d'après de vraies parties : le plongeon et la roulade reviennent quinze fois par minute, la course au
      mur quatre fois, la barre ou le corner swing presque jamais. Plus c'est rare et difficile, plus ça rapporte. */
   BEAU = { corner: 32, barre: 32, wheel: 30, hang: 28, flip: 26, over: 26, wallrun: 24, walljump: 24, wallclimb: 22, vault: 22, lroll: 20, slide: 18, mantle: 14, dive: 12, air: 10, roll: 6, land: 6 }; // prettier-ignore
+/* La pirouette : rien sous un demi-tour franc, 4 points pour 180°, 12 pour un tour complet, 16 pour deux ; au sol, 60 %. */
+const TOUR = 1.8, // secondes avant le tir
+  pirouette = (d) => (d < 150 ? 0 : 4 + 8 * num((d - 180) / 160, 0, 1) + 4 * num((d - 360) / 360, 0, 1));
 const belle = (id) => id === 'walljump' || FIG.has(id);
-export function noteKill({ w, head, d, scoped, quick, hp, figs, cible, serie = [], vie = 1 }) {
+export function noteKill({ w, head, d, scoped, quick, hp, figs, cible, serie = [], vie = 1, tour = 0, volt = false }) {
   const W = WEAPONS[w],
     near = W && Math.min(W.near, 30),
     arme = num(W ? DUR[W.id] + (head ? 8 : 0) + 10 * num((d - near) / near, 0, 1) + (W.scope && d > 5 ? (!scoped ? 20 : quick ? 12 : 0) : 0) : 30, 0, 40);
@@ -113,14 +117,16 @@ export function noteKill({ w, head, d, scoped, quick, hp, figs, cible, serie = [
   // figures nouvelles pendant le reste de la série
   let plus = 0;
   for (const q of serie) for (const id of q.figs) if (belle(id) && !vues.has(id)) (vues.add(id), (plus += BEAU[id] / 8));
-  const b = num((14 * v) / 32 + Math.min(26, lie) + Math.min(9, plus) + (cible ? 3 : 0), 0, 35);
+  const b = (num((14 * v) / 32 + Math.min(26, lie) + Math.min(9, plus), 0, 35) * 40) / 35;
   // la série : pleine valeur jusqu'à 1,5 s d'écart, la moitié à 6 s ; plus un petit rien par élimination sans mourir
   let e = Math.min(5, Math.max(0, vie - 1 - serie.length));
   serie.forEach((q, i) => (e += (GAIN[i] ?? 2) * (1 - 0.5 * num((q.dt - 1.5) / (SERIE - 1.5), 0, 1))));
-  e = num(e, 0, 35);
-  const a = (arme * 15) / 40,
-    c = 15 * (1 - num(hp, 0, 100) / 100);
-  return { s: Math.round(a + b + c + e), a: Math.round(a), b: Math.round(b), c: Math.round(c), e: Math.round(e), f, g: n, n: serie.length + 1, hp: Math.round(num(hp, 0, 100)) };
+  e = (num(e, 0, 35) * 40) / 35;
+  const a = arme / 2,
+    c = 15 * (1 - num(hp, 0, 100) / 100),
+    p = pirouette(tour) * (volt ? 1 : 0.6),
+    x = c + p + (cible ? 3 : 0); // tout ce qui est en bonus
+  return { s: Math.round(a + b + e + x), x: Math.round(x), p: Math.round(p), a: Math.round(a), b: Math.round(b), c: Math.round(c), e: Math.round(e), f, g: n, r: tour >= 330 ? 360 * Math.round(tour / 360) : tour >= 165 ? 180 : 0, n: serie.length + 1, hp: Math.round(num(hp, 0, 100)) };
 }
 const r2 = (v) => Math.round(v * 100) / 100,
   r3 = (v) => Math.round(v * 1000) / 1000,
@@ -646,7 +652,8 @@ export function createNet(g) {
   function juge(k) {
     const s = coup(k),
       T = s ? s.t : k.t - 120,
-      L = (TR.get(k.by) || []).filter((q) => q.t > T - 6000 && q.t < T + 40),
+      L0 = (TR.get(k.by) || []).filter((q) => q.t > T - 6000 && q.t < T + 40),
+      L = L0.slice(L0.findLastIndex((q) => MD[q.a[9]] === 'dead') + 1), // rien de ce qu'il faisait avant de mourir ne compte
       q = L.at(-1)?.a,
       v = (TR.get(k.victim) || []).filter((o) => o.t < T + 40).at(-1)?.a;
     if (!q || !v) return null;
@@ -665,6 +672,18 @@ export function createNet(g) {
       } else if (m !== 'air') wj = false;
       figs.push([m === 'air' && wj ? 'walljump' : m, dt]);
     }
+    // de combien il a tourné sur lui-même, sans changer de sens, et s'il était alors en pleine figure
+    let tour = 0,
+      volt = false;
+    for (let i = L.length - 1, s = 0, sens = 0, fig = false; i > 0 && T - L[i - 1].t < TOUR * 1000; i--) {
+      const e = (wrap(L[i].a[7] - L[i - 1].a[7]) * 180) / Math.PI,
+        m = MD[L[i].a[9]];
+      if (!sens && Math.abs(s + e) > 25) sens = Math.sign(s + e);
+      s += e;
+      if (belle(m) || m === 'air') fig = true;
+      if (Math.abs(s) > tour) ((tour = Math.abs(s)), (volt = fig));
+      if (sens && s * sens < tour - 40) break; // reparti dans l'autre sens
+    }
     // sa série : tout ce qu'il a éliminé sans mourir, puis ce qui se suit de près
     const V_ = (vies.get(k.by) || []).filter((o) => o.n === k.n && (o.t > (morts.get(k.by) ?? -1e9) || k.t - morts.get(k.by) < 300)),
       serie = [];
@@ -681,6 +700,8 @@ export function createNet(g) {
       hp: q[11],
       figs,
       cible: FIG.has(MD[v[9]]) || MD[v[9]] === 'air',
+      tour,
+      volt,
     });
     o.q = serie.slice(0, MONTRE - 1).map((q) => q.key).reverse(); // la série, dans l'ordre
     return o;
@@ -882,7 +903,7 @@ export function createNet(g) {
       w: Math.floor(num(m.w, -1, MAX - 1, -1)),
       best:
         typeof m.best?.k === 'string'
-          ? { k: m.best.k.slice(0, 120), s: num(m.best.s, 0, 100), hp: num(m.best.hp, 0, 100, 100), f: Object.hasOwn(BEAU, m.best.f) ? m.best.f : '', g: num(m.best.g, 0, 20) | 0, n: num(m.best.n, 1, 99, 1) | 0, q: (Array.isArray(m.best.q) ? m.best.q : []).slice(0, MONTRE - 1).map((c) => String(c).slice(0, 120)) }
+          ? { k: m.best.k.slice(0, 120), s: num(m.best.s, 0, 200), x: num(m.best.x, 0, 99) | 0, hp: num(m.best.hp, 0, 100, 100), f: Object.hasOwn(BEAU, m.best.f) ? m.best.f : '', g: num(m.best.g, 0, 20) | 0, r: num(m.best.r, 0, 3600) | 0, n: num(m.best.n, 1, 99, 1) | 0, q: (Array.isArray(m.best.q) ? m.best.q : []).slice(0, MONTRE - 1).map((c) => String(c).slice(0, 120)) }
           : null,
     };
     if (N.M.cfg.vu !== M.cfg.vu || N.M.cfg.mode !== M.cfg.mode) lobby?.presence({ k: N.M.cfg.mode, vu: N.M.cfg.vu }).catch(() => {});

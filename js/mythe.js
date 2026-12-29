@@ -3,6 +3,7 @@
    les ornements restent hors de la ligne de mire et se replient dès qu'on vise ; les traçantes d'un adversaire gardent leur couleur d'alerte. */
 import * as THREE from 'three';
 import { DUREE } from './inspecte.js';
+import { STYLES, OSF } from './styles.js';
 import { compagnon } from './secret.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)),
@@ -30,6 +31,7 @@ export const TRACE = {
   abysse: { c: ['#4fe3ff', '#38b6ff'], eclat: ['#8df6ff', '#2f8bff'], feu: ['#d6fbff', '#2fb8ff', '#63f0ff'] },
   ultime: { c: ['#ffd9a0', '#ffffff', '#ff9a4a'], eclat: ['#ffe9c8', '#ff8a2e'], feu: ['#fff6e6', '#ff9a3c', '#ffcf8a'] },
   contretemps: { c: ['#5cffc0', '#c9ffe9'], eclat: ['#5cffc0', '#ffffff'], feu: ['#e4fff5', '#2dffa8', '#8affd6'] },
+  ...Object.fromEntries(Object.entries(STYLES).map(([n, s]) => [n, s.trace])),
 };
 
 // ---------- ornements ----------
@@ -104,10 +106,11 @@ function monteOrn(g, style) {
       G.add(I);
       return I;
     },
-    D = (G.userData = { t: 0, k: 0, L: [], libre: () => G.children.forEach((q) => q.dispose?.()) }),
+    D = (G.userData = { t: 0, k: 0, L: [], libre: () => (G.children.forEach((q) => q.dispose?.()), G.userData.libreS?.()) }),
     r = rng(91),
     x0 = court ? 0.0165 : 0.0225;
-  if (style === 'prisme') {
+  if (STYLES[style]) STYLES[style].orne.monte(D, { G, inst, court, u, r });
+  else if (style === 'prisme') {
     // grappes de cristaux sur les flancs, couchées vers l'arrière
     const n = court ? 14 : 26,
       I = (D.I = inst(f.cristal, m.cristal, n));
@@ -146,7 +149,7 @@ function monteOrn(g, style) {
   return (u.orn = G);
 }
 /* stade : 0 à 3, -1 si l'arme n'a pas encore ses ornements ; vise : 0 à 1, les ornements se replient ; agite : recharge ou inspection. */
-export function ornements(g, style, stade, vise, t, dt, agite = 0, nage = 0) {
+export function ornements(g, style, stade, vise, t, dt, agite = 0, nage = 0, choc = 0) {
   if (style === 'ultime' || g.userData.ast) compagnon(g, style === 'ultime', stade, vise, t, dt, nage);
   const G = monteOrn(g, stade >= 0 && style !== 'contretemps' && style !== 'ultime' ? style : null); // la collection a ses propres pièces mobiles
   if (!G) return;
@@ -160,7 +163,8 @@ export function ornements(g, style, stade, vise, t, dt, agite = 0, nage = 0) {
     I = D.I;
   G.visible = k > 0.1;
   if (!G.visible) return;
-  if (style === 'prisme') {
+  if (STYLES[style]) STYLES[style].orne.vit(D, { k, t, dt, stade, agite, nage, vise, choc, d: g.userData });
+  else if (style === 'prisme') {
     D.L.forEach((c, i) => {
       const e = cl(k * 1.5 - c.r * 0.55) * (1 + 0.05 * Math.sin(t * 1.8 + c.a));
       O.position.copy(c.p);
@@ -361,15 +365,18 @@ export function finale(scene, m, style, sol, vivant) {
   const peau = [];
   m.root.traverse((q) => q.userData.skin && peau.push([q, q.material]));
   if (!peau.length) return;
-  const I = new THREE.InstancedMesh(grain[style](), gMat[style](), NG);
+  const SF = STYLES[style]?.fin,
+    I = SF ? new THREE.InstancedMesh(SF.grain(), SF.matiere(), NG) : new THREE.InstancedMesh(grain[style](), gMat[style](), NG);
   I.frustumCulled = false;
   for (let i = 0; i < NG; i++) {
     I.setMatrixAt(i, NUL);
+    if (SF?.teinte) I.setColorAt(i, _c.set(SF.teinte(i)));
     if (style === 'contretemps') I.setColorAt(i, _c.set(i < 12 ? '#3dffb2' : i % 3 ? '#ffffff' : '#39434b'));
     if (style === 'prisme') I.setColorAt(i, _c.set(['#ff7ad9', '#6fdcff', '#a88bff', '#ffffff'][i % 4]));
   }
   scene.add(I);
-  const f = { m, style, peau, I, t: 0, sol, vivant, L: [], scene, fl: null };
+  const f = { m, style, peau, I, t: 0, sol, vivant, L: [], scene, fl: null, n: NG };
+  if (SF) f.mat = SF.corps();
   if (FLAQUE[style]) {
     f.mat = fond(style);
     f.fl = new THREE.Mesh(flaques()[(finales.length + Math.floor(Math.random() * 3)) % 3], matFlaque(style));
@@ -384,7 +391,7 @@ export function finale(scene, m, style, sol, vivant) {
   }
   finales.push(f);
 }
-const TF = { prisme: [0.5, 1.9], dorure: [1.05, 4.2], abysse: [0.85, 4], contretemps: [0.2, 1.75], ultime: [0.62, 1.7] }; // [le corps se défait, tout est fini]
+const TF = { prisme: [0.5, 1.9], dorure: [1.05, 4.2], abysse: [0.85, 4], contretemps: [0.2, 1.75], ultime: [0.62, 1.7], ...Object.fromEntries(Object.entries(STYLES).map(([n, s]) => [n, s.fin.tf])) }; // [le corps se défait, tout est fini]
 const rend = (f) => {
   for (const [q, a] of f.peau) q.material = a;
   f.arme?.forEach((q) => (q.visible = true));
@@ -420,6 +427,12 @@ export function majFinales(dt) {
     }
     if (t > 0.05 && t - dt <= 0.05 && !f.rendu) for (const p of f.peau) p[0].material = f.mat || matFin()[f.style];
     const c = f.rendu ? f.c0 || V() : f.m.b.chest.getWorldPosition(V());
+    const SF = STYLES[f.style]?.fin;
+    if (SF && !f.cache && !f.rendu) {
+      f.mat.userData.U.k.value = part(t, 0.05, t1);
+      f.mat.userData.U.t.value = t;
+      if (t < t1) SF.avant(f, t, c, t1);
+    }
     if (f.style === 'prisme' && t < t1) {
       // des cristaux percent la peau avant que tout éclate
       const O_ = ['head', 'chest', 'chest', 'chest'];
@@ -477,7 +490,7 @@ export function majFinales(dt) {
     }
     if (t >= t1 && !f.cache && !f.rendu) {
       f.cache = true;
-      const B = ['head', 'chest', 'pelvis', 'faL', 'faR', 'uaL', 'uaR', 'thL', 'thR', 'shL', 'shR'].map((k) => f.m.b[k]).filter(Boolean);
+      const B = OSF.map((k) => f.m.b[k]).filter(Boolean);
       for (let i = 0; i < NG; i++) {
         const p = (B[i % B.length] || f.m.b.chest).getWorldPosition(V()).add(V((Math.random() - 0.5) * 0.16, (Math.random() - 0.5) * 0.16, (Math.random() - 0.5) * 0.16)),
           d = p.clone().sub(c).setY(0).normalize(),
@@ -491,7 +504,8 @@ export function majFinales(dt) {
       const q = t - t1,
         fin = part(t, t2 - 0.5, t2);
       f.c0 ||= c.clone();
-      f.L.forEach((g, i) => {
+      if (SF) SF.apres(f, q, f.c0, 1 - fin);
+      else f.L.forEach((g, i) => {
         if (f.style === 'contretemps') {
           /* Tout éclate, puis le temps s'arrête : les morceaux restent suspendus. Un cadran fait un tour, et tout est ravalé d'un coup. */
           const ex = sort(q / 0.22) + 0.05 * q,

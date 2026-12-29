@@ -11,3 +11,7 @@ Sources, toutes en CC0 (domaine public, aucun crédit obligatoire) :
 Le reste (douilles, balle qui frôle, ralenti, laser, sons de menu) est fabriqué pour le jeu.
 
 `legendes.flac`, repéré par `js/sonsleg.js` : sons des armes légendaires, entièrement fabriqués pour le jeu.
+
+`modeles.flac`, repéré par `js/sonsmod.js` : la détonation de chaque modèle d'arme. Même bibliothèque libre (CC0) :
+pistolet .22 à silencieux et 1911 (USP-S), Walther PPQ (Glock), Bersa et 1911 (Beretta), AR-15 (les deux M4), Benelli Nova (Benelli M4),
+Mosin-Nagant (M40A3).

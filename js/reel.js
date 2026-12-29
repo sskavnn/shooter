@@ -280,7 +280,7 @@ export function createReel(E) {
     const b = c.best;
     const fini = b && b.i === b.sur; // les plans d'avant montrent le début de la série
     q('.a b').textContent = b ? (fini ? 'Kill of the game' : serieN(b.n)) : c.fin ? 'Dernière manche' : 'Manche ' + (c.sc[0] + c.sc[1]);
-    q('.a span').textContent = b ? (fini ? b.s + ' / 100' : b.n - b.sur + b.i + ' sur ' + b.n) : c.sc[N.team] + ' – ' + c.sc[1 - N.team];
+    q('.a span').textContent = b ? (fini ? b.s + ' points' : b.n - b.sur + b.i + ' sur ' + b.n) : c.sc[N.team] + ' – ' + c.sc[1 - N.team];
     q('.by').textContent = c.who[c.by].name;
     q('.by').className = 'by ' + side(c.by);
     q('.vi').textContent = c.who[c.victim].name;
@@ -290,8 +290,8 @@ export function createReel(E) {
       d = Math.round(Math.hypot(k.x - v.x, k.y - v.y, k.z - v.z)),
       f = FIGN[(fini && b.f) || k.mode];
     q('.nom b').textContent = c.who[c.by].name;
-    q('.nom span').textContent = b ? 'Kill of the game · ' + b.s + ' / 100' : 'Dernière élimination du match';
-    q('.how').textContent = [fini && b.n > 1 ? serieN(b.n) : '', c.w < 0 ? 'Coup de crosse' : WEAPONS[c.w].name, c.w >= 0 && WEAPONS[c.w].scope ? (c.v === 2 ? 'quickscope' : (c.v ?? k.scoped) ? '' : 'au jugé') : '', c.part === 'head' && c.w >= 0 ? 'en pleine tête' : '', f || '', d > 7 ? 'à ' + d + ' m' : '', fini && b.g > 1 ? b.g + ' figures enchaînées' : '', fini && b.hp < 80 ? b.hp + ' PV restants' : ''].filter(Boolean).join(' · ');
+    q('.nom span').textContent = b ? 'Kill of the game · ' + b.s + ' points' + (b.x > 0 ? ', dont ' + b.x + ' de bonus' : '') : 'Dernière élimination du match';
+    q('.how').textContent = [fini && b.n > 1 ? serieN(b.n) : '', c.w < 0 ? 'Coup de crosse' : WEAPONS[c.w].name, c.w >= 0 && WEAPONS[c.w].scope ? (c.v === 2 ? 'quickscope' : (c.v ?? k.scoped) ? '' : 'au jugé') : '', c.part === 'head' && c.w >= 0 ? 'en pleine tête' : '', f || '', fini && b.r ? b.r + '°' : '', d > 7 ? 'à ' + d + ' m' : '', fini && b.g > 1 ? b.g + ' figures enchaînées' : '', fini && b.hp < 80 ? b.hp + ' PV restants' : ''].filter(Boolean).join(' · ');
   }
 
   // --- enchaînement

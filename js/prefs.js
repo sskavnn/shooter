@@ -17,6 +17,7 @@ export const SKINS = [
   { n: 'Vanille', sub: '#fff1cf', shell: '#b98cff', boot: '#fffaf0', accent: '#ffb35c', o: 3, g: 4 },
   { n: 'Cadran', sub: '#262d35', shell: '#f4f8f8', boot: '#f4f8f8', accent: '#5cffc0', o: 4, g: 6, col: 'contretemps' }, // offert avec la première arme de la collection
   { n: new TextDecoder().decode(Uint8Array.from(atob('VG90YWxpdMOp'), (c) => c.charCodeAt(0))), sub: '#0c0a16', shell: '#1b1628', boot: '#120e1c', accent: '#ffb65c', o: 5, g: 7, col: 'secret' }, // vient avec le skin secret ; caché tant qu'on ne l'a pas
+  { n: 'Renard', sub: '#d8301f', shell: '#fbf3e2', boot: '#f6ecd8', accent: '#f0b13a', o: 6, g: 8, col: 'papier' }, // offert avec la première arme de la collection Origami
 ];
 // [code interne (clavier américain), action]
 export const ACTS = [
@@ -442,7 +443,7 @@ export function createPrefs({ store, $, onSkin, onCross, onBind, onOpt, onReset,
       const cache = X.cache(s);
       [s.shell, s.sub, s.accent].forEach((c, k) => (b.children[k].style.background = cache ? '#000' : c));
       b.lastChild.textContent = cache ? '???' : s.n + (a ? '' : X.seul() ? ' · à essayer' : ' · collection');
-      b.title = s.col === 'secret' ? '' : a ? 'Collection Contretemps' : 'Offert avec la première arme de la collection Contretemps';
+      b.title = s.col === 'secret' ? '' : (a ? 'Collection ' : 'Offert avec la première arme de la collection ') + (s.col === 'papier' ? 'Origami' : 'Contretemps');
       b.disabled = cache || (!a && !X.seul());
     });
     for (const k of ['len', 'th', 'gap']) $('#x-' + k).value = X.cross[k];

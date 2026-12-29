@@ -4,6 +4,8 @@
    Tout est dessiné ici, rien n'est repris d'un autre jeu. Une finition ne change que l'apparence. */
 import * as THREE from 'three';
 import { PEINTURE } from './secret.js';
+import { COMMUNES, SUITE } from './peintures.js';
+import { EXCLU } from './exclusives.js';
 
 export const RARITY = [
   { n: 'Origine', c: '#7fa6c4' },
@@ -26,27 +28,14 @@ const MAT = [0.62, 0, 0],
   OR = [0.2, 1, 0],
   ACIER = [0.3, 0.9, 0];
 
-/* Deux tons : une couleur devant, une derrière, séparées par une coupe en biais, avec un filet. Le plus sobre, le plus lisible. */
-const duo = (a, b, l, { k = 0.42, w = 1.1, inv = 1, bas = null } = {}) => (P) => {
-  P.fond(a, MAT);
-  const c = P.f0 + P.L * k,
-    pente = P.H * 0.55 * inv;
-  P.forme((x) => P.poly(x, [[P.f0 - 1, P.y1 + 1], [c + pente, P.y1 + 1], [c - pente, P.y0 - 1], [P.f0 - 1, P.y0 - 1]]), b, SATIN);
-  for (const [d, e] of [[0.9, w], [0.9 + w * 1.7, w * 0.35]])
-    P.forme((x) => P.poly(x, [[c + pente + d, P.y1 + 1], [c + pente + d + e, P.y1 + 1], [c - pente + d + e, P.y0 - 1], [c - pente + d, P.y0 - 1]]), l, LAQUE); // prettier-ignore
-  if (bas) P.forme((x) => x.rect(P.f0, P.y0, P.L, 1.6), bas, SATIN);
-  // repères fins vers la bouche
-  for (let i = 0; i < 4; i++) P.forme((x) => P.poly(x, [[P.f1 - P.L * 0.3 + i * 1.5, 4.2], [P.f1 - P.L * 0.3 + i * 1.5 + 0.7, 4.2], [P.f1 - P.L * 0.3 + i * 1.5 + 0.1, 3], [P.f1 - P.L * 0.3 + i * 1.5 - 0.6, 3]]), l, LAQUE); // prettier-ignore
-};
-
 // r : 0 d'origine, 1 commune, 2 rare, 3 épique, 4 légendaire. sub : pièces secondaires, acc : détails
 export const FINISH = [
   { n: 'Usine', r: 0 },
-  { n: 'Menthe', r: 1, sub: '#0d4a5e', acc: '#ffffff', draw: duo('#86ead2', '#2fae9d', '#ffffff') },
-  { n: 'Lilas', r: 1, sub: '#3a2d78', acc: '#ffe9ff', draw: duo('#c3b0ff', '#7e62e0', '#fff4ff', { k: 0.55, inv: -1 }) },
-  { n: 'Ardoise', r: 1, sub: '#171c22', acc: '#ff7a3c', draw: duo('#4c5a69', '#2b343e', '#ff7a3c', { k: 0.36, w: 0.8 }) },
-  { n: 'Citron', r: 1, sub: '#1f2a16', acc: '#dff04a', draw: duo('#dcf03f', '#1f2a16', '#ffffff', { k: 0.3, w: 1.4 }) },
-  { n: 'Pêche', r: 1, sub: '#7a3a50', acc: '#fff6ee', draw: duo('#ffd0b8', '#ff8f7c', '#fff6ee', { k: 0.5, w: 1.6 }) },
+  { n: 'Menthe', r: 1, sub: '#0d4a5e', acc: '#ffffff', ...COMMUNES['Menthe'] },
+  { n: 'Lilas', r: 1, sub: '#3a2d78', acc: '#ffe9ff', ...COMMUNES['Lilas'] },
+  { n: 'Ardoise', r: 1, sub: '#171c22', acc: '#ff7a3c', ...COMMUNES['Ardoise'] },
+  { n: 'Citron', r: 1, sub: '#1f2a16', acc: '#dff04a', ...COMMUNES['Citron'] },
+  { n: 'Pêche', r: 1, sub: '#7a3a50', acc: '#fff6ee', ...COMMUNES['Pêche'] },
   {
     n: 'Vitesse',
     r: 2,
@@ -363,6 +352,8 @@ leE += vec3(0.5, 0.95, 1.0) * step(0.8, ph) * smoothstep(0.17, 0.0, length(pf - 
     },
   },
   PEINTURE,
+  ...SUITE,
+  ...EXCLU,
 ];
 
 // ---------- peinture ----------
@@ -453,15 +444,21 @@ vec4 gemme(vec2 p) { vec4 c = cellule(p); vec2 o = c.xy + vec2(h21(c.xy), h21(c.
 float caustique(vec2 p, float t) { float s = 0.0; vec2 q = p; for (int i = 0; i < 3; i++) { q += vec2(sin(q.y * 1.7 + t), cos(q.x * 1.9 - t * 0.8)) * 0.55; s += abs(sin(q.x * 1.3) * sin(q.y * 1.5)); } return pow(max(0.0, 1.0 - s / 3.0), 5.0); }
 `;
 /* Branche la peinture sur une matière standard. use : usure des arêtes, de 0 à 1 ; decoupe : code du viseur (fusil). */
-export function peau(mat, { mask, fx = '', normale = '', lum = 1, use = 1, optique = null, cle = '' }) {
+export function peau(mat, { mask, fx = '', trouble = '', sens = null, bords = [0, 1], normale = '', lum = 1, use = 1, optique = null, cle = '' }) {
   const u = { uM: { value: mask }, uT: TPS, uLum: { value: lum }, uUse: { value: use }, uTeinte: { value: mat.color } };
+  /* Zones à lire (texte, numéro) : [centre, demi-largeur]. Sur le flanc gauche l'image est vue à l'envers, on la retourne zone par zone. */
+  const Z = (sens || []).slice(0, 14);
+  if (Z.length) ((u.uZones = { value: Z.map((z) => new THREE.Vector2(...z)) }), (fx = `vec2 dt = vec2(0.0); ${trouble} float mg = 0.0;
+if (vPg.x < 0.0) for (int i = 0; i < ${Z.length}; i++) if (abs(cm.x - uZones[i].x) < uZones[i].y) mg = 2.0 * (uZones[i].x - cm.x);
+vec2 vz = vMapUv + (vec2(mg, 0.0) + dt) / vec2(${(bords[1] - bords[0]).toFixed(2)}, ${(bords[3] - bords[2] || 1).toFixed(2)}); diffuseColor.rgb = textureGrad(map, vz, dFdx(vMapUv), dFdy(vMapUv)).rgb * uTeinte; mk = textureGrad(uM, vz, dFdx(vMapUv), dFdy(vMapUv)); leR = mk.r; leM = mk.g; leG = mk.b;
+` + fx)); // prettier-ignore
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     optique?.(s);
     s.vertexShader = s.vertexShader
       .replace('void main() {', 'attribute float aE; varying float vE; varying vec2 vCm; varying vec3 vPg;\nvoid main() { vE = aE; vCm = uv * vec2(50.0, 25.0); vPg = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('void main() {', 'uniform sampler2D uM; uniform float uT, uLum, uUse; uniform vec3 uTeinte; varying float vE; varying vec2 vCm; varying vec3 vPg;\n' + OUTILS + 'void main() {')
+      .replace('void main() {', 'uniform sampler2D uM; uniform float uT, uLum, uUse; uniform vec3 uTeinte; varying float vE; varying vec2 vCm; varying vec3 vPg;\n' + (Z.length ? `uniform vec2 uZones[${Z.length}];\n` : '') + OUTILS + 'void main() {')
       .replace('#include <map_fragment>', `#include <map_fragment>
   vec4 mk = texture2D(uM, vMapUv); float leR = mk.r, leM = mk.g, leG = mk.b; vec3 leE = vec3(0.0); vec2 cm = vCm; vec3 nv = normalize(vNormal), vv = normalize(vViewPosition);
   ${fx}
@@ -487,11 +484,14 @@ export function peinture(i, id, B, { petit = false, optique = null } = {}) {
       peau(new THREE.MeshPhysicalMaterial({ color, map, clearcoat: f.vernis ?? 0.35, clearcoatRoughness: f.vernis ? 0.05 : 0.22 }), {
         mask,
         fx: f.fx,
+        trouble: f.trouble,
+        sens: f.sens?.(id, B),
+        bords: B,
         normale: f.normale,
         lum: f.lum ?? 0.8,
         use: f.use ?? 1,
         optique,
-        cle: i,
+        cle: i + (f.sens ? id + Math.round(B[1] - B[0]) : ''), // les zones changent d'une arme à l'autre
       });
   return { skin: fait('#ffffff'), sub: f.sub ? null : fait(f.teinte || '#8090a4'), map, mask };
 }

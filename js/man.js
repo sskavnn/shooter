@@ -1,9 +1,11 @@
 // Mannequin animé sans aucun clip : chaque état calcule une pose (bassin, buste, pieds, mains),
 // puis la cinématique inverse place coudes et genoux. Les transitions gardent l'élan par inertialisation.
 import * as THREE from 'three';
-import { makeGun, paintGun, FINISH } from './guns.js';
+import { makeGun, paintGun, FINISH, modDe } from './guns.js';
 import { geste, effets, tourne } from './legendes.js';
+import { geste as gesteModele, verrouM40 } from './recharges.js';
 import { vue, gestes } from './inspecte.js';
+import { STYLES } from './styles.js';
 import { ornements, eclate, nivDe, stadeDe } from './mythe.js';
 import { vit } from './contretemps.js';
 import { contamine, makeBody, BONES, LEN, HB } from './body.js';
@@ -83,7 +85,7 @@ export function makeMan(
 }
 /* Équipement : un pistolet à la cuisse et deux armes longues croisées dans le dos.
    Au pistolet, la dernière arme longue utilisée reste dans la main gauche. */
-const modele = (m, id) => (id === WID[3] ? m.fins?.[WID.length] || 0 : 0); // deux modèles de fusil à verrou
+const modele = (m, id) => modDe(m.fins?.[WID.length], WID.indexOf(id)); // le modèle choisi pour cette arme
 const own = (m, id) => {
   if (!m.guns[id]) {
     m.guns[id] = [makeGun(id, m.fins?.[WID.indexOf(id)] || 0, false, modele(m, id))];
@@ -519,6 +521,8 @@ function recharge(m, u, vide) {
     ceint = [-0.1, -0.36, 0.2],
     leg = FINISH[d.fin]?.leg;
   if (leg) return geste(leg, m, u, vide, { G0, trajet, bosse, ceint });
+  const mod = gesteModele(d.cle, m, u, vide, { G0, trajet, bosse, ceint });
+  if (mod) return mod;
   if (d.pump) {
     // cartouche par cartouche : prise sur la crosse, poussée par la trappe, dessous
     const n = 3,
@@ -3448,7 +3452,7 @@ export function poseMan(m, s, dt) {
   m.recL = m.rec;
   m.pt = (m.pt ?? 9) + dt;
   // pompe : après chaque tir, la main gauche ramène le fût vers l'arrière puis le renvoie
-  const pk = GU.pump ? Math.max(sm((m.pt - 0.16) / 0.12) - sm((m.pt - 0.34) / 0.14), rl?.rack || 0, ins?.rack || 0) : 0;
+  const pk = GU.pump && !GU.semi ? Math.max(sm((m.pt - 0.16) / 0.12) - sm((m.pt - 0.34) / 0.14), rl?.rack || 0, ins?.rack || 0) : 0; // semi : le garde-main ne bouge pas
   if (GU.pump) GU.pump.position.z = pk * 0.085;
   if (GU.trig) GU.trig.position.z = 0.0045 * (1 - sm((m.pt - 0.05) / 0.08));
   /* Arme en lévitation : les mains s'ouvrent, paumes vers le ciel, de part et d'autre du milieu de l'arme ; celle du côté du canon monte
@@ -3522,6 +3526,12 @@ export function poseMan(m, s, dt) {
     uW.lerp(s.fp.u, m.fpw).normalize();
   }
   if (ins?.choc && !FE) dR.addScaledVector(uW, 0.05 * ins.choc).normalize();
+  if (rl?.corps && !FE) {
+    const { k, av, ht, lac, cant } = rl.corps;
+    gW.addScaledVector(dR, av * k).addScaledVector(up, ht * k);
+    dR.applyAxisAngle(up, lac * k).normalize();
+    uW.addScaledVector(dR, -uW.dot(dR)).normalize().applyAxisAngle(dR, cant * k);
+  }
   if (rl?.choc && !FE) {
     gW.addScaledVector(uW, 0.012 * rl.choc);
     dR.addScaledVector(uW, 0.06 * rl.choc).normalize();
@@ -3553,12 +3563,14 @@ export function poseMan(m, s, dt) {
       on = Math.max(k2, m.rcK),
       cup = handQ('L', CUP[0], CUP[1], g.quaternion, new THREE.Quaternion());
     if (o > 0.001) cup.slerp(handQ('L', WRAP[0], WRAP[1], g.quaternion, new THREE.Quaternion()), o);
+    const mq = m.rcK > 0.01 && m.rcP?.mq;
+    if (mq?.[2] > 0.001) cup.slerp(handQ('L', V(...mq[0]), V(...mq[1]), g.quaternion, new THREE.Quaternion()), mq[2] * m.rcK);
     if (on > 0.01) B.haL.quaternion.slerp(cup, sm(on));
     if (volG || m.levL > 0.01) B.haL.quaternion.slerp((volG || paume(-1, gW, dR)).q, Math.max(sm(m.levG), sm(m.levL)));
     if (!FE) qLim(m, 'hL', B.faL.quaternion, B.haL.quaternion, 26 * dt);
     /* Culasse : elle part à chaque tir et revient sur son ressort ; chargeur vide, elle reste ouverte.
        Au fusil à pompe, c'est le fût qui l'entraîne. Le chargeur suit la main qui le tient. */
-    if (u.slide) u.slide.position.z = u.course * (u.pump ? pk : rl ? Math.max(rl.ouvert, rl.tire) : Math.max(ins?.tire || 0, cycle(m.pt), s.empty && m.pt > 0.02 ? 1 : 0));
+    if (u.slide) u.slide.position.z = u.course * (u.pump && !u.semi ? pk : rl ? Math.max(rl.ouvert, rl.tire) : Math.max(ins?.tire || 0, u.semi ? cycle(m.pt, 0.03, 0.03, 0.07) : cycle(m.pt), s.empty && m.pt > 0.02 ? 1 : 0));
     if (u.mag) {
       u.mag.position.set(0, ...u.mag0);
       if (u.pump) u.mag.visible = !!(rec_ && rec_.mag);
@@ -3567,8 +3579,16 @@ export function poseMan(m, s, dt) {
       u.mag.scale.setScalar(rec_?.me ?? 1);
       u.mag.rotation.set(...(rec_?.mr || [0, 0, 0]));
     }
+    if (u.tirette) u.tirette.position.z = 0.055 * (rec_?.tirette || 0);
+    if (u.mag2) {
+      u.mag2.visible = !!rec_?.mag2;
+      if (rec_?.mag2) u.mag2.position.copy(rec_.mag2);
+      u.mag2.rotation.set(...(rec_?.mr2 || [0, 0, 0]));
+      if (rec_?.mag2 && rec_.suit) tourne({ quaternion: new THREE.Quaternion(), position: V() }, rec_.tour || 0, rec_.roule || 0, u.mag2);
+    }
     // légendaires : l'arme tourne au doigt, et les effets de la recharge ou du verrou
-    if (rec_) tourne(g, rec_.tour || 0, rec_.roule || 0, rec_.mag && !u.pump ? u.mag : null);
+    if (rec_) tourne(g, rec_.tour || 0, rec_.roule || 0, rec_.mag && (!u.pump || rec_.suit) ? u.mag : null);
+    else if (bu && u.cle.startsWith('sniper2')) tourne(g, 0, verrouM40(bu)); // M40A3 : sa propre façon de manœuvrer le verrou
     const leg = FINISH[u.fin]?.leg;
     const code = m.lv?.[WID.indexOf(m.wid)] || 0,
       insp = rec_ ? null : ins;
@@ -3576,11 +3596,13 @@ export function poseMan(m, s, dt) {
       tourne(g, insp.tour, insp.roule);
       g.position.y += insp.haut;
     }
-    if (u.piv) vit(g, { t: m.t, dt, stade: nivDe(code) > 3 ? stadeDe(code) : 0, choc: m.pt < 0.05 ? 1 : 0, u: rec_ ? 1 - s.reload : -1, pk, vise: FE ? s.fp.vise || 0 : 0, insp: insp?.ecl || 0 });
+    const etat = { t: m.t, dt, stade: nivDe(code) > 3 ? stadeDe(code) : 0, choc: m.pt < 0.05 ? 1 : 0, u: rec_ ? 1 - s.reload : -1, pk, vise: FE ? s.fp.vise || 0 : 0, insp: insp?.ecl || 0, nage: insp?.nage || 0 };
+    if (STYLES[leg]) STYLES[leg].vit?.(g, etat);
+    else if (u.piv) vit(g, { t: m.t, dt, stade: nivDe(code) > 3 ? stadeDe(code) : 0, choc: m.pt < 0.05 ? 1 : 0, u: rec_ ? 1 - s.reload : -1, pk, vise: FE ? s.fp.vise || 0 : 0, insp: insp?.ecl || 0 });
     else if (leg || u.ecl) eclate(g, insp?.ecl || 0, m.t);
     if (leg || u.lg) effets(g, { style: leg, u: rec_ ? 1 - s.reload : -1, v: u.bolt && bu ? bu : -1, rl: rec_ || insp, court: m.short, insp: insp ? s.insp : -1, nage: insp?.nage || 0, ecl: insp?.ecl || 0 });
     contamine(m.A, leg, leg && nivDe(code) > 3 ? stadeDe(code) : -1, dt);
-    if (leg || u.orn) ornements(g, leg, leg && nivDe(code) > 3 ? stadeDe(code) : -1, FE ? s.fp.vise || 0 : 0, m.t, dt, rec_ || insp ? 1 : 0, insp?.nage || 0);
+    if (leg || u.orn) ornements(g, leg, leg && nivDe(code) > 3 ? stadeDe(code) : -1, FE ? s.fp.vise || 0 : 0, m.t, dt, rec_ || insp ? 1 : 0, insp?.nage || 0, m.pt < 0.05 ? 1 : 0);
   }
   if (mode === 'roll') {
     // l'arme en main se redresse autour du poignet si un bout allait passer sous le sol

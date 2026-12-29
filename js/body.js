@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OPT, FENETRE } from './guns.js';
 import { TPS } from './skins.js';
+import { STYLES } from './styles.js';
 export const LEN = { pelvis: 0.15, spine: 0.14, chest: 0.34, head: 0.24, ua: 0.28, fa: 0.25, th: 0.44, sh: 0.43 };
 export const BONES = ['pelvis', 'spine', 'chest', 'head', 'uaL', 'uaR', 'faL', 'faR', 'haL', 'haR', 'thL', 'thR', 'shL', 'shR', 'ftL', 'ftR', 'neck', 'clL', 'clR', 'toL', 'toR', 'knL', 'knR', 'elL', 'elR']; // prettier-ignore
 /* Os de détail (cou, clavicules, orteils) : ils ne portent que la peau et les vêtements, jamais les zones touchées. */
@@ -274,6 +275,33 @@ function parts(o, g, lo = 1) {
       pl(0.0125, 0.03, [['sh' + s, [0, 0.0, 0], [0, 0.05, 0], 0.088, 0.086]], (p) => Math.max(Math.abs(p.y - 0.492) - 0.05 + Math.abs(X(p) - 0.095) * 0.45, p.z + 0.012));
     }
   }
+  if (o === 6) {
+    /* Tenue Origami : une veste croisée et une jupe plissées dans la même feuille, des épaules pliées en pointe.
+       Mêmes volumes touchés que les autres tenues : le papier n'ajoute qu'un centimètre. */
+    const X = (p) => Math.abs(p.x);
+    // veste : grand V devant, pointe basse sur les côtés
+    add(11, 0.0125, 0.05, [['chest', [-0.058, 0.07, 0], [0.058, 0.07, 0], 0.142, 0.142], ['chest', [-0.08, 0.2, 0], [0.08, 0.2, 0], 0.146, 0.146], ['clL', [0, 0.05, 0], [0, 0.1, 0], 0.08, 0.078], ['clR', [0, 0.05, 0], [0, 0.1, 0], 0.08, 0.078]], (p, d) => // prettier-ignore
+      smax(smax(smax(d, 1.2 - X(p) * 0.5 - p.y, 0.008), X(p) - 0.17, 0.008), p.z < 0 ? (p.y - 1.24) * 0.42 - X(p) : -1, 0.006)); // prettier-ignore
+    // ceinture large, nœud plié derrière
+    add(11, 0.0125, 0.03, [['pelvis', [-0.052, 0.05, 0], [0.052, 0.05, 0], 0.143, 0.143]], (p, d) => smax(d, Math.abs(p.y - 1.01) - 0.03, 0.006));
+    add(11, 0.0088, 0.03, [['pelvis', [-0.05, 0.06, 0.15], [0.05, 0.06, 0.15], 0.06, 0.06]], (p) => Math.max(Math.abs(p.y - 1.03 - X(p) * 0.35) - 0.012 - X(p) * 0.38, X(p) - 0.12, Math.abs(p.z - 0.152 - X(p) * 0.12) - 0.011)); // prettier-ignore
+    for (const s of ['L', 'R']) {
+      const k = s === 'L' ? -1 : 1;
+      // jupe : des plis en accordéon, ouverte sur les côtés
+      add(11, 0.0112, 0.05, [['pelvis', [k * 0.02, 0.03, 0], [k * 0.06, 0.03, 0], 0.138, 0.138], ['th' + s, [0, 0.05, 0], [0, 0.26, 0], 0.112, 0.126]], (p, d) => { // prettier-ignore
+        const a = Math.atan2(p.x - k * 0.06, p.z) * 5, pl = Math.abs(((a % 1) + 1) % 1 - 0.5); // prettier-ignore
+        return smax(smax(Math.abs(d + 0.008 - pl * 0.012) - 0.0075, Math.max(p.y - 0.985, 0.735 + pl * 0.05 - p.y), 0.006), 0.006 - k * p.x, 0.006);
+      });
+      // épaule : une aile pliée qui pointe vers le haut
+      add(11, 0.0088, 0.03, [['ua' + s, [0, -0.012, 0], [0, 0.0, 0], 0.15, 0.15]], (p) => {
+        const x = X(p) - 0.165, y = p.y - 1.385; // prettier-ignore
+        return Math.max(-x - 0.03, 0.42 * x - y, y - 0.125 + 0.32 * x, x - 0.15, Math.abs(p.z) - 0.052 + x * 0.27);
+      });
+      // manchettes et jambières taillées en pointe
+      add(11, 0.0115, 0.03, [['fa' + s, [0, 0.03, 0], [0, 0.2, 0], 0.07, 0.061]], (p, d) => smax(smax(d, p.y - 1.1 - Math.abs(p.z) * 0.9, 0.006), 0.968 - p.y, 0.008));
+      add(11, 0.0125, 0.03, [['sh' + s, [0, 0.02, 0], [0, 0.18, 0], 0.09, 0.08]], (p, d) => smax(smax(d, p.y - 0.5 + (X(p) - 0.095) ** 2 * 6 + Math.max(0, p.z) * 0.8, 0.008), 0.31 - p.y, 0.008)); // prettier-ignore
+    }
+  }
   if (o === 0)
     // capuche rabattue
     add(8, 0.0155, 0.045, [
@@ -357,6 +385,18 @@ function parts(o, g, lo = 1) {
         c = smax(smax(len(x, y - 0.02) - 0.186, 0.17 - len(x, y - 0.058), 0.005), Math.abs(z - 0.158) - 0.006, 0.005),
         at = len(x, y + 0.14, Math.max(0, Math.abs(z - 0.148) - 0.008)) - 0.011;
       return Math.min(h, c, at);
+    },
+    // masque de renard en papier : une boule taillée à grands pans, deux oreilles pointues, un museau
+    (x, y, z) => {
+      const ax = Math.abs(x),
+        pans = Math.max(ax * 0.86 + y * 0.5, ax * 0.95 - y * 0.3, y * 0.96 + Math.abs(z) * 0.28, -y * 0.9 + ax * 0.44, Math.abs(z) * 0.93 + ax * 0.36, Math.abs(z) * 0.86 + y * 0.5) - R - 0.006,
+        tete = smax(Math.max(pans, len(x, y, z) - R - 0.03), -0.11 - y, 0.006),
+        yo = y - 0.09,
+        ox = ax - 0.074 - yo * 0.22,
+        oreille = Math.max(Math.abs(ox) * 0.9 + yo * 0.42 - 0.05, Math.abs(z - 0.01) + yo * 0.16 - 0.026, -yo - 0.03),
+        sz = -z - 0.1,
+        museau = Math.max(ax * 0.9 + sz * 0.62 - 0.058, Math.abs(y + 0.034) * 1.1 + sz * 0.5 - 0.046, -sz - 0.05, sz - 0.082);
+      return Math.min(tete, oreille, museau);
     },
   ][g];
   if (G)
@@ -559,8 +599,8 @@ export function lod(m, d) {
 /* Fabrique toutes les tenues à temps perdu, une à la fois : aucune saccade quand un joueur arrive en pleine partie. */
 export function warm() {
   const L = [];
-  for (let g = 1; g < 8; g++) L.push(() => gear(g));
-  for (const lo of [1, 1.75]) for (let o = 0; o < 6; o++) L.push(() => torso(o, lo));
+  for (let g = 1; g < 9; g++) L.push(() => gear(g));
+  for (const lo of [1, 1.75]) for (let o = 0; o < 7; o++) L.push(() => torso(o, lo));
   const idle = globalThis.requestIdleCallback || ((f) => setTimeout(f, 60));
   const next = () => {
     const q = L.shift();
@@ -597,7 +637,7 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
         '#include <common>',
         `#include <common>
         uniform float uMain;uniform vec4 uOpt;uniform vec2 uOptR;uniform vec3 uA,uB,uC,uK;uniform float uP,uO,uG,uF,uT;uniform vec3 uZ;varying float vE;varying float vI;varying vec3 vB;varying vec3 vN0;
-        float glow=0.,glass=0.,cloth=0.,mz=0.,mzR=.2,mzM=0.;vec3 mzE=vec3(0.);
+        float glow=0.,glass=0.,cloth=0.,mz=0.,mzR=.2,mzM=0.;vec3 mzE=vec3(0.),plN=vec3(0.);
         float hz(vec3 p){p=fract(p*vec3(.1031,.103,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
         float bz(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hz(i),hz(i+vec3(1,0,0)),f.x),mix(hz(i+vec3(0,1,0)),hz(i+vec3(1,1,0)),f.x),f.y),mix(mix(hz(i+vec3(0,0,1)),hz(i+vec3(1,0,1)),f.x),mix(hz(i+vec3(0,1,1)),hz(i+vec3(1,1,1)),f.x),f.y),f.z);}
         // cristal : la cellule la plus proche donne une facette, l'écart à la suivante donne l'arête
@@ -656,6 +696,24 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
             if(id==9){float g=line(y-(${SOL.toFixed(4)})-.03,.0035);C=mix(C,uK,g);glow=max(glow,g);}
             if(id==3){float g=line(y-.938,.004);C=mix(C,uK,g);glow=max(glow,g*.8);}
           }
+          if(o==6&&id!=1&&id!=7){
+            // la feuille entière est pliée en triangles ; quelques-uns montrent l'envers, rouge, indigo ou doré
+            vec2 pp=(abs(vN0.x)>.62?vB.zy:vB.xy)*vec2(15.,15.);pp.x+=pp.y*.5;vec2 pi_=floor(pp),pf=fract(pp);float ph=step(1.,pf.x+pf.y),pn=hz(vec3(pi_*2.+ph,floor(vN0.x*1.6+.5)+3.));
+            float pb=min(min(min(pf.x,pf.y),min(1.-pf.x,1.-pf.y)),abs(pf.x+pf.y-1.)*.7),pl=1.-smoothstep(0.,.05+fwidth(pb),pb);
+            plN=(vec3(hz(vec3(pi_*2.+ph,1.)),hz(vec3(pi_*2.+ph,5.)),hz(vec3(pi_*2.+ph,9.)))-.5)*.5;
+            C=id==11?uA:(id==6||id==9)?uC:uB;cloth=.85;
+            if(id==11){
+              float ce=inside(abs(y-1.01)-.032)*step(abs(x),.17);
+              if(y<.985&&y>.7){float a=fract(atan(x-sign(x)*.06,vB.z)*2.5);C=mix(uB,uA,step(.5,a));C=mix(C,uK,inside(y-.775));} // jupe : un pli sur deux
+              else if(y>1.37&&abs(x)>.17)C=mix(uB,uA,step(1.46-abs(x)*.12,y)); // ailes des épaules
+              else C=pn>.88?uK:pn>.8?vec3(.022,.042,.17):uA;
+              C=mix(C,uB,ce);C=mix(C,uK,line(abs(y-1.01)-.029,.0028)*step(abs(x),.17));
+              C=mix(C,uK,front*line(abs(x)-(y-1.24)*.42-.006,.0045)*step(1.24,y)*step(y,1.5)); // liseré du col
+            }else if(id==0){C=mix(uB,vec3(.022,.042,.17),step(.7,pn));}
+            else if(id==4||id==5){C=mix(vec3(.022,.042,.17),vec3(.05,.085,.3),pn);}
+            else if(id==2||id==3||id==10){C=pn>.8?uB:uA;}
+            C*=.82+.26*hz(vec3(pi_*2.+ph,13.));C*=1.-.38*pl;
+          }
           if(id==0&&o<4){
             float h=y-${HEM.toFixed(4)},zip=front*line(x,.0045);
             if(o==0){
@@ -701,6 +759,19 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
             else if(uG<3.5){float e=h.y-.026+h.z*.16;float b=step(.128,length(h))*step(0.,h.z)*step(h.y,.05);C=mix(uA,uK,max(b,inside(length(h.xz)-.013)));C=mix(C,D,(1.-b)*line(min(abs(h.x),abs(h.z-h.x*1.2)),.0012)*step(.01,e));}
             else if(uG<4.5){C=mix(uK,vec3(1.),line(h.y-.052+h.z*.22,.0035)*step(length(h),.133));}
             else if(uG<5.5)C=uK;
+            else if(uG>7.5){ // masque de renard : grands pans, amandes pour les yeux, marques rouges
+              cloth=.8;C=uA;float ax=abs(h.x),av=step(h.z,.02);
+              vec2 pp=(abs(vN0.x)>.62?h.zy:h.xy)*13.;pp.x+=pp.y*.5;vec2 pi_=floor(pp),pf=fract(pp);float ph=step(1.,pf.x+pf.y);
+              C*=.86+.2*hz(vec3(pi_*2.+ph,2.));
+              vec2 q=vec2(ax-.056,h.y-.014-(ax-.056)*.5);float oe=length(q*vec2(1.,2.5))-.027,fr=step(h.z,-.06)*step(h.y,.09);
+              C=mix(C,uB,fr*inside(oe-.013));C=mix(C,vec3(.01,.008,.014),fr*inside(oe));
+              float ir=fr*inside(length(q*vec2(1.5,1.))-.0085);C=mix(C,uK,ir);glow=max(glow,ir*1.6);
+              C=mix(C,uB,av*step(h.y,-.02)*step(.062,ax)*max(inside(abs(h.y+.046+(ax-.09)*.3)-.0048),inside(abs(h.y+.07+(ax-.09)*.35)-.0042))); // moustaches
+              C=mix(C,uB,step(h.z,-.05)*step(.05,h.y)*inside(abs(h.x)*1.5+abs(h.y-.082)-.026)); // losange du front
+              C=mix(C,uB,step(.1,h.y)*step(h.z,-.004)*inside(abs(ax-.074-(h.y-.09)*.22)+(h.y-.09)*.46-.034)); // creux des oreilles
+              C=mix(C,uB*.9,step(.165,h.y));
+              C=mix(C,vec3(.02,.015,.02),inside(h.z+.163)); // truffe
+            }
             else if(uG>6.5){ // capuche mate, doublure sombre, liseré ; le croissant luit
               float e=length(h),cr=step(.146,h.z)*step(.1668,length(h.xy-vec2(0.,.0565)));cloth=.55;C=uA*(.75+.5*bz(vB*9.));
               float dedans=step(dot(vN0,normalize(h)),-.15)*(1.-cr);C=mix(C,uB*.35,dedans);
@@ -713,7 +784,8 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
           if(id==1){
             vec3 h=vB-vec3(0.,${HY.toFixed(4)},.002);
             float a=atan(h.x,-h.z)*.121,f=step(h.z,.06);
-            if(uG>6.5){ // pas de visage : un disque noir, et la lumière qui déborde tout autour
+            if(uG>7.5){C=uA;cloth=.8;}
+            else if(uG>6.5){ // pas de visage : un disque noir, et la lumière qui déborde tout autour
               vec2 q=h.xy+vec2(0.,-.002);float r=length(q),av=step(h.z,-.02),an=atan(q.y,q.x);
               float fl=bz(vec3(cos(an)*3.2,sin(an)*3.2,uT*.45))*.6+bz(vec3(cos(an)*9.,sin(an)*9.,uT*.9))*.4;
               float co=av*step(.0595,r)*exp(-max(0.,r-.0595)*(130.-85.*fl)),an2=av*line(r-.0605,.0019);
@@ -756,7 +828,7 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
               float go=length(fract(vec2(an*2.6,y*15.))-.5-(vec2(hz(vec3(floor(vec2(an*2.6,y*15.)),2.)),hz(vec3(floor(vec2(an*2.6,y*15.)),5.)))-.5)*.5);
               float hg=hz(vec3(floor(vec2(an*2.6,y*15.)),8.));
               e=max(e,(.1+.13*hg-go)*.05-step(e,-.13)-step(hg,.45)); // gouttes
-            }else if(uZ.y>4.5){ // ombre : elle monte en langues qui brûlent au bord
+            }${Object.values(STYLES).map((s) => `else if(abs(uZ.y-${s.id}.)<.5){${s.bras.e}}`).join('')}else if(uZ.y>4.5){ // ombre : elle monte en langues qui brûlent au bord
               float la=bz(vec3(ro*2.8,y*5.-uT*.55))*.65+bz(vec3(ro*7.,y*13.-uT*1.2))*.35;
               e=uZ.x-d+(la-.5)*.3;e0=-1.;
             }else if(uZ.y>3.5){ // tuiles de céramique : elles se posent une à une
@@ -776,7 +848,7 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
             vec3 K,L;
             if(uZ.y<1.5){float a=k.x*.8+k.y*.3+uT*.03+abs(dot(normalize(vNormal),normalize(vViewPosition)))*.7;K=vec3(.7,.72,.92)+vec3(.3,.27,.1)*cos(6.2832*(a+vec3(.02,.36,.6)));K*=K*(.6+.55*k.z);float ar=1.-smoothstep(.015,.05,k.w);K=mix(K,vec3(1.),ar*.7);L=vec3(.85,.5,1.);mzR=.08;mzM=.35;mzE=K*(.1+.5*pow(max(0.,sin(k.y*50.+uT*1.4)),16.));}
             else if(uZ.y<2.5){K=vec3(1.,.53,.1);L=vec3(1.,.62,.12);mzR=.17+.12*n;mzM=.6;mzE=vec3(1.,.5,.08)*(.16+.55*smoothstep(.93,1.,sin(y*5.-uT*1.5+n*1.4)));}
-            else if(uZ.y>4.5){K=vec3(.002,.002,.005);mzR=.75;mzM=0.;float f=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));vec3 pk=vB*58.+vec3(0.,uT*.35,0.);float h=hz(floor(pk));
+            ${Object.values(STYLES).map((s) => `else if(abs(uZ.y-${s.id}.)<.5){${s.bras.k}}`).join('')}else if(uZ.y>4.5){K=vec3(.002,.002,.005);mzR=.75;mzM=0.;float f=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));vec3 pk=vB*58.+vec3(0.,uT*.35,0.);float h=hz(floor(pk));
               mzE=vec3(.85,.9,1.)*step(.9,h)*(1.-smoothstep(.06,.24,length(fract(pk)-.5)))*(.6+.6*sin(uT*2.+h*70.))+mix(vec3(1.,.42,.1),vec3(1.,.9,.7),pow(max(f,0.),5.))*pow(max(f,0.),3.)*1.5;L=mix(vec3(1.,.36,.06),vec3(1.,.84,.5),n)*2.6;}
             else if(uZ.y>3.5){K=mix(vec3(.74,.79,.82)*(.86+.18*k.x),vec3(.045,.06,.075),step(.8,k.x));L=vec3(.1,1.,.6);mzR=.14;mzM=.03;mzE=vec3(.1,1.,.62)*(1.-smoothstep(.0008,.0034,k.w))*(1.1+.9*smoothstep(.9,1.,sin(y*7.-uT*3.1416)));bord*=.25;}
             else{K=mix(vec3(.01,.05,.2),vec3(.02,.24,.5),bz(vB*9.+vec3(0.,-uT*.25,0.)));L=vec3(.2,.85,1.);float li=abs(bz(vB*22.+vec3(0.,-uT*.5,uT*.2))-.5);mzR=.1;mzM=.2;mzE=vec3(.15,.75,1.)*(1.-smoothstep(0.,.05,li))*.55;vec3 pk=vB*62.+vec3(0.,-uT*2.2,0.);mzE+=vec3(.6,1.,1.)*step(.9,hz(floor(pk)))*(1.-smoothstep(.1,.3,length(fract(pk)-.5)))*1.2;}
@@ -790,6 +862,7 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
         '#include <roughnessmap_fragment>',
         '#include <roughnessmap_fragment>\nroughnessFactor=mix(mix(mix(roughnessFactor,.78,cloth),.12,glass),mzR,mz);',
       )
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif(uO>5.5&&uO<6.5)normal=normalize(normal+plN*(1.-mz));')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor*(1.-cloth),mzM,mz);')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat*=1.-cloth*.94;')
       .replace(
@@ -799,16 +872,16 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
          totalEmissiveRadiance+=(diffuseColor.rgb*.75+.1)*pow(max(f,0.),2.6)*mix(.5,.22,cloth)*(1.-glass*.6)+diffuseColor.rgb*.07*(1.-cloth)+uK*glow*.75+mzE;}`,
       );
   };
-  m.customProgramCacheKey = () => 'corps11';
+  m.customProgramCacheKey = () => 'corps13';
   m.userData.U = U;
   return m;
 }
 /* Fait gagner ou reculer la matière de l'arme sur les bras. stade : -1 rien, puis 0 à 3. L'arme rangée, elle reflue. */
 const GAGNE = [0.13, 0.27, 0.42, 0.56], // main, avant-bras, coude, milieu du biceps
-  MATIERE = { prisme: 1, dorure: 2, abysse: 3, contretemps: 4, ultime: 5 };
+  MATIERE = { prisme: 1, dorure: 2, abysse: 3, contretemps: 4, ultime: 5, ...Object.fromEntries(Object.entries(STYLES).map(([n, s]) => [n, s.id])) };
 export function contamine(A, style, stade, dt) {
   const z = A.userData.U.uZ.value,
-    on = style && stade >= 0 && !(style === 'contretemps' && A.userData.U.uO.value === 4), // la tenue de la collection est déjà faite de cette matière
+    on = style && stade >= 0 && !(A.userData.U.uO.value === { contretemps: 4, papier: 6 }[style]), // la tenue de la collection est déjà faite de cette matière
     m = MATIERE[style] || 0;
   if (!on && z.x <= 0) return;
   if (on && z.y !== m) {

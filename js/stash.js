@@ -1,18 +1,22 @@
 /* Pièces, combo, caisses et inventaire de finitions d'armes.
    Les pièces se gagnent en jouant, jamais avec de l'argent. Rien ici ne change une partie : c'est de l'apparence. */
-import { WEAPONS, LONGS, kitOk } from './config.js';
+import { WEAPONS, VARIANTES, LONGS, kitOk } from './config.js';
 import { FINISH, RARITY } from './guns.js';
+import { CHOIX, modDe, modMis } from './reelles.js';
 import { eveil as ouvreScene } from './secret.js';
 import { SEUILS, GAINS, niveau, EVEIL, STADES } from './mythe.js';
 export const PRICE = 150,
   COMBO = 7, // secondes pour enchaîner
   CADEAUX = [10, 15], // caisses offertes à chacun, chaque cadeau une seule fois, en plus des pièces de départ
   RARE = 0.5, // % de chances du skin secret dans la caisse légendaire ; 0,1 % dans une caisse ordinaire
-  CHANCE = 10; // % de chances d'une arme de collection dans la caisse légendaire
+  PITIE = 30, // caisses ordinaires au plus pour avoir une légendaire ou mieux
+  CHANCE = 10; // % de chances d'une arme de collection dans une légendaire garantie : caisse offerte, ou 30e caisse sans rien
 const NW = WEAPONS.length,
   POOL = [1, 2, 3, 4, 5, 6].map((r) => FINISH.map((f, i) => [f, i]).filter(([f]) => f.r === r).map(([, i]) => i)), // prettier-ignore
   cl1 = (v) => Math.max(0, Math.min(1, v)),
   fr = (n) => n.toLocaleString('fr-FR');
+// le personnage qui vient avec chaque collection
+const PERSO = { contretemps: 'Cadran', papier: 'Renard' };
 const el = (t, c, x) => {
   const e = document.createElement(t);
   if (c) e.className = c;
@@ -20,7 +24,11 @@ const el = (t, c, x) => {
   return e;
 };
 export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, musique, perso, solo = () => false }) {
-  const ok = (k) => /^[0-3]:\d+$/.test(k) && FINISH[+k.slice(2)]?.r > 0,
+  // certaines finitions n'existent que pour une arme
+  const va = (w, f) => FINISH[f].arme == null || FINISH[f].arme === w,
+    tirage = (r) => { const f = POOL[r - 1][Math.floor(Math.random() * POOL[r - 1].length)]; return { w: FINISH[f].arme ?? Math.floor(Math.random() * NW), f }; }, // prettier-ignore
+    TOTAL = FINISH.reduce((n, f) => n + (!f.r || f.secret ? 0 : f.arme == null ? NW : 1), 0),
+    ok = (k) => /^[0-3]:\d+$/.test(k) && FINISH[+k.slice(2)]?.r > 0 && va(+k[0], +k.slice(2)),
     own = new Set((Array.isArray(store.get('inv', [])) ? store.get('inv', []) : []).filter(ok));
   let coins = Math.max(0, Math.floor(+store.get('coins', PRICE)) || 0), // la première caisse est offerte
     eq = Array.from({ length: NW }, (_, w) => {
@@ -28,7 +36,7 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
       return own.has(w + ':' + f) ? f : 0;
     }),
     kit = kitOk(store.get('kit', [0, 1, 2])),
-    tireur = store.get('tireur', 0) === 1 ? 1 : 0, // modèle du fusil à verrou : 0 châssis et lunette, 1 M40A3 et ACOG
+    tireur = Math.max(0, Math.min(255, store.get('tireur', 0) | 0)), // modèle choisi pour chaque arme (voir reelles.js)
     // éliminations faites avec chaque légendaire, et celles de la partie en cours
     mait = Object.assign({}, store.get('mait', {})),
     eveil = new Array(NW).fill(0),
@@ -36,6 +44,7 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
     // caisses offertes qui restent : ordinaires, puis légendaires
     dons = [0, 1].map((i) => Math.max(0, Math.min(99, Math.floor(+store.get('dons', [])?.[i]) || 0))),
     rev = Math.max(0, Math.floor(+store.get('rev', 0)) || 0), // monte à chaque changement : dit lequel de deux profils est le plus récent
+    serie = Math.max(0, Math.min(PITIE - 1, Math.floor(+store.get('serie', 0)) || 0)), // caisses ordinaires ouvertes depuis la dernière légendaire
     rolling = null,
     scene = false, // la scène du skin secret est à l'écran
     essai = null,
@@ -46,6 +55,7 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
       store.set('inv', [...own]);
       store.set('eq', eq);
       store.set('dons', dons);
+      store.set('serie', serie);
       store.set('rev', (rev = rev + 1));
     },
     // finition à l'essai : en solo seulement, jamais gardée ni montrée aux autres
@@ -60,7 +70,7 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
   // niveau × 10 + stade, pour chaque arme. À l'essai, tout est débloqué
   Z.lv = () => WEAPONS.map((_, w) => (leg(w) ? (coll(w) || (essai?.w === w && solo()) ? 5 : niveau(joue(w))) * 10 + Math.min(STADES, Math.floor(eveil[w] / EVEIL)) : 0));
   // le personnage de la collection vient avec la première de ses armes
-  Z.aCollection = () => [...own].some((k) => FINISH[+k.slice(2)].r === 5);
+  Z.aCollection = (l) => [...own].some((k) => FINISH[+k.slice(2)].leg === l);
   Z.aSecret = () => own.has('0:' + FINISH.findIndex((f) => f.secret));
   Z.partie = () => eveil.fill(0);
   // une élimination de plus avec cette arme ; pts : ce qu'elle vaut pour les niveaux, 0 sur un mannequin
@@ -107,7 +117,7 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
     auSort = () => ({ w: Math.floor(Math.random() * NW), f: SEC });
   const pickLeg = (neuf) => {
     if (neuf && !aSec() && Math.random() * 100 < RARE) return auSort();
-    const tout = (r) => POOL[r - 1].flatMap((f) => WEAPONS.map((_, w) => ({ w, f }))),
+    const tout = (r) => POOL[r - 1].flatMap((f) => WEAPONS.map((_, w) => ({ w, f })).filter((q) => va(q.w, f))),
       libre = (r) => (neuf ? tout(r).filter((q) => !own.has(q.w + ':' + q.f)) : tout(r)),
       [a, b] = Math.random() * 100 < CHANCE ? [5, 4] : [4, 5],
       L = [libre(a), libre(b), tout(a)].find((q) => q.length);
@@ -122,8 +132,7 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
       if (vrai && !aSec()) return auSort();
       r = 5;
     }
-    const L = POOL[r - 1];
-    return { w: Math.floor(Math.random() * NW), f: L[Math.floor(Math.random() * L.length)] };
+    return tirage(r);
   };
   const card = ({ w, f }, cls = '') => {
     const c = el('div', 'card r' + FINISH[f].r + ' ' + cls),
@@ -141,7 +150,7 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
     const d = el('div');
     d.append(el('strong', '', back ? 'Déjà dans ton inventaire' : R.n + (FINISH[it.f].r > 3 ? ' !' : '')));
     d.append(
-      el('p', '', back ? '+' + back + ' pièces en échange.' : FINISH[it.f].secret ? FINISH[it.f].n + '. Les quatre armes et le personnage ' + perso.nom() + ' sont à toi.' : FINISH[it.f].n + ', ' + WEAPONS[it.w].name.toLowerCase() + '.' + (FINISH[it.f].r === 5 ? ' Le personnage Cadran est débloqué avec elle.' : '')),
+      el('p', '', back ? '+' + back + ' pièces en échange.' : FINISH[it.f].secret ? FINISH[it.f].n + '. Les quatre armes et le personnage ' + perso.nom() + ' sont à toi.' : FINISH[it.f].n + ', ' + WEAPONS[it.w].name.toLowerCase() + '.' + (FINISH[it.f].r === 5 ? ' Le personnage ' + PERSO[FINISH[it.f].leg] + ' est débloqué avec elle.' : '')),
     );
     if (!back) {
       const tout = FINISH[it.f].secret,
@@ -174,10 +183,12 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
     if (or) dons[1]--;
     else if (dons[0]) dons[0]--;
     else coins -= PRICE;
-    const it = or ? pickLeg(true) : pick(true),
+    // la 30e caisse sans légendaire suit les règles de la caisse légendaire
+    const it = or || serie >= PITIE - 1 ? pickLeg(true) : pick(true),
       sec = it.f === SEC,
       key = it.w + ':' + it.f,
       back = own.has(key) ? RARITY[FINISH[it.f].r].back : 0;
+    if (!or) serie = FINISH[it.f].r > 3 ? 0 : serie + 1;
     // le résultat est acquis avant l'animation : fermer la page ne le perd pas
     own.add(key);
     if (sec) WEAPONS.forEach((_, w) => own.add(w + ':' + SEC)); // les quatre armes d'un coup
@@ -301,7 +312,14 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
     o.hidden = !dons[1];
     o.disabled = !!rolling || scene;
     $('#legnote').hidden = !dons[1];
-    $('#legnote').textContent = 'Caisse légendaire offerte : une légendaire garantie, et ' + CHANCE + ' % de chances que ce soit une arme de la collection Contretemps, avec son personnage.' + (aSec() ? '' : ' Et ' + fr(RARE) + ' % de chances que ce soit ???.');
+    $('#legnote').textContent = 'Caisse légendaire offerte : une légendaire garantie, et ' + CHANCE + ' % de chances que ce soit une arme de collection, Contretemps ou Origami, avec son personnage.' + (aSec() ? '' : ' Et ' + fr(RARE) + ' % de chances que ce soit ???.');
+    // pendant l'ouverture, le compteur attend : il dirait le résultat avant la bande
+    if (!rolling && !scene) {
+      const n = PITIE - serie;
+      $('#pity').style.setProperty('--p', (100 * serie) / (PITIE - 1) + '%');
+      $('#pity b').textContent = n > 1 ? 'Légendaire garantie dans ' + n + ' caisses' : 'Légendaire garantie dans la prochaine caisse';
+      $('#pity small').textContent = 'Avec ' + CHANCE + ' % de chances que ce soit une arme de collection' + (aSec() ? '.' : ' et ' + fr(RARE) + ' % que ce soit ???.') + ' Le compteur repart à zéro dès qu’une légendaire ou mieux sort.';
+    }
     // pastille sur le bouton du menu tant qu'il reste des caisses offertes
     for (const e of document.querySelectorAll('[data-dons]')) e.dataset.dons = dons[0] + dons[1] || '';
     $('#opennote').textContent = rolling
@@ -348,37 +366,35 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
       };
       tabs.append(q);
     });
-    // deux modèles de fusil à verrou : même puissance, viseur différent
+    // plusieurs modèles par arme : même temps pour éliminer, à peu de chose près, mais un autre caractère
     const mod = $('#gmod'),
-      sn = !!WEAPONS[tabW].acog,
-      seul = FINISH[Z.fins()[tabW]].modele;
-    mod.hidden = !sn;
-    if (sn) {
-      mod.textContent = '';
-      for (const [n, nom, d] of [
-        [0, 'Châssis', 'Lunette ×4,7 à croix fine'],
-        [1, 'M40A3', 'Viseur ACOG ×2,5 à chevron rouge'],
-      ]) {
-        const q = el('button', 'kit'),
-          m = el('img');
-        m.alt = '';
-        snap(tabW, seul ? 0 : Z.fins()[tabW], (u) => (m.src = u), n);
-        q.append(m, el('b', '', nom), el('small', '', d));
-        q.setAttribute('aria-pressed', tireur === n);
-        q.onclick = () => {
-          tireur = n;
-          store.set('tireur', n);
-          save();
-          draw();
-          onEquip();
-        };
-        mod.append(q);
-      }
-      if (seul) mod.append(el('p', '', FINISH[Z.fins()[tabW]].n + ' garde son propre modèle : ton choix revient avec une autre finition.'));
-    }
+      seul = FINISH[Z.fins()[tabW]].modele || FINISH[Z.fins()[tabW]].sur?.[tabW] != null;
+    mod.hidden = false;
+    mod.textContent = '';
+    CHOIX[tabW].forEach(([nom, d], n) => {
+      const q = el('button', 'kit'),
+        m = el('img');
+      m.alt = '';
+      snap(tabW, seul ? 0 : Z.fins()[tabW], (u) => (m.src = u), n);
+      const v = VARIANTES[WEAPONS[tabW].id]?.[n];
+      q.append(m, el('b', '', nom), el('small', '', d));
+      if (v) q.append(el('small', 'plus', v.plus), el('small', 'moins', v.moins));
+      q.setAttribute('aria-pressed', modDe(tireur, tabW) === n);
+      q.onclick = () => {
+        tireur = modMis(tireur, tabW, n);
+        store.set('tireur', tireur);
+        save();
+        draw();
+        onEquip();
+      };
+      mod.append(q);
+    });
+    const impose = FINISH[Z.fins()[tabW]].sur?.[tabW];
+    if (seul) mod.append(el('p', '', impose != null ? FINISH[Z.fins()[tabW]].n + ' est montée sur ' + CHOIX[tabW][impose][0] + ' et se comporte comme lui. Ton choix revient avec une autre finition.' : FINISH[Z.fins()[tabW]].n + ' a son propre modèle et se comporte comme l’arme d’origine. Ton choix revient avec une autre finition.'));
     const box = $('#gfins');
     box.textContent = '';
-    FINISH.forEach((f, i) => {
+    // rangées par rareté : les numéros, eux, suivent l'ordre d'arrivée
+    FINISH.map((f, i) => [f, i]).filter(([, i]) => va(tabW, i)).sort(([a, i], [b, j]) => a.r - b.r || (a.arme ?? 9) - (b.arme ?? 9) || i - j).forEach(([f, i]) => {
       if (f.secret && !own.has(tabW + ':' + i)) {
         // on sait qu'il existe, rien de plus
         const q = el('button', 'r6 lock inconnu');
@@ -395,7 +411,9 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
       m.alt = '';
       snap(tabW, i, (u) => (m.src = u));
       q.append(m, el('b', '', f.n), el('small', '', test ? 'À l’essai, en solo' : has ? RARITY[f.r].n : libre ? RARITY[f.r].n + ' · essayer' : RARITY[f.r].n + ', à gagner'));
-      if (f.leg) q.title = 'Recharge et sons uniques';
+      if (f.arme != null) q.append(el('em', '', 'Exclusif'));
+      if (f.leg) q.title = f.arme != null ? 'N’existe que pour cette arme : modèle, recharge et sons uniques' : 'Recharge et sons uniques';
+      else if (f.modele) q.title = 'Modèle unique';
       q.setAttribute('aria-pressed', test || (eq[tabW] === i && !(libre && essai?.w === tabW)));
       q.disabled = !has && !libre;
       q.onclick = () => (has ? equip : essaie)(tabW, i);
@@ -407,18 +425,18 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
     if (leg(tabW)) {
       const n = joue(tabW),
         v = Math.floor(Z.lv()[tabW] / 10);
-      lvl.append(el('b', '', FINISH[Z.fins()[tabW]].n + (FINISH[Z.fins()[tabW]].secret ? ' · secret' : coll(tabW) ? ' · collection' : v > 4 ? ' · mythique' : ' · niveau ' + v)), el('p', '', v > 4 ? (essai?.w === tabW ? 'À l’essai, tout est débloqué.' : FINISH[Z.fins()[tabW]].secret ? 'Complet dès le départ. Il se réveille à mesure que tu élimines, et il a sa propre fin de match.' : coll(tabW) ? 'Modèle unique, complet dès le départ. Le personnage Cadran est à toi.' : 'Tout est débloqué.') : n + ' éliminations sur ' + SEUILS[v] + ' pour le niveau ' + (v + 1) + '. Un vrai joueur compte pour trois.'));
+      lvl.append(el('b', '', FINISH[Z.fins()[tabW]].n + (FINISH[Z.fins()[tabW]].secret ? ' · secret' : coll(tabW) ? ' · collection' : v > 4 ? ' · mythique' : ' · niveau ' + v)), el('p', '', v > 4 ? (essai?.w === tabW ? 'À l’essai, tout est débloqué.' : FINISH[Z.fins()[tabW]].secret ? 'Complet dès le départ. Il se réveille à mesure que tu élimines, et il a sa propre fin de match.' : coll(tabW) ? 'Modèle unique, complet dès le départ. Le personnage ' + PERSO[leg(tabW)] + ' est à toi.' : 'Tout est débloqué.') : n + ' éliminations sur ' + SEUILS[v] + ' pour le niveau ' + (v + 1) + '. Un vrai joueur compte pour trois.'));
       const u = el('ol');
       GAINS.forEach((t, i) => u.append(el('li', i < v ? 'ok' : '', t)));
       lvl.append(u);
     }
-    $('#gcount').textContent = own.size + ' sur ' + (aSec() ? NW * (FINISH.length - 1) : NW * (FINISH.length - 2) + ' + ???');
+    $('#gcount').textContent = own.size + ' sur ' + (aSec() ? TOTAL + NW : TOTAL + ' + ???');
   };
   Z.draw = draw;
   // la bande défile ou la scène secrète est à l'écran : le décor en 3D derrière peut attendre
   Z.occupe = () => (rolling?.file ? 1 : scene ? 2 : 0);
   // profil : tout ce qui appartient au joueur, à emporter ou à recevoir
-  Z.etat = () => ({ t: tireur, n: rev, inv: [...own], c: coins, d: [...dons], g: CADEAUX.length, m: { ...mait }, e: [...eq], k: [...kit] });
+  Z.etat = () => ({ t: tireur, n: rev, inv: [...own], c: coins, d: [...dons], g: CADEAUX.length, y: serie, m: { ...mait }, e: [...eq], k: [...kit] });
   Z.pose = (o) => {
     rolling?.stop();
     essai = null;
@@ -426,11 +444,12 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
     for (const k of o.inv) if (ok(k)) own.add(k);
     coins = o.c;
     dons = [...o.d];
+    serie = Math.max(0, Math.min(PITIE - 1, Math.floor(+o.y) || 0));
     mait = {};
     for (const k in o.m) if (ok(k)) mait[k] = Math.max(0, Math.floor(+o.m[k]) || 0);
     eq = eq.map((_, w) => (own.has(w + ':' + (o.e[w] | 0)) ? o.e[w] | 0 : 0));
     kit = kitOk(o.k);
-    tireur = o.t === 1 ? 1 : 0;
+    tireur = o.t | 0;
     store.set('tireur', tireur);
     rev = o.n - 1; // l'enregistrement qui suit remet le même numéro
     store.set('cadeau', CADEAUX.length); // les cadeaux manquants ont été ajoutés à la lecture du profil
@@ -452,4 +471,4 @@ export function createStash({ store, $, S, feed, onEquip, onKit, snap, onLv, mus
 }
 // finitions annoncées par un autre joueur : quatre petits entiers, sinon rien
 // une finition par arme, puis le modèle du fusil à verrou
-export const readFins = (a) => [...Array.from({ length: NW }, (_, w) => (FINISH[a?.[w]] ? a[w] : 0)), a?.[NW] === 1 ? 1 : 0];
+export const readFins = (a) => [...Array.from({ length: NW }, (_, w) => (FINISH[a?.[w]] ? a[w] : 0)), Math.max(0, Math.min(255, a?.[NW] | 0))];

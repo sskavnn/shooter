@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { C, COVER, DEF, NETDEF, TUNE, WEAPONS, PRESETS, POMPE_HEAD, ZONE, NBOTS, NIVEAUX, falloff, gerbe, kitOk } from './config.js';
+import { C, COVER, DEF, NETDEF, TUNE, WEAPONS, arme as armeDe, PRESETS, POMPE_HEAD, ZONE, NBOTS, NIVEAUX, falloff, gerbe, kitOk } from './config.js';
 import { createCerveaux } from './bots.js';
 import { createCarnet } from './carnet.js';
 import {
@@ -59,7 +59,7 @@ import { createLobby } from './lobby.js';
 import { createPrefs, sensRow, SKINS } from './prefs.js';
 import { createStash } from './stash.js';
 import { createProfil } from './profil.js';
-import { makeGun, OPT, OEIL } from './guns.js';
+import { makeGun, OPT, OEIL, modDe, modEff } from './guns.js';
 import { TPS, FINISH } from './skins.js';
 import { finale, majFinales, TRACE, INSP, GAINS, STADES, nivDe, stadeDe } from './mythe.js';
 import { vue } from './inspecte.js';
@@ -296,7 +296,7 @@ function applyOpt(k) {
 }
 /* Vignettes d'armes : rendues à la demande sur le bord de l'écran de jeu, juste avant l'image suivante, puis gardées. */
 const thumbs = { q: [], got: new Map(), sc: null };
-function snapGun(w, f, cb, mod = w === 3 ? STASH.fins()[4] : 0) {
+function snapGun(w, f, cb, mod = modDe(STASH.fins()[4], w)) {
   const k = w + ':' + f + ':' + mod,
     u = thumbs.got.get(k);
   if (u) return cb(u);
@@ -349,7 +349,7 @@ function silhouettes() {
     ba = rd.getClearAlpha();
   sc.overrideMaterial = new THREE.MeshBasicMaterial({ color: '#fff', side: THREE.DoubleSide, toneMapped: false });
   for (const w of WEAPONS) {
-    const o = makeGun(w.id, 0, false, w.acog ? STASH.fins()[4] : 0);
+    const o = makeGun(w.id, 0, false, modDe(STASH.fins()[4], WEAPONS.indexOf(w)));
     sc.add(o);
     const b = new THREE.Box3().setFromObject(o),
       z = b.getSize(V()),
@@ -460,7 +460,10 @@ const STASH = createStash({
   },
   onEquip() {
     if (pm.fins?.[4] !== STASH.fins()[4]) silOk = false; // autre modèle : la silhouette de l'affichage change
+    const av = WEAPONS.map((_, w) => wpnA(w));
     pm.fins = STASH.fins();
+    // autre modèle, autre chargeur : plein dans le hub, jamais plus qu'il n'en restait en match
+    P.ammo = P.ammo.map((n, w) => (av[w] === wpnA(w) ? n : map ? Math.min(n, wpnA(w).mag) : wpnA(w).mag));
     majLv();
     WEAPONS.forEach((_, i) => legDe(pm, i));
     if (showGun && !started && P.kit.includes(STASH.weapon())) P.w = STASH.weapon();
@@ -470,7 +473,7 @@ const STASH = createStash({
   },
   onKit: () => takeKit(),
 });
-X.permis = (s) => !s.col || (s.col === 'secret' ? STASH.aSecret() : STASH.aCollection());
+X.permis = (s) => !s.col || (s.col === 'secret' ? STASH.aSecret() : STASH.aCollection(s.col));
 X.cache = (s) => s.col === 'secret' && !STASH.aSecret(); // ni nom, ni couleurs, ni essai avant de l'avoir
 X.seul = () => !NET?.on;
 const sayK = (t) => t.replace(/\{(\w+)\}( ·)?/g, (_, c) => '[' + X.key(c) + ']');
@@ -744,7 +747,7 @@ const toast = (t, s = '') => {
   $('#toast').classList.add('v');
   toastT = 2.6;
 };
-const HUD = createHud($, { key: (c) => X.key(c), weapons: WEAPONS });
+const HUD = createHud($, { key: (c) => X.key(c), weapons: WEAPONS, arme: (w) => wpnA(w) });
 const feed = (t, c = '') => NPC || HUD.note(t, c);
 const nums = Array.from({ length: 14 }, () => {
   const e = document.createElement('i');
@@ -2835,7 +2838,7 @@ const stName = () => (P.st === 'move' && !P.g && P.coy < 0.02 ? 'air' : P.st);
 const shots = [];
 // finition légendaire portée par cette arme, s'il y en a une : elle a sa voix et ses gestes
 // viseur ACOG : l'autre modèle de fusil à verrou, sauf si la finition impose le sien
-const acog = (m) => !!m?.fins?.[4] && !FINISH[m.fins[3]]?.modele;
+const acog = (m) => !!modDe(m?.fins?.[4], 3) && !FINISH[m.fins[3]]?.modele;
 // champ dans le viseur : l'ACOG grossit toujours autant, quel que soit le champ de vision réglé
 const champLun = (m) => (acog(m) ? (Math.atan(Math.tan((X.fov * Math.PI) / 360) / WEAPONS[3].acog) * 360) / Math.PI : WEAPONS[3].scope);
 const legDe = (m, w) => {
@@ -2853,7 +2856,11 @@ function finit(b, m, w) {
 function majLv() {
   pm.lv = STASH.lv();
 }
-const wpn = () => WEAPONS[P.w],
+// l'arme avec les valeurs du modèle porté
+const wpnA = (w) => armeDe(w, modEff(pm?.fins, w)),
+  wpnM = (b, w) => (b.npc ? WEAPONS[w] : armeDe(w, modEff(b.m?.fins, w))),
+  pleins = () => WEAPONS.map((_, w) => wpnA(w).mag),
+  wpn = () => wpnA(P.w),
   wpnOf = (b) => WEAPONS[b.w];
 let gerR = 60,
   roomT = 0,
@@ -2866,7 +2873,7 @@ function swap(i) {
   P.hgW = 0;
   // changer d'arme ne fait pas sauter le temps de chambrage : il reprend au retour
   P.wait[P.w] = P.chT ? Math.max(0, P.cd) : 0;
-  const T = drawTime(WEAPONS[i], wpn(), WEAPONS[P.lw]);
+  const T = drawTime(wpnA(i), wpn(), wpnA(P.lw));
   if (!WEAPONS[i].short) P.lw = i;
   P.w = i;
   P.rel = 0;
@@ -2880,7 +2887,7 @@ function reload() {
   if (w.single || P.rel > 0 || P.ammo[P.w] >= w.mag) return;
   if (P.st === 'hang') return feed('Suspendu : impossible de recharger');
   P.rel = 1;
-  S.reload(w.id, w.reload, legDe(pm, P.w));
+  S.reload(w.id, w.reload, legDe(pm, P.w), pm.gun?.[0].userData.cle);
 }
 function aimPoint() {
   const d = V(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)),
@@ -3043,8 +3050,9 @@ function fire() {
     return;
   }
   P.ammo[P.w]--;
-  P.fireT = 0.3; // un tir s'entend : les bots proches savent d'où il vient
-  P.cd = (1 / w.rate) * (P.caught ? 1 / P.slowK : 1);
+  P.fireT = w.sil ? 0.12 : 0.3; // un tir s'entend : les bots proches savent d'où il vient
+  // le reste de l'image compte : la cadence est la même à 60 ou à 240 images par seconde
+  P.cd = (1 / w.rate) * (P.caught ? 1 / P.slowK : 1) + Math.max(-0.02, Math.min(0, P.cd));
   P.chT = w.chamber && (w.single || P.ammo[P.w] > 0) ? P.cd : 0;
   if (w.bolt) P.boltT = 0;
   P.combat = P.blind ? 0.15 : 1.3; // après un tir à l'aveugle on reste caché
@@ -3058,7 +3066,7 @@ function fire() {
   if (wall.box && wall.t < mz.distanceTo(sh) - 0.02) {
     const e = sh.clone().addScaledVector(mz.clone().sub(sh).normalize(), wall.t);
     Fx.burst(e, 5, '#ffd9a0', 2);
-    S[w.id](legDe(pm, P.w));
+    S[w.id](legDe(pm, P.w), pm.gun?.[0].userData.cle);
     pm.rec = 1;
     return;
   }
@@ -3115,11 +3123,11 @@ function fire() {
     NET.shot(P.w, d, scoped ? (P.scT < 0.3 ? 2 : 1) : 0);
     P.inv = 0; // tirer met fin à la protection
   }
-  S[w.id](legDe(pm, P.w));
+  S[w.id](legDe(pm, P.w), pm.gun?.[0].userData.cle);
   pm.rec = 1;
   pm.recoil = 1;
   fpv.hit = 1;
-  Fx.muzzle(mz, d, w.id, { at: pm.muzzle[0], fp: fpv.on, ads: fpv.on && aimAmt > 0.5, scope: scoped, feu: TRACE[mythe(pm, P.w, 2)]?.feu });
+  Fx.muzzle(mz, d, w.id, { at: pm.muzzle[0], fp: fpv.on, ads: fpv.on && aimAmt > 0.5, scope: scoped, feu: TRACE[mythe(pm, P.w, 2)]?.feu, sil: w.sil });
   if (!w.bolt && !w.chamber) ejecte(pm, w.id, P.v); // au verrou et à la pompe, la douille sort quand on les tire
   kick += w.kick;
   pitch = Math.min(1.15, pitch + w.kick * 0.55);
@@ -3241,7 +3249,7 @@ function hurt(d, by, dir, part) {
     if (d > 0.5) P.killY = Math.atan2(-(k.p.x - P.p.x), -(k.p.z - P.p.z));
     Fx.clearBeams();
     if (d > 2.2) Fx.beam(from, V(P.p.x, P.p.y + 1.15, P.p.z), '#ff4a08', 0.035, { l: 2.6, al: 1, px: 3, tb: 0.85 });
-    toast('À terre', [by.name, WEAPONS[k.wi]?.name, Math.max(1, Math.round(d)) + ' m', part === 'head' && 'balle en tête'].filter(Boolean).join(' · '));
+    toast('À terre', [by.name, WEAPONS[k.wi] && wpnM(k, k.wi).name, Math.max(1, Math.round(d)) + ' m', part === 'head' && 'balle en tête'].filter(Boolean).join(' · '));
   } else toast('À terre', by?.name || '');
   if (run.on) run.on = false;
   if (by?.npc) {
@@ -3292,7 +3300,7 @@ function respawn() {
   P.hp = 100;
   P.inv = 1.5;
   P.adr = Math.max(P.adr, C.adrStart);
-  P.ammo = WEAPONS.map((w) => w.mag);
+  P.ammo = pleins();
   P.wait = [];
   P.chT = 0;
 }
@@ -3395,7 +3403,7 @@ function startDrill() {
   drill.next = 0;
   drill.shot0 = stats.shot;
   for (const q of targets) if (q.zone === 'stand') q.want = 0;
-  P.ammo = WEAPONS.map((w) => w.mag);
+  P.ammo = pleins();
   P.wait = [];
   P.chT = 0;
   toast('Série de 30 s', 'Les cibles se lèvent, plus loin rapporte plus');
@@ -4023,7 +4031,7 @@ function mortDeBot(b, by, tete) {
 // ceux que les bots peuvent chasser : moi et les autres joueurs du groupe présents dans l'arène
 const proies = () => {
   const L = [];
-  if (P.st !== 'dead' && P.inv <= 0 && zoneAt(P.p).id === 'arene') L.push({ id: monId(), p: P.p, v: P.v, h: P.h, st: P.st, g: P.g, yaw, pitch, bt: P.bt, fireT: P.fireT || 0, rel: P.rel, hp: P.hp, m: pm, crouch: P.crouch }); // prettier-ignore
+  if (P.st !== 'dead' && P.inv <= 0 && zoneAt(P.p).id === 'arene') L.push({ id: monId(), p: P.p, v: P.v, h: P.h, st: P.st, g: P.g, yaw, pitch, bt: P.bt, fireT: P.fireT || 0, sil: wpn().sil, rel: P.rel, hp: P.hp, m: pm, crouch: P.crouch }); // prettier-ignore
   for (const b of bots) if (b.net && !b.npc && b.alive && b.s && !b.away && zoneAt(b.p).id === 'arene') L.push({ id: b.id, p: b.p, v: b.v, h: b.h, st: b.st, g: b.g, yaw: b.yaw, pitch: b.pitch, bt: b.bt, fireT: b.boltT < 0.3 ? 0.3 - b.boltT : 0, rel: b.s.reload || 0, hp: b.hp, m: b.m, crouch: b.h < 1.4 }); // prettier-ignore
   return L;
 };
@@ -4586,6 +4594,13 @@ function eyeFP(dt) {
       L3(g, -0.42, long ? 0.34 : 0.42, 1, e);
       L3(u, 0.55, 1, 0, e);
     }
+    const r_ = pm.rcP;
+    if (r_?.fp?.k > 0.002) {
+      // ce modèle se recharge dans une autre tenue (recharges.js)
+      L3(o_, ...r_.fp.o, r_.fp.k);
+      L3(g, ...r_.fp.g, r_.fp.k);
+      L3(u, ...r_.fp.u, r_.fp.k);
+    }
     o_.y += 0.018 * c;
     g.y += 0.09 * c;
     if (vide && long && w.id === 'fusil') o_.z -= 0.02 * sm((q - 0.7) / 0.06) * (1 - sm((q - 0.79) / 0.05));
@@ -4989,7 +5004,7 @@ export function tick(dt) {
       const rl = b.alive && b.s?.reload > 0;
       if (rl && !b.rl0 && !pal(b)) {
         const d = Math.hypot(b.p.x - P.p.x, b.p.z - P.p.z); // il recharge : c'est le moment
-        if (d < 16) heard(b.p, () => S.reloadAt(WEAPONS[b.wi].id, WEAPONS[b.wi].reload, d, legDe(b.m, b.wi)), 1.3);
+        if (d < 16) heard(b.p, () => S.reloadAt(WEAPONS[b.wi].id, WEAPONS[b.wi].reload, d, legDe(b.m, b.wi), b.m.gun?.[0].userData.cle), 1.3);
       }
       b.rl0 = rl;
       b.melT += b.pdt / MEL;
@@ -5008,7 +5023,7 @@ export function tick(dt) {
       const rl = b.alive && b.rel > 0;
       if (rl && !b.rl0) {
         const d = Math.hypot(b.p.x - P.p.x, b.p.z - P.p.z);
-        if (d < 16) heard(b.p, () => S.reloadAt(wpnOf(b).id, wpnOf(b).reload, d, legDe(b.m, b.w)), 1.3);
+        if (d < 16) heard(b.p, () => S.reloadAt(wpnOf(b).id, wpnOf(b).reload, d, legDe(b.m, b.w), b.m.gun?.[0].userData.cle), 1.3);
       }
       b.rl0 = rl;
     }
@@ -5082,7 +5097,7 @@ export function tick(dt) {
         );
       if (z.id === 'hub') {
         P.adr = 100;
-        P.ammo = WEAPONS.map((w) => w.mag);
+        P.ammo = pleins();
         P.wait = [];
         P.chT = 0;
       }
@@ -5441,7 +5456,7 @@ function netSpawn() {
   P.adr = C.adrStart;
   P.hurtT = 9;
   P.combat = 0;
-  P.ammo = WEAPONS.map((w) => w.mag);
+  P.ammo = pleins();
   P.wait = [];
   P.chT = 0;
   pose(0);
@@ -5602,7 +5617,7 @@ function netRise(b) {
   b.m.qoff = {};
 }
 function netShot(b, w, d, list = shots, sp) {
-  const W_ = WEAPONS[w],
+  const W_ = wpnM(b, w),
     mz = b.m.muzzle[0].clone(),
     n = V(d.x, d.y, d.z);
   if (n.lengthSq() < 0.5 || !b.s) return;
@@ -5635,12 +5650,12 @@ function netShot(b, w, d, list = shots, sp) {
     when = Math.min(Math.max(t_ + (W_.rate > 3 ? 0.03 : 0), due), t_ + 0.22);
   b.sndW = w;
   b.sndT = when;
-  heard(b.p, () => S.enemy(Math.hypot(b.p.x - P.p.x, b.p.z - P.p.z), W_.id, when - t_, legDe(b.m, w)), 1.3);
+  heard(b.p, () => S.enemy(Math.hypot(b.p.x - P.p.x, b.p.z - P.p.z), W_.id, when - t_, legDe(b.m, w), b.m.gun?.[0].userData.cle), 1.3);
   if (!W_.bolt && !W_.chamber) ejecte(b.m, W_.id, b.v);
   b.m.rec = 1;
   b.boltT = 0;
-  Fx.muzzle(mz, n, W_.id, { at: b.m.muzzle[0], fp: !!b.eyes, ads: b.eyes > 0.5, scope: !!b.eyes && b.lun, feu: TRACE[mythe(b.m, w, 2)]?.feu });
-  if (!b.eyes) Fx.star(mz, mz.distanceTo(cam.position), pal(b) ? '#c8fff4' : '#ffb060', W_.scope ? 0.12 : 0.07);
+  Fx.muzzle(mz, n, W_.id, { at: b.m.muzzle[0], fp: !!b.eyes, ads: b.eyes > 0.5, scope: !!b.eyes && b.lun, feu: TRACE[mythe(b.m, w, 2)]?.feu, sil: W_.sil });
+  if (!b.eyes && !W_.sil) Fx.star(mz, mz.distanceTo(cam.position), pal(b) ? '#c8fff4' : '#ffb060', W_.scope ? 0.12 : 0.07);
 }
 let PROFIL = null;
 const NET = createNet({
