@@ -36,6 +36,7 @@ export const ACTS = [
   ['KeyB', 'Changer de vue'],
   ['Mouse0', 'Tirer'],
   ['Mouse2', 'Viser'],
+  ['Mouse1', 'Signaler à l’équipe'],
   ['KeyX', 'Coup de crosse'],
   ['KeyR', 'Recharger'],
   ['KeyY', 'Inspecter son arme'],
@@ -118,12 +119,16 @@ export function createPrefs({ store, $, onSkin, onCross, onBind, onOpt, onReset,
       for (const [c] of ACTS) bind[c] = onMouse(c) ? [null, c] : [c, null];
     };
   defaults();
-  for (const [k, v] of Object.entries(store.get('bind', {}) || {})) {
+  const garde = store.get('bind', {}) || {};
+  for (const [k, v] of Object.entries(garde)) {
     if (!bind[k]) continue;
     if (typeof v === 'string')
       bind[k] = onMouse(v) ? [null, v] : [v, null]; // ancien format, une seule case
     else if (Array.isArray(v)) bind[k] = [0, 1].map((n) => (typeof v[n] === 'string' ? v[n] : null));
   }
+  // une action ajoutée depuis le dernier réglage ne prend pas une commande que le joueur a déjà donnée à une autre
+  for (const k in bind)
+    if (!(k in garde)) bind[k] = bind[k].map((p) => (p && Object.keys(bind).some((o) => o !== k && o in garde && bind[o].includes(p)) ? null : p));
   let inv = {},
     az = /^fr\b(?!-CA)/i.test(navigator.language || ''),
     layout = null;
@@ -313,6 +318,7 @@ export function createPrefs({ store, $, onSkin, onCross, onBind, onOpt, onReset,
             ['KeyY', 'Inspecter son arme ; tirer, viser ou courir l’interrompt'],
             [['Digit1', 'Digit2', 'Digit3'], 'Pistolet, armes longues 1 et 2'],
             ['Digit4', 'Arme de mêlée en main ; le modèle et la finition se choisissent dans Équipement'],
+            ['Mouse1', 'Signaler à ton équipe l’adversaire ou l’endroit visé, en ligne'],
             ['KeyQ', 'Changer d’épaule'],
             ['KeyF', 'Ralenti, contre la moitié de l’adrénaline ; encore pour le couper'],
           ],
