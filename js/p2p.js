@@ -146,7 +146,7 @@ export function createDirect() {
           else n[k] = patch[k];
         mine = n;
         snap = null;
-        if (performance.now() - last >= 12) flush();
+        if (performance.now() - last >= 8) flush();
         else dirty = true;
       },
       async leave() {
