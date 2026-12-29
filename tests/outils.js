@@ -80,6 +80,8 @@ export async function navigateur(t, url, { relais, essai = false } = {}) {
       window.P2P_RELAYS = [adresse];
       if (!essai) return;
       window.__TEST = true;
+      // sans fenêtre, une souris capturée invente parfois un déplacement au clic, qui dérègle la visée ; le jeu sait s'en passer
+      Element.prototype.requestPointerLock = () => Promise.reject(new Error('capture refusée'));
       let avant = performance.now();
       const image = (t) => {
         requestAnimationFrame(image);
