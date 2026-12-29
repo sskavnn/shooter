@@ -33,10 +33,10 @@ const PC = pouce([0.62, 0.6, -0.5], [0.72, 0.62, 0.3], [0.45, 0.25, 0.86]), // r
 export const POSES = {
   poing: [PC, doigt(46, 68, 54), doigt(48, 70, 56), doigt(50, 72, 58), doigt(52, 74, 58)],
   /* Une prise par arme de mêlée, calculée : chaque phalange touche le manche, aucune n'y entre, et le pouce appuie dessus. */
-  t0: [pouce([0.66, 0.37, -0.66], [0.67, 0.73, 0.1], [-0.07, 0.98, 0.2]), doigt(23, 59, 39), doigt(35, 69, 32), doigt(40, 65, 32), doigt(42, 45, 36)],
-  t1: [pouce([0.8, 0.26, -0.54], [0.52, 0.84, 0.14], [-0.1, 0.8, 0.6]), doigt(74, 38, 60), doigt(35, 67, 41), doigt(40, 63, 40), doigt(41, 43, 39)],
-  t2: [pouce([0.65, 0.35, -0.68], [0.62, 0.74, 0.25], [-0.14, 0.97, 0.18]), doigt(21, 54, 52), doigt(34, 68, 45), doigt(38, 65, 44), doigt(39, 44, 40)],
-  t3: [pouce([0.69, 0.37, -0.63], [0.66, 0.75, 0.05], [-0.1, 0.97, 0.22]), doigt(21, 58, 40), doigt(33, 71, 27), doigt(37, 67, 27), doigt(39, 48, 31)],
+  t0: [pouce([0.51, 0.51, -0.69], [0.61, 0.79, -0.03], [-0.11, 0.99, 0.12]), doigt(20, 55, 38, -5), doigt(25, 78, 18, 1), doigt(43, 61, 36, 2), doigt(53, 38, 37, 1)],
+  t1: [pouce([0.27, 0.47, -0.84], [0.36, 0.89, -0.29], [-0.04, 0.93, 0.36]), doigt(60, 53, 65, 1), doigt(11, 68, 33, -2), doigt(30, 69, 43, 2), doigt(49, 44, 40, 1)],
+  t2: [pouce([0.49, 0.52, -0.7], [0.52, 0.85, 0.02], [-0.12, 0.99, 0.09]), doigt(31, 44, 57, -4), doigt(21, 82, 20, 0), doigt(39, 64, 48, 1), doigt(45, 40, 43, 2)],
+  t3: [pouce([0.55, 0.51, -0.66], [0.6, 0.8, -0.02], [-0.1, 0.97, 0.22]), doigt(15, 58, 37, -6), doigt(27, 74, 17, 0), doigt(40, 66, 31, 2), doigt(48, 43, 33, 2)],
   // papillon en vol : le pouce plaque le manche fixe contre la paume, les doigts tendus derrière laissent passer le reste
   vol: [pouce([0.74, 0.35, -0.57], [0.62, 0.65, 0.43], [-0.18, 0.23, 0.96]), doigt(0, 5, 5, -6), doigt(1, 6, 6, 0), doigt(2, 9, 8, 6), doigt(4, 13, 10, 13)],
   // moulinet : la main à plat, pouce écarté, l'arme roule devant la paume
