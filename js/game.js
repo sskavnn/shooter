@@ -5797,7 +5797,7 @@ const heard = (p, fn, up = 0) => {
   q.applyQuaternion(_hq.copy(cam.quaternion).invert());
   A.from({ x: q.x, y: q.y, z: q.z, d: l, occ: occ ? 1 : 0 }, fn);
 };
-/* Traces de pas : seulement avec une arme Contretemps en main, ou la tenue Cadran.
+/* Traces de pas : seulement avec une arme de collection en main, ou la tenue qui va avec.
    Même règle que le son des pas : en marchant doucement ou accroupi, on n'en laisse aucune. */
 function tracePas(m, v) {
   const e = m.pas;
@@ -5805,9 +5805,9 @@ function tracePas(m, v) {
   m.pas = null;
   if (v < 3.4) return;
   const w = WEAPONS.findIndex((q) => q.id === m.wid),
-    l = FINISH[m.fins?.[w]]?.leg === 'contretemps' || m.A.userData.U.uO.value === 4,
+    st = Pas.style(FINISH[m.fins?.[w]]?.leg, m.A.userData.U.uO.value),
     y = (m === pm ? P.p : bots.find((b) => b.m === m)?.p)?.y;
-  if (l && y != null) Pas.pose(m, e, (x, z) => groundAt(x, z, y + 0.35));
+  if (st >= 0 && y != null) Pas.pose(m, st, e, (x, z) => groundAt(x, z, y + 0.35));
 }
 // un adversaire caché ne doit pas être trahi par ses traces : on ne les voit que si on le voit
 const traceVue = (m) => {
