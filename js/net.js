@@ -546,9 +546,19 @@ export function createNet(g) {
       c ? r2(c.lo) : 0,
       r2(P.t),
       r3(body),
-      P.kit[1] * 100 + P.kit[2] * 10 + P.lw,
+      P.kit[1] * 100 + (P.kit[2] || 0) * 10 + P.lw,
       r2(q.bo || 0),
+      ...(P.avecL ? [1 + P.lameM + 4 * P.lameF + (P.lame ? 1000 : 0), P.lame ? r2(num(P.lamU, 0, 1, 1)) : 1, (P.lamN || 0) & 1, P.lame && P.lamI >= 0 ? r2(P.lamI) : -1] : []),
     ];
+  };
+  /* Arme de mêlée : portée ou non, en main ou non, modèle, finition, où en est le coup (1 : aucun), lequel, inspection en cours. */
+  const lameDe = (a) => {
+    const c = Math.floor(num(a[36] || 0, 0, 1999)),
+      k = (c % 1000) - 1;
+    if (k < 0) return null;
+    const f = Math.floor(k / 4),
+      u = num(a[37] ?? 1, 0, 1, 1);
+    return { main: c >= 1000 && a[12] === 0, m: k % 4, f: FINISH[f] && !FINISH[f].secret && FINISH[f].arme == null ? f : 0, u: u < 1 ? u : 9, n: a[38] ? 1 : 0, insp: num(a[39] ?? -1, -1, 9), da: MD[a[9]] === 'dash' };
   };
   const dec = (a) => {
     if (!Array.isArray(a) || a.length < 35 || !a.every(Number.isFinite)) return null;
@@ -606,6 +616,7 @@ export function createNet(g) {
       by: wrap(a[33]),
       kt: num(a[34], 0, 999),
       bo: num(a[35] || 0, -1, 1), // tir à l'aveuglette : décalage de l'arme
+      lam: lameDe(a),
     };
   };
   /* ---------- film des dernières éliminations ----------
@@ -639,7 +650,12 @@ export function createNet(g) {
     while (SH.length > 400 || (SH.length && t - SH[0].t > 7500)) SH.shift();
   };
   // le dernier coup parti avant la mort est celui qui a tué ; sans tir, c'est un coup de crosse
-  const coup = (k) => SH.filter((q) => q.id === k.by && q.t < k.t + 30 && q.t > k.t - 900).at(-1);
+  // -2 : tué à l'arme de mêlée, qu'il avait en main à cet instant
+  const enLame = (k) => {
+    const s = (TR.get(k.by) || []).filter((o) => o.t < k.t + 40).at(-1);
+    return !!s && !!lameDe(s.a)?.main;
+  };
+  const coup = (k) => !enLame(k) && SH.filter((q) => q.id === k.by && q.t < k.t + 30 && q.t > k.t - 900).at(-1);
   function cut() {
     const c = cutAt,
       k = lastKill;
@@ -754,7 +770,7 @@ export function createNet(g) {
       who[id] = { B, name: nameOf(id), sk: id === me ? g.skin() : r?.sk || 0, gs: id === me ? readFins(g.fins()) : r?.gs, team: k.tm[id] };
     }
     if (!who[k.by] || !who[k.victim]) return null;
-    return { T, by: k.by, victim: k.victim, part: k.part, w: s ? s.w : -1, v: s?.v, n: c.n, sc: c.sc, win: c.w, who, shots: SH.filter((q) => in_(q.t) && who[q.id]).map((q) => ({ ...q, t: q.t + lag(q.id) })) };
+    return { T, by: k.by, victim: k.victim, part: k.part, w: s ? s.w : enLame(k) ? -2 : -1, v: s?.v, n: c.n, sc: c.sc, win: c.w, who, shots: SH.filter((q) => in_(q.t) && who[q.id]).map((q) => ({ ...q, t: q.t + lag(q.id) })) };
   }
   // états d'un joueur du film, prêts à rejouer
   N.unpack = (B) => B.map((q) => { const s = dec(q.a); return s && { ...s, t: q.t }; }).filter(Boolean); // prettier-ignore
@@ -839,6 +855,12 @@ export function createNet(g) {
   const nameOf = (id) => (id === me ? N.name : recs.get(id)?.name || 'Un joueur');
   // le tireur était-il en pleine figure à l'instant du tir ? (marge : le temps que la balle et le message arrivent)
   const figure = (id) => performance.now() - ((id === me ? N.figT : recs.get(id)?.figT) || -1e9) < 650;
+  // l'arme en main de quelqu'un, pour les annonces : son numéro, ou le modèle de mêlée
+  const arme_ = (id) => {
+    if (id === me) return g.P.lame ? 'lame' + g.P.lameM : g.P.w;
+    const s = recs.get(id)?.buf.at(-1);
+    return s?.lam?.main ? 'lame' + s.lam.m : s?.w;
+  };
   const onDeath = (victim, by, part, key) => {
     const M = N.M,
       head = part === 'head';
@@ -855,7 +877,7 @@ export function createNet(g) {
       foeVictim: M.tm[victim] !== N.team,
       me: by === me || victim === me,
       head,
-      w: by === me ? g.P.w : recs.get(by)?.buf.at(-1)?.w,
+      w: arme_(by),
     });
     if (N.host && M.ph === 'play' && victim) {
       (M.st[victim] ||= [0, 0])[1]++;
@@ -1048,14 +1070,40 @@ export function createNet(g) {
     b.scoped = q.scoped;
     if (q.mel && !b.mel) g.swung(b);
     b.mel = q.mel;
-    // équipement annoncé : deux armes longues différentes, sinon l'équipement de base
-    if (r.kt !== q.kt) {
-      r.kt = q.kt;
+    // équipement annoncé : deux armes longues différentes, sinon l'équipement de base ; avec une arme de mêlée, une seule
+    const kt = q.kt + (q.lam ? 1000 : 0);
+    if (r.kt !== kt) {
+      r.kt = kt;
       r.kit = kitOk([0, Math.floor(q.kt / 100), Math.floor(q.kt / 10) % 10]);
+      if (q.lam) r.kit = r.kit.slice(0, 2);
     }
+    // le coup avance d'un état à l'autre ; un nouveau coup ou une nouvelle inspection repart de son début
+    const la = q.lam && { ...q.lam };
+    if (la && a.lam && c.lam && c !== a) {
+      if (a.lam.n === c.lam.n && a.lam.u < 1 && c.lam.u < 2 && c.lam.u > a.lam.u) la.u = a.lam.u + (c.lam.u - a.lam.u) * u;
+      if (a.lam.insp >= 0 && c.lam.insp > a.lam.insp) la.insp = a.lam.insp + (c.lam.insp - a.lam.insp) * u;
+    }
+    /* Le corps est montré avec un léger retard, mais pas le coup : il part dès qu'on le reçoit, comme un tir.
+       Sinon on serait touché avant de voir la lame partir. */
+    if (la && !film) {
+      const L = B.at(-1),
+        z = L.lam;
+      if (z?.main && z.u < 1) {
+        const t0 = t - Math.max(0, t - r.off - L.t) - z.u * 300;
+        if (b.lam0 == null || b.lamn !== z.n || Math.abs(t0 - b.lam0) > 200) ((b.lam0 = t0), (b.lamn = z.n));
+        else b.lam0 += (t0 - b.lam0) * 0.3;
+      }
+      const v = b.lam0 == null ? 9 : (t - b.lam0) / 300;
+      la.u = v < 1 ? Math.max(0, v) : 9;
+      if (v < 1) la.n = b.lamn;
+    }
+    const lu = la?.main ? la.u : 9;
+    if (lu < 1 && !(b.lam?.u < 1 && b.lam.n === la.n && b.lam.u <= lu + 0.05)) g.frappe?.(b);
+    if (la?.da && !b.lam?.da) g.fonce?.(b);
+    b.lam = la;
     const lw = r.kit.includes(q.kt % 10) && q.kt % 10 ? q.kt % 10 : r.kit[1];
     if (!film) b.kit = r.kit;
-    g.dress(b, r.sk || 0, !N.live ? 0 : b.team === N.team ? 1 : 2, r.kit.includes(q.w) ? q.w : 0, r.gs, r.kit, lw);
+    g.dress(b, r.sk || 0, !N.live ? 0 : b.team === N.team ? 1 : 2, r.kit.includes(q.w) ? q.w : 0, r.gs, r.kit, lw, la);
     b.m.lv = r.gv;
     const dead = q.mode === 'dead';
     if (film) b.gone = dead;

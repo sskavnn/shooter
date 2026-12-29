@@ -42,7 +42,7 @@ export const ACTS = [
   ['Digit1', 'Pistolet'],
   ['Digit2', 'Arme longue 1'],
   ['Digit3', 'Arme longue 2'],
-  ['Digit4', 'Arme de mêlée (hors ligne)'],
+  ['Digit4', 'Arme de mêlée'],
   ['WheelDown', 'Arme suivante'],
   ['WheelUp', 'Arme précédente'],
   ['KeyT', 'Lancer l’exercice'],

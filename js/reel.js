@@ -2,6 +2,7 @@
    Les joueurs sont reposés d'après ce que le réseau a donné sur le moment (voir « film » dans net.js) ; ici, on monte :
    plan d'approche, plan d'épaule du tireur, ralenti sur l'impact, le tout calé sur une musique faite par le jeu. */
 import * as THREE from 'three';
+import { chezAutre } from './lame.js';
 import { V, wrap, cl, mix, sm, poseMan } from './man.js';
 import { WEAPONS } from './config.js';
 import { SKINS } from './prefs.js';
@@ -92,6 +93,7 @@ export function createReel(E) {
       from = v === 'fps' ? 0 : 1.2;
     if (w < from || w > HIT + HOLD || !u.on || !u.alive) kind = '';
     else if (p.scoped) kind = 'lunette';
+    else if (u.s?.lame) kind = ''; // à l'arme de mêlée, on regarde toujours de l'extérieur
     else if (hidden) kind = ''; // de ses yeux, un mur cacherait la victime : on reste à l'épaule
     else if (v === 'fps') kind = 'yeux';
     else if (v === 'ads' && u.s?.combat && c.w >= 0 && !WEAPONS[c.w].scope && !['roll', 'lroll', 'mantle', 'over', 'wheel', 'flip', 'wallclimb'].includes(p.mode)) kind = 'yeux';
@@ -291,7 +293,7 @@ export function createReel(E) {
       f = FIGN[(fini && b.f) || k.mode];
     q('.nom b').textContent = c.who[c.by].name;
     q('.nom span').textContent = b ? 'Kill of the game · ' + b.s + ' points' + (b.x > 0 ? ', dont ' + b.x + ' de bonus' : '') : 'Dernière élimination du match';
-    q('.how').textContent = [fini && b.n > 1 ? serieN(b.n) : '', c.w < 0 ? 'Coup de crosse' : WEAPONS[c.w].name, c.w >= 0 && WEAPONS[c.w].scope ? (c.v === 2 ? 'quickscope' : (c.v ?? k.scoped) ? '' : 'au jugé') : '', c.part === 'head' && c.w >= 0 ? 'en pleine tête' : '', f || '', fini && b.r ? b.r + '°' : '', d > 7 ? 'à ' + d + ' m' : '', fini && b.g > 1 ? b.g + ' figures enchaînées' : '', fini && b.hp < 80 ? b.hp + ' PV restants' : ''].filter(Boolean).join(' · ');
+    q('.how').textContent = [fini && b.n > 1 ? serieN(b.n) : '', c.w === -2 ? 'Arme de mêlée' : c.w < 0 ? 'Coup de crosse' : WEAPONS[c.w].name, c.w >= 0 && WEAPONS[c.w].scope ? (c.v === 2 ? 'quickscope' : (c.v ?? k.scoped) ? '' : 'au jugé') : '', c.part === 'head' && c.w >= 0 ? 'en pleine tête' : '', f || '', fini && b.r ? b.r + '°' : '', d > 7 ? 'à ' + d + ' m' : '', fini && b.g > 1 ? b.g + ' figures enchaînées' : '', fini && b.hp < 80 ? b.hp + ' PV restants' : ''].filter(Boolean).join(' · ');
   }
 
   // --- enchaînement
@@ -374,7 +376,7 @@ export function createReel(E) {
     const q = c.pose;
     b.on = true;
     N.show(r, b, B, c.tk, 0, true);
-    if (b.wi !== q.w) E.arme(b.m, q.w);
+    if (b.wi !== q.w || b.m.lame) ((b.m.lame = false), E.arme(b.m, q.w));
     Object.assign(b.p, { x: q.x, y: q.y, z: q.z });
     Object.assign(b.v, { x: 0, y: 0, z: 0 });
     b.m.lv = WEAPONS.map(() => 53);
@@ -406,6 +408,7 @@ export function createReel(E) {
       if (!mute && o < E.VDOU && b.boltT >= E.VDOU) E.ejecte(b.m, 'sniper', b.v);
     }
     b.s.mel = b.melT;
+    chezAutre(b, sd);
     if (id === c.by && !mute && kind) {
       b.s.fp = E.eye(b, Y.y, Y.t, aimK, sd, cutIn);
       b.s.combat = true;

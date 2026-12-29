@@ -403,7 +403,7 @@ export function createStash({ store, $, S, feed, onEquip, onKit, onMel, snap, on
       rm.append(q);
     });
     $('#kit2').classList.toggle('pris', !!mel.on);
-    $('#kitn').textContent = mel.on ? LAMES[mel.m] + ' à la place de « ' + WEAPONS[kit[2]].name + ' », qui revient dès que tu choisis « Aucune ». Deux coups de face, un seul dans le dos ; clic droit : dash. Hors ligne seulement pour l’instant.' : 'Une arme de mêlée prend la place de ta deuxième arme longue et te donne le dash. Hors ligne seulement pour l’instant.'; // prettier-ignore
+    $('#kitn').textContent = mel.on ? LAMES[mel.m] + ' à la place de « ' + WEAPONS[kit[2]].name + ' », qui revient dès que tu choisis « Aucune ». Deux coups de face, un seul dans le dos ; clic droit : dash. Aussi en ligne.' : 'Une arme de mêlée prend la place de ta deuxième arme longue et te donne le dash.'; // prettier-ignore
     const tabs = $('#gtabs');
     tabs.textContent = '';
     WEAPONS.forEach((w, i) => {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAME, NOMS as LAMES, DUREE as LINSP, CLACS, geste as gesteLame, axes as axesLame, vie as vieLame, trainee, vitrine } from './lame.js';
+import { LAME, NOMS as LAMES, DUREE as LINSP, CLACS, geste as gesteLame, axes as axesLame, vie as vieLame, trainee, vitrine, chezAutre } from './lame.js';
 import { C, COVER, DEF, NETDEF, TUNE, WEAPONS, arme as armeDe, PRESETS, POMPE_HEAD, ZONE, NBOTS, NIVEAUX, falloff, gerbe, kitOk } from './config.js';
 import { createCerveaux } from './bots.js';
 import { createCarnet } from './carnet.js';
@@ -249,15 +249,14 @@ function takeKit(now) {
   setGun(pm, WEAPONS[P.w]);
 }
 /* Arme de mêlée : choisie dans l'équipement, elle prend la deuxième place d'arme longue ; le pistolet reste.
-   Pour l'instant, hors des parties en ligne : la deuxième arme longue revient dès qu'on en rejoint une. */
-let enLigne = () => false;
-const voulLame = () => STASH.lame().on && !enLigne(),
+   En match, on n'en change qu'au retour en jeu, comme pour les autres armes. */
+const voulLame = () => STASH.lame().on,
   kitVoulu = (L) => (L ? [0, STASH.kit()[1]] : STASH.kit());
 function metLame() {
   const { m, f } = STASH.lame();
   if (pm.lameN !== m) ((P.lamT = 0), (P.lamI = -1));
-  pm.lameN = m;
-  pm.lameF = f;
+  pm.lameN = P.lameM = m;
+  pm.lameF = P.lameF = f;
 }
 const trash = (m) => {
   scene.remove(m.root);
@@ -367,14 +366,16 @@ function silhouettes() {
     bg = rd.getClearColor(new THREE.Color()).clone(),
     ba = rd.getClearAlpha();
   sc.overrideMaterial = new THREE.MeshBasicMaterial({ color: '#fff', side: THREE.DoubleSide, toneMapped: false });
-  for (const w of WEAPONS) {
-    const o = makeGun(w.id, 0, false, modDe(STASH.fins()[4], WEAPONS.indexOf(w)));
+  // les quatre armes, puis les quatre armes de mêlée
+  const L = [...WEAPONS.map((w, i) => [w.id, () => makeGun(w.id, 0, false, modDe(STASH.fins()[4], i))]), ...LAMES.map((_, i) => ['lame' + i, () => { const o = makeGun(WEAPONS[0].id, 0, false, 4 + i); vitrine(o, i, true); return o; }])]; // prettier-ignore
+  for (const [nom, fais] of L) {
+    const o = fais();
     sc.add(o);
-    const b = new THREE.Box3().setFromObject(o),
+    const b = new THREE.Box3().setFromObject(o, true),
       z = b.getSize(V()),
       m = b.getCenter(V()),
       H0 = Math.min(192, Math.max(48, Math.round((W0 * z.y) / z.z))),
-      k = (z.z / 2) * 1.02;
+      k = Math.max(z.z / 2, z.y) * 1.02; // rien ne dépasse, même un éventail ouvert
     Object.assign(c, { left: -k, right: k, top: (k * H0) / W0, bottom: (-k * H0) / W0, near: 0.1, far: 20 });
     c.position.set(-6, m.y, m.z);
     c.lookAt(6, m.y, m.z);
@@ -393,7 +394,7 @@ function silhouettes() {
       im = x.createImageData(W0, H0);
     for (let j = 0; j < H0; j++) for (let i = 0; i < W0; i++) im.data[((H0 - 1 - j) * W0 + i) * 4 + 3] = px[(j * W0 + i) * 4];
     x.putImageData(im, 0, 0);
-    HUD.sil(w.id, cv.toDataURL());
+    HUD.sil(nom, cv.toDataURL());
     sc.remove(o);
   }
   rd.setRenderTarget(null);
@@ -441,7 +442,7 @@ function takeShots() {
     let [d, z, y] = SHOT[lam ? 0 : o.w + o.mod];
     if (lam) {
       vitrine(g, o.mod - 4);
-      const b = new THREE.Box3().setFromObject(g),
+      const b = new THREE.Box3().setFromObject(g, true),
         s = b.getSize(V());
       y = (b.min.y + b.max.y) / 2;
       z = (b.min.z + b.max.z) / 2;
@@ -1491,10 +1492,9 @@ function player(dt, pd) {
       } else if (P.kit[i] != null) swap(P.kit[i]);
     }
   if (!NPC) {
-    // la lame : pour l'instant un essai, hors des parties en ligne
-    if (!!P.avecL !== voulLame() || (P.lame && !P.avecL)) takeKit(true);
+    if (!NET.live && (!!P.avecL !== voulLame() || (P.lame && !P.avecL))) takeKit(true);
     if (P.lame && !P.avecL) ((P.lame = pm.lame = false), setGun(pm, WEAPONS[P.w]));
-    if (hit.has('Digit4')) NET.on ? feed('La mêlée est à l’essai : hors ligne seulement') : prendLame();
+    if (hit.has('Digit4')) prendLame();
     if (P.avecL && hit.has('Digit3')) (hit.delete('Digit3'), swap(0, true));
     lameTick(dt);
     if (P.lame && hit.has('KeyX')) (hit.delete('KeyX'), (M0p = true));
@@ -2941,7 +2941,7 @@ function majLv() {
 }
 // l'arme avec les valeurs du modèle porté
 const ARME_LAME = { ...WEAPONS[0], name: 'Lame', mag: 1, sil: true, draw: 0.2, lame: true },
-  ARMES_LAME = LAMES.map((name) => ({ ...ARME_LAME, name })),
+  ARMES_LAME = LAMES.map((name, i) => ({ ...ARME_LAME, name, ico: 'lame' + i })),
   wpnA = (w) => (w === 0 && pm?.lame ? ARMES_LAME[pm.lameN || 0] : armeDe(w, modEff(pm?.fins, w))),
   wpnM = (b, w) => (b.npc ? WEAPONS[w] : armeDe(w, modEff(b.m?.fins, w))),
   pleins = () => WEAPONS.map((_, w) => wpnA(w).mag),
@@ -3044,6 +3044,7 @@ function trace(o, d, max, from) {
 function prendLame() {
   if (!P.avecL) {
     STASH.poseLame({ on: 1 });
+    if (NET.live && P.st !== 'dead') return feed('Arme de mêlée au prochain retour en jeu');
     takeKit(true);
     toast(LAMES[pm.lameN], 'À la place de ta deuxième arme longue. Le reste se règle dans Équipement');
   }
@@ -3843,6 +3844,7 @@ function delBots(zone) {
       Ph.unrag(bots[i].m);
       if (bots[i].glint) scene.remove(bots[i].glint);
       bots[i].tr?.drop();
+      bots[i].ruban?.drop();
       trash(bots[i].m);
       bots.splice(i, 1);
     }
@@ -5313,6 +5315,7 @@ export function tick(dt) {
       b.rl0 = rl;
       b.melT += b.pdt / MEL;
       if (b.s) b.s.mel = b.melT;
+      if (b.s) chezAutre(b, b.pdt);
       if (b.insT != null && (b.insT += b.pdt / INSP(mythe(b.m, b.wi, 5))) >= 1) b.insT = null;
       if (b.s) b.s.leg = !!mythe(b.m, b.wi, 5);
       if (b.s) b.s.insp = b.insT != null && !b.s.combat && !(b.s.reload > 0) ? b.insT : -1;
@@ -5342,6 +5345,7 @@ export function tick(dt) {
       tracePas(b.m, Math.hypot(b.v.x, b.v.z));
       moveSnd(b);
       vidange(b.m, b.v);
+      if (b.s.lame || b.ruban) (b.ruban ||= trainee(scene))(b.m.gun[0], !!b.s.lame && b.s.lame.u >= 0.14 && b.s.lame.u < 0.62, b.pdt, b.m.lameN);
       b.sph = hitSpheres(b.m);
       b.m.A.emissive.set(b.flash > 0 ? '#fff' : b.prot ? (Math.sin(now * 14) > 0 ? '#3fd6c8' : '#0d4a45') : b.caught ? '#8a2408' : b.bt > 0 ? '#5a2aa8' : '#000'); // prettier-ignore
       b.m.A.emissiveIntensity = b.flash > 0 ? 0.8 : 0.55;
@@ -5449,7 +5453,7 @@ function hud(dt) {
   $('#scope').hidden = !scoped;
   $('#scope').classList.toggle('acog', acog(pm));
   HUD.vit({ hp: P.hp, adr: P.adr, on: C.btOn, flow: P.flow > 0.02 ? P.flow : 0, dt });
-  HUD.arm({ kit: P.kit, w: P.w, ammo: P.ammo, rel: P.rel, dt, dash: P.lame ? P.daC / LAME.charge : null, lame: !!P.avecL });
+  HUD.arm({ kit: P.kit, w: P.w, ammo: P.ammo, rel: P.rel, dt, dash: P.lame ? P.daC / LAME.charge : null, lame: P.avecL ? 'lame' + (pm.lameN || 0) : '' });
   HUD.ret({
     on: up,
     btU: P.bt / (P.btD || 1),
@@ -5856,7 +5860,7 @@ function netBot(id) {
   m: makeMan(scene, {}),
 };
 }
-function netDress(b, sk, side, w, fins, kit, lw) {
+function netDress(b, sk, side, w, fins, kit, lw, lam) {
   if (b.npc) b.look = sk + ':' + side + ':' + X.plain;
   const look = sk + ':' + side + ':' + X.plain;
   if (b.look !== look && b.alive) {
@@ -5884,15 +5888,20 @@ function netDress(b, sk, side, w, fins, kit, lw) {
     trash(old);
     b.wi = -1;
   }
-  const kk = kit + ':' + lw;
+  // l'arme de mêlée tient la place du pistolet : même main, même emplacement
+  const kk = kit + ':' + lw + ':' + (lam?.main ? lam.m + '/' + lam.f : '');
+  b.m.lame = !!lam?.main;
+  b.m.lameN = lam?.m || 0;
+  b.m.lameF = lam?.f || 0;
   if (b.wi !== w || b.fk !== fins || b.kk !== kk) {
     const from = WEAPONS[b.wi],
       T = from && b.wi !== w && b.alive ? drawTime(WEAPONS[w], from, WEAPONS[b.lw]) : 0;
     b.m.fins = b.fk = fins;
     if (b.wi === w || !from || !kit.includes(b.wi)) setKit(b.m, kit, lw);
+    setGun(b.m, WEAPONS[(b.wi = w)], undefined, T);
+    if (b.kk !== kk) setKit(b.m, kit, lw); // la lame rangée, le pistolet se revoit à la cuisse
     b.kk = kk;
     b.lw = lw;
-    setGun(b.m, WEAPONS[(b.wi = w)], undefined, T);
   }
   }
 function netFall(b, out) {
@@ -5962,7 +5971,6 @@ function netShot(b, w, d, list = shots, sp) {
   if (!b.eyes && !W_.sil) Fx.star(mz, mz.distanceTo(cam.position), pal(b) ? '#c8fff4' : '#ffb060', W_.scope ? 0.12 : 0.07);
 }
 let PROFIL = null;
-enLigne = () => !!NET.on;
 const NET = createNet({
   renomme: (a, b) => PROFIL?.nomme(a, b),
   P,
@@ -5985,6 +5993,12 @@ const NET = createNet({
   swung(b) {
     b.melT = 0.001;
     heard(b.p, S.swing, 1.2);
+  },
+  // un coup de lame, un dash : ce qu'on en entend
+  frappe: (b) => heard(b.p, S.swing, 1.2),
+  fonce(b) {
+    heard(b.p, S.woosh, 1.2);
+    Fx.dust(b.p, 6, 1.4);
   },
   view: () => X.view,
   world(m, bt, live, vue) {
@@ -6010,6 +6024,7 @@ const NET = createNet({
     leaveVisit();
     if (!X.vraie()) wear(); // fin des essais
     pm.fins = STASH.fins();
+    metLame();
     majLv();
     // une seule règle pour tous : les réglages personnels sont mis de côté
     solo = { ...C };
@@ -6093,6 +6108,7 @@ const NET = createNet({
     mark('kill');
     S.kill(legDe(pm, P.w), STASH.combo().n + 1);
     feelKill(head);
+    if (P.lame) P.daC = 0; // une élimination rend le dash
     reward(b?.name || 'Adversaire', head, b?.style, true);
   },
 });
@@ -6128,6 +6144,7 @@ const filmIn = () => {
     drop(b) {
       Ph.unrag(b.m);
       b.tr?.drop();
+      b.ruban?.drop();
       trash(b.m);
     },
     ejecte,

@@ -249,11 +249,12 @@ export function anime(g, u, n, a, os = null, dt = 0) {
 }
 const mixn = (a, b, k) => a + (b - a) * k;
 // pour une vignette : l'arme déployée, penchée comme sur un présentoir
-const PENTE = [1.05, 0.9, -0.85, -0.3];
-export function vitrine(g, n) {
+const PENTE = [1.05, 0.9, -0.85, -0.3],
+  PLAT = [1.95, 1.75, -1.05, 0.65]; // couchée, pour les petites silhouettes
+export function vitrine(g, n, plat = false) {
   const u = g.userData;
   if (u.f0) for (let i = 0; i < NF; i++) autour(u['f' + i], PIV[3], -((i - (NF - 1) / 2) / (NF - 1)) * 2.3);
-  g.rotation.x = PENTE[n];
+  g.rotation.x = (plat ? PLAT : PENTE)[n];
 }
 
 /* ----- gestes ----- */
@@ -672,7 +673,7 @@ export function trainee(scene) {
   m.userData.keep = true;
   scene.add(m);
   let L = [];
-  return (arme, on, dt, n = 0) => {
+  const suit = (arme, on, dt, n = 0) => {
     if (on) m.material.uniforms.uC.value.set(RUBAN[n]);
     for (const q of L) q.t += dt;
     L = L.filter((q) => q.t < 0.11);
@@ -701,4 +702,17 @@ export function trainee(scene) {
     }
     g.attributes.position.needsUpdate = g.attributes.a.needsUpdate = true;
   };
+  suit.drop = () => (scene.remove(m), g.dispose(), m.material.dispose());
+  return suit;
+}
+/* Chez les autres : à partir de ce que le réseau annonce (modèle, geste en cours, inspection), on rejoue ici la même vie de la main.
+   b.lam vient de net.js ; dt : le temps écoulé pour ce joueur. */
+export function chezAutre(b, dt) {
+  const l = b.lam;
+  if (!l?.main) return void ((b.s.lame = null), (b.lamT = b.lamK = 0));
+  const da = l.da ? 1 : 0,
+    vif = l.u < 0.7;
+  b.lamT = (b.lamT || 0) + dt;
+  b.lamK = (b.lamK || 0) + ((vif || da ? 1 : 0) - (b.lamK || 0)) * (1 - Math.exp(-(vif ? 45 : 9) * dt));
+  b.s.lame = { u: l.u, n: l.n, da, m: l.m, insp: l.insp, vie: vie(l.m, b.lamT, l.insp, b.lamK, cl((Math.hypot(b.v.x, b.v.z) - 6) / 2.5, 0, 1), l.u < 1 ? l.u : -1, l.n, da) };
 }

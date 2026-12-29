@@ -134,14 +134,13 @@ export function createHud($, { key, weapons, arme }) {
   let nameT = 0,
     curW = null,
     lastN = -1;
-  H.arm = ({ kit, w, ammo, rel, dt, dash = null, lame = false }) => {
+  H.arm = ({ kit, w, ammo, rel, dt, dash = null, lame = '' }) => {
     const W = (arme || ((i) => weapons[i]))(w),
       a = ammo[w];
     if (W !== curW) {
       curW = W;
       nameT = 1.8;
-      sil.style.visibility = W.lame ? 'hidden' : '';
-      gun(sil, W.id);
+      gun(sil, W.ico || W.id);
       txt(name, W.name);
       txt(cap, W.single || W.lame ? '' : String(W.mag));
       pop(main, 'swp');
@@ -165,11 +164,10 @@ export function createHud($, { key, weapons, arme }) {
       for (let i = 0; i < tick.children.length; i++) tick.children[i].className = i < shown ? 'f1' : '';
     }
     // la lame prend la place de la deuxième arme longue
-    if (!!R[2].lame !== lame) {
+    if (R[2].lame !== lame) {
       R[2].lame = lame;
-      R[2].s.style.visibility = lame ? 'hidden' : '';
       txt(R[2].k, key('Digit3'));
-      if (lame) (txt(R[2].c, 'Lame'), cls(R[2].r, 'z', false));
+      if (lame) (gun(R[2].s, lame), txt(R[2].c, ''), cls(R[2].r, 'z', false));
     }
     if (lame) cls(R[2].r, 'a', dash != null);
     kit.forEach((q, i) => {
@@ -266,9 +264,10 @@ export function createHud($, { key, weapons, arme }) {
     const d = el('div', 'k' + (me ? ' me' : ''));
     if (by) d.append(el('span', foeBy ? 'foe' : 'ally', by));
     const s = el('i', 'sil');
-    if (weapons[w]) {
-      s.dataset.g = weapons[w].id;
-      if (mask[weapons[w].id]) s.style.setProperty('--m', `url(${mask[weapons[w].id]})`);
+    const ico = typeof w === 'string' ? w : weapons[w]?.id;
+    if (ico) {
+      s.dataset.g = ico;
+      if (mask[ico]) s.style.setProperty('--m', `url(${mask[ico]})`);
       d.append(s);
     }
     if (head) d.append(headIcon());
