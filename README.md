@@ -50,7 +50,7 @@ Dans **Settings → Pages**, choisis **Deploy from a branch**, branche `main`, d
 | `js/maps.js` | les sept cartes de match (dont trois à étages) et leurs versions cloisonnées |
 | `js/guns.js` | modèles et finitions des armes |
 | `js/stash.js` | pièces, caisses et inventaire |
-| `js/body.js` | forme du personnage et zones touchées, dans une seule table |
+| `js/body.js` | forme du personnage et zones touchées, calées dessus |
 | `js/audio.js` | moteur sonore : son 3D, distance, murs, écho |
 | `js/sons.js`, `son/` | banque de sons enregistrés et ses sources, toutes en CC0 |
 | `js/prefs.js` | options du joueur : touches, viseur, tenue |
