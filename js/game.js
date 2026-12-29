@@ -56,6 +56,7 @@ import * as Ph from './physics.js';
 import * as Fx from './fx.js';
 import * as A from './audio.js';
 import { createNet } from './net.js';
+import { createPorte } from './porte.js';
 import { createLobby } from './lobby.js';
 import { createPrefs, sensRow, SKINS } from './prefs.js';
 import { createStash } from './stash.js';
@@ -67,6 +68,7 @@ import { vue } from './inspecte.js';
 import { changeDebut, changePose, ressort, POIDS_FP } from './change.js';
 import * as Pas from './traces.js';
 import { createMenu } from './menu.js';
+import { createSceneMenu } from './scene-menu.js';
 import { createHud } from './hud.js';
 import { sillage, balaie, theme } from './secret.js';
 import { createReel } from './reel.js';
@@ -294,8 +296,7 @@ const X = createPrefs({
     if (t === 'jeu') document.querySelector('[data-bt="1"]').click();
   },
   preview: (on, tab) => {
-    showMe = on;
-    showGun = on && tab !== 'tenue';
+    ongletArme = on && tab === 'armes';
     if (on) STASH.draw(), X.draw();
   },
 });
@@ -534,12 +535,6 @@ const STASH = createStash({
     majLv();
     WEAPONS.forEach((_, i) => legDe(pm, i));
     metLame();
-    if (showGun && !started) {
-      const w = STASH.weapon();
-      P.lame = pm.lame = w === WEAPONS.length; // l'onglet Mêlée : la lame en main
-      if (P.lame) P.w = 0;
-      else if (P.kit.includes(w)) P.w = w;
-    }
     setKit(pm, P.kit, P.lw);
     setGun(pm, WEAPONS[P.w]);
     NET.setSkin();
@@ -552,8 +547,7 @@ X.cache = (s) => s.col === 'secret' && !STASH.aSecret(); // ni nom, ni couleurs,
 X.seul = () => !NET?.on;
 const sayK = (t) => t.replace(/\{(\w+)\}( ·)?/g, (_, c) => '[' + X.key(c) + ']');
 const say = (t) => t.replace(/\{(\w+)\}/g, (_, c) => X.key(c)); // consignes : touche réelle du joueur
-let showMe = false,
-  showGun = false,
+let ongletArme = false,
   hudS = {},
   LOB = null;
 wear();
@@ -631,7 +625,7 @@ function release(c) {
   else if (c) K[c] = false;
 }
 addEventListener('keydown', (e) => {
-  if (e.code === 'Escape') return free_ && playing && pause();
+  if (e.code === 'Escape') return free_ && playing && (e.preventDefault(), pause()); // le menu, qui écoute aussi cette touche, ne doit pas y répondre
   const c = X.act(e.code);
   if (!c || (c === 'Tab' && !(started && $('#menu').hidden && (playing || !NET.on)))) return;
   if (c === 'Tab' || (playing && (ACT.has(c) || c.startsWith('Mouse')))) e.preventDefault();
@@ -711,10 +705,12 @@ function pause() {
   letGo();
   if (!$('#panel').hidden) return;
   $('#menu').hidden = false;
-  $('#play').textContent = 'Reprendre';
   $('#resume').hidden = false;
   X.help();
+  MENU.choix(null);
   MENU.go(NET.on ? 'multi' : 'jouer');
+  SCENE?.ouvre();
+  MENU.entre();
 }
 function play() {
   X.show(false);
@@ -731,21 +727,59 @@ function play() {
   }
   NET.enter();
 }
-$('#play').onclick = $('#resume').onclick = play;
+$('#resume').onclick = play;
+/* Départ depuis le menu : le personnage s'élance, un volet passe, et on est dans la partie. Reprendre est immédiat. */
+let SCENE = null,
+  enRoute = false;
+function depart(f) {
+  if (enRoute) return;
+  A.start(); // le son ne peut démarrer que sur un clic
+  if (calmeV.matches || !SCENE) return f();
+  enRoute = true;
+  const v = $('#volet');
+  SCENE.part();
+  v.className = 'a';
+  v.offsetWidth;
+  setTimeout(() => (v.className = 'b'), 200);
+  setTimeout(() => {
+    enRoute = false;
+    f();
+    v.className = 'c';
+  }, 520);
+}
+const calmeV = matchMedia('(prefers-reduced-motion:reduce)');
+function lance() {
+  if (!window.ready && MENU.dest !== 'hub') return;
+  const d = MENU.dest;
+  if (NET.on || !d) return started ? play() : depart(play);
+  depart(() => (NET.on ? play() : d === 'carte' ? visitMap(carteV) : startAt(d)));
+}
 const MENU = createMenu({
   $,
+  lance,
+  dernier: store.get('dest', 'hub'),
+  garde: (d) => store.set('dest', d),
+  onPlace: (g, d) => SCENE?.place(g, d),
+  onTourne: (a) => SCENE?.tourne(a),
   onGo(s) {
+    SCENE?.va(s);
     X.show(s === 'equip');
     $('#solobox').hidden = NET.on;
+    if (NET.on) {
+      MENU.choix(null);
+    } else if (!started && !MENU.dest) MENU.choix('hub');
+    $('#nomj').textContent = NET.name || '';
     LOB?.refresh();
   },
 });
 // départ direct dans une zone d'entraînement
 function startAt(z) {
+  if (z === 'hub' && !started) return play();
   if (NET.on || !window.ready) return;
   leaveVisit();
   if (P.st === 'dead') respawn();
-  if (z === 'parcours') {
+  if (z === 'hub') tp([0, 0, 5, 0]);
+  else if (z === 'parcours') {
     resetRun();
     tp(COURSE[0].at);
   } else if (z === 'atelier') {
@@ -757,9 +791,9 @@ function startAt(z) {
   play();
   if (z === 'stand') toast('Stand de tir', say('{KeyT} lance une série de 30 s'));
 }
-for (const b of document.querySelectorAll('[data-z]')) b.onclick = () => startAt(b.dataset.z);
 // visite d'une carte de match, seul : {KeyT} fait le tour des points de départ
 let visit = null,
+  carteV = MAPS[store.get('carte', 0)] ? store.get('carte', 0) : 0,
   vf = FORMATS.includes(store.get('visite')) ? store.get('visite') : 5;
 function visitSpot() {
   const [a, b] = map.spawns,
@@ -789,7 +823,7 @@ function visitMap(i) {
   const mark = () => [...seg.children].forEach((b, i) => b.setAttribute('aria-pressed', FORMATS[i] === vf));
   for (const n of FORMATS) {
     const b = document.createElement('button');
-    b.textContent = n + ' contre ' + n;
+    b.textContent = n + ' c ' + n;
     b.onclick = () => {
       store.set('visite', (vf = n));
       mark();
@@ -797,14 +831,19 @@ function visitMap(i) {
     seg.append(b);
   }
   mark();
+  const choisie = () => {
+    [...$('#maps').children].forEach((b, i) => b.setAttribute('aria-pressed', i === carteV));
+    $('#carted').textContent = MAPS[carteV].d;
+    $('[data-z=carte] img').src = './img/carte' + carteV + '.webp';
+  };
   MAPS.forEach((m, i) => {
-    const b = document.createElement('button'),
-      t = document.createElement('small');
-    t.textContent = m.d;
-    b.append(m.n, t);
-    b.onclick = () => visitMap(i);
+    const b = document.createElement('button');
+    b.textContent = m.n;
+    b.onclick = () => (store.set('carte', (carteV = i)), choisie());
+    b.ondblclick = lance;
     $('#maps').append(b);
   });
+  choisie();
 }
 function togglePanel() {
   const p = $('#panel');
@@ -2998,6 +3037,21 @@ function finit(b, m, w) {
   const l = mythe(m, w, 3);
   if (l && b.m) finale(scene, b.m, l, (x, z, y) => groundAt(x, z, y), () => (b === P ? P.st !== 'dead' : b.alive));
 }
+// ce que porte mon personnage dans le menu ; l'onglet Armes met en main celle qu'on regarde
+const AMI = WEAPONS.map(() => 0);
+function monTour() {
+  const L = STASH.lame(),
+    t = ongletArme ? STASH.weapon() : -1,
+    k = kitVoulu(L.on),
+    lame = t === WEAPONS.length,
+    w = lame ? 0 : t >= 0 ? t : k[1],
+    kit = k.includes(w) ? k : [0, w, k[1] === w ? k[2] : k[1]];
+  return { sk: X.skin, fins: STASH.fins(), lv: pm.lv, kit, lw: w || kit[1], w, lame, lameN: L.m, lameF: L.f };
+}
+function tourAmi(p) {
+  const kit = p.kit?.length === 3 ? p.kit : [0, 1, 2];
+  return { ...p, fins: p.gs?.length ? p.gs : AMI, kit, lw: kit[1], w: kit[1] };
+}
 function majLv() {
   pm.lv = STASH.lv();
 }
@@ -3016,6 +3070,7 @@ let gerR = 60,
 const wallSnd = (e, d) => wallN++ < 3 && heard(e, () => S.wall(d));
 function swap(i, lam = false) {
   if (i === P.w && lam === !!P.lame) return;
+  if (!NPC && porteMal() && (i || lam)) return feed('Mallette en main : pistolet seulement');
   if (lam) M2 = false;
   if (i === P.w) {
     // pistolet et lame partagent la même main : l'un sort quand l'autre rentre
@@ -3414,8 +3469,20 @@ function bullets(dt, mine) {
   for (let i = shots.length - 1; i >= 0; i--) {
     const s = shots[i],
       q = s.from === P ? mine : dt,
-      L = s.v * q;
-    s.life -= q;
+      pas = s.v * q;
+    if (s.vu != null) {
+      // simple traînée : l'impact est déjà décidé
+      s.p.addScaledVector(s.d, Math.min(pas, s.vu - s.gone));
+      s.gone += pas;
+      if (s.gone >= s.vu) shots.splice(i, 1);
+      continue;
+    }
+    /* Mes balles touchent à l'instant du tir : on vise le corps, pas devant. Pendant un ralenti elles gardent leur vol,
+       c'est ce qui permet de les voir passer. Celles des bots aussi, pour rester esquivables. */
+    const direct = s.from === P && P.bt <= 0 && !P.caught,
+      L = direct ? s.v * s.life : pas,
+      p0 = direct ? s.p.clone() : null;
+    s.life = direct ? 0 : s.life - q;
     const foe = s.from !== P && !pal(s.from);
     if (!s.beam && (foe || s.wp?.scope)) {
       // tir adverse : un sillage orange reste un instant derrière la balle, plus fort du côté du tireur
@@ -3449,7 +3516,8 @@ function bullets(dt, mine) {
     const real = h.t < L - 1e-6 || h.who || h.tgt || h.prop;
     s.p.addScaledVector(s.d, h.t);
     s.gone += h.t;
-    if (s.beam && s.gone < 160) s.beam.b.copy(s.p);
+    if (s.beam && (direct || s.gone < 160)) s.beam.b.copy(s.p);
+    if (direct && h.t > pas) shots.push({ ...s, p: p0.addScaledVector(s.d, pas), gone: pas, vu: h.t, beam: null });
     if (!real) {
       if (s.life <= 0) shots.splice(i, 1);
       continue;
@@ -4485,7 +4553,7 @@ function camera(dt) {
   camP.z = F.p.z;
   camP.y += (pRaw - camP.y) * (1 - Math.exp(-(Math.abs(pRaw - camP.y) > 1 ? 24 : 15) * dt));
   if (F === P && P.winY) camH += (P.winY.y - camP.y - camH) * (1 - Math.exp(-40 * dt));
-  const top = started && !showMe ? 0 : 1;
+  const top = started ? 0 : 1;
   const d = V(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)),
     r = rgt(yaw),
     dist = camD,
@@ -4597,11 +4665,9 @@ function camera(dt) {
   punch *= Math.exp(-8 * dt);
   const q = shake * shake * X.shake;
   if (top) {
-    const a = showMe ? performance.now() * 0.0005 : now * 0.12 + 2.4;
+    const a = now * 0.12 + 2.4;
     cam.position.set(F.p.x + Math.sin(a) * 3.2, F.p.y + 1.35, F.p.z + Math.cos(a) * 3.2);
-    const free = (Math.min(showMe ? 684 : 584, innerWidth) + innerWidth) / 2 / innerWidth, // milieu de la place laissée par le menu
-      c = innerWidth > 820 ? (2 * free - 1) * Math.tan((cam.fov * Math.PI) / 360) * cam.aspect * 3.2 : 0;
-    cam.lookAt(F.p.x + Math.cos(a) * -c, F.p.y + 1.1, F.p.z + Math.sin(a) * c);
+    cam.lookAt(F.p.x, F.p.y + 1.1, F.p.z);
   } else {
     cam.rotation.set(
       pitch + kick + Math.sin(now * 71) * q * 0.06,
@@ -4716,7 +4782,7 @@ function eyeFP(dt) {
     st = P.st,
     was = f.on;
   f.on =
-    started && playing && !showMe && st !== 'dead' && !scoped && !watching() && ((vueM || X.view) === 'fps' || ((vueM || X.view) === 'ads' && M2 && aimAmt > 0.3 && !wpn().scope && !FPOFF.has(st)));
+    started && playing && st !== 'dead' && !scoped && !watching() && ((vueM || X.view) === 'fps' || ((vueM || X.view) === 'ads' && M2 && aimAmt > 0.3 && !wpn().scope && !FPOFF.has(st)));
   if (!f.on) return (f.s = null);
   const low = ['dive', 'land', 'lroll', 'roll', 'slide'].includes(st),
     want = low ? (st === 'dive' ? 0.84 : st === 'land' || st === 'lroll' ? 0.5 : 0.8) : st === 'hang' ? HANG - 0.14 : Math.max(0.9, P.h - 0.15),
@@ -5269,6 +5335,7 @@ export function tick(dt) {
   note(dt);
   if (NET.on && hit.has('KeyG')) NET.toggleOk();
   NET.step();
+  mallette();
   if (REEL) {
     // film de fin de match : la partie s'arrête derrière, le reste de la page suit le film
     if (!REEL.on && NET.reelAt && performance.now() > NET.reelAt) {
@@ -5696,6 +5763,7 @@ function hud(dt) {
     });
   } else mv.classList.remove('v');
 }
+let ombreN = true; // cette image garde les ombres de la précédente
 export function render(dt) {
   TPS.value = now % 3600;
   takeShots();
@@ -5707,8 +5775,12 @@ export function render(dt) {
   W.live(performance.now() / 1000);
   slowAmt += ((film ? REEL.slow * 0.75 : P.bt > 0 ? 1 : 0) - slowAmt) * (1 - Math.exp(-9 * dt));
   caughtAmt += ((P.caught && !film ? 1 : 0) - caughtAmt) * (1 - Math.exp(-9 * dt));
+  dessineMal(dt);
   if (!film) hud(dt);
-  if (comp) {
+  if (SCENE && !film && !$('#menu').hidden) {
+    TPS.value = (performance.now() / 1000) % 3600;
+    SCENE.rend(dt, comp);
+  } else if (comp) {
     /* Entrée dans le ralenti : un éclair doux, puis le décor file vers les bords. Le centre reste net pour viser. */
     btPop += dt;
     const zk = btPopK * mix(0.25, 1, Math.min(1, X.cine ?? 1));
@@ -5717,7 +5789,12 @@ export function render(dt) {
     comp.grade.bt.value = slowAmt;
     comp.grade.ca.value = caughtAmt;
     comp.grade.hurt.value = film ? 0 : Math.max(hurtA, P.hp < 35 && P.st !== 'dead' && started ? 0.3 + 0.1 * Math.sin(now * 6) : 0); // presque mort : les bords rougissent
+    /* Au-delà de 90 images par seconde, les ombres sont redessinées une image sur deux : l'œil ne le voit pas,
+       et c'est un tiers des objets en moins à préparer. */
+    ombreN = dt < 1 / 90 && !ombreN;
+    rd.shadowMap.autoUpdate = !ombreN;
     comp.render();
+    rd.shadowMap.autoUpdate = true;
   } else rd.render(scene, cam);
 }
 let last = 0,
@@ -5988,29 +6065,104 @@ function signaux() {
       SIG.delete(k);
       continue;
     }
-    // hors de l'écran, le repère reste au bord, du bon côté
-    pr.copy(o.p).applyMatrix4(cam.matrixWorldInverse);
-    const der = pr.z > -0.1,
-      l = o.p.distanceTo(cam.position);
-    let x = pr.x,
-      y = pr.y;
-    if (!der) {
-      pr.applyMatrix4(cam.projectionMatrix);
-      x = pr.x;
-      y = pr.y;
-    }
-    const m = Math.max(Math.abs(x) / 0.9, Math.abs(y) / 0.8),
-      bord = der || m > 1;
-    if (bord) {
-      x /= m || 1;
-      y /= m || 1;
-    }
-    o.e.classList.toggle('bord', bord);
-    o.e.style.opacity = Math.min(1, o.t * 2);
-    o.e.style.transform = `translate(${(((x + 1) / 2) * innerWidth).toFixed(1)}px,${(((1 - y) / 2) * innerHeight).toFixed(1)}px)`;
-    const s = Math.round(l) + ' m';
-    if (o.e.children[2].textContent !== s) o.e.children[2].textContent = s;
+    repere(o.e, o.p, Math.min(1, o.t * 2));
   }
+}
+// pose un repère à l'écran ; hors du champ, il reste au bord, du bon côté
+function repere(e, p, vis) {
+  pr.copy(p).applyMatrix4(cam.matrixWorldInverse);
+  const der = pr.z > -0.1,
+    l = p.distanceTo(cam.position);
+  let x = pr.x,
+    y = pr.y;
+  if (!der) {
+    pr.applyMatrix4(cam.projectionMatrix);
+    x = pr.x;
+    y = pr.y;
+  }
+  const m = Math.max(Math.abs(x) / 0.9, Math.abs(y) / 0.8),
+    bord = der || m > 1;
+  if (bord) {
+    x /= m || 1;
+    y /= m || 1;
+  }
+  e.classList.toggle('bord', bord);
+  e.style.opacity = vis;
+  e.style.transform = `translate(${(((x + 1) / 2) * innerWidth).toFixed(1)}px,${(((1 - y) / 2) * innerHeight).toFixed(1)}px)`;
+  const s = Math.round(l) + ' m';
+  if (e.children[2].textContent !== s) e.children[2].textContent = s;
+}
+/* ---------- la Mallette ----------
+   Le meneur du match tient les règles (net.js, mallette.js). Ici : l'objet, son repère, et ce que le porteur peut faire. */
+const PORTE = createPorte(scene),
+  porteMal = () => !!NET?.on && NET.porteur() === NET.moi && P.st !== 'dead';
+let malH = '',
+  malE = null,
+  malF = 0,
+  malW = null; // arme à reprendre une fois la mallette lancée
+function mallette() {
+  const m = NET.on && NET.live && NET.M.ph !== 'over' ? NET.M.mal : null,
+    moi = porteMal();
+  pm.mal = moi;
+  for (const b of bots) if (b.net) b.m.mal = !!m && m.h === b.id;
+  if (!m) {
+    malH = '';
+    malF = 0;
+    malW = null;
+    return;
+  }
+  if (moi) {
+    if (malH !== m.h) {
+      malW = P.w || P.lame ? [P.w, !!P.lame] : null;
+      P.inv = 0; // le porteur n'est jamais protégé
+    }
+    if (P.w !== 0 || P.lame) swap(0);
+    if (hit.has('KeyG')) {
+      const { pt } = aimPoint(),
+        o = V(P.p.x, P.p.y + P.h * 0.72, P.p.z);
+      NET.lance(pt.sub(o).normalize());
+    }
+  }
+  if (m.h !== malH) {
+    const b = bots.find((q) => q.id === m.h),
+      ami = b && pal(b);
+    if (moi) toast('Tu as la mallette', X.key('KeyG') + ' pour la lancer');
+    else if (b) feed(b.name + ' a la mallette', ami ? '' : 'bad');
+    if (m.h) S.signal(!moi && !ami);
+    else if (malH) (feed('Mallette lâchée'), S.pop());
+    malH = m.h;
+  }
+  // lancée ou perdue : l'arme d'avant revient, après une mort au retour en jeu
+  if (!moi && malW && P.st !== 'dead') {
+    const [w, l] = malW;
+    malW = null;
+    if (l ? P.avecL : P.kit.includes(w)) swap(w, l);
+  }
+  if (m.f && !malF && moi) toast('Bouge', 'Les points sont arrêtés'), S.fail();
+  malF = m.f;
+}
+function dessineMal(dt) {
+  const m = NET.on && NET.live && NET.M.ph !== 'over' && !REEL?.on ? NET.M.mal : null,
+    moi = !!m && m.h === NET.moi,
+    b = m?.h && !moi ? bots.find((q) => q.id === m.h) : null;
+  if (!m || (m.h && !moi && !b?.s)) {
+    PORTE.cache();
+    if (malE) malE.hidden = true;
+    return;
+  }
+  const c = moi ? { m: pm, yaw: pm.yaw ?? yaw, sol: P.p.y } : b ? { m: b.m, yaw: b.m.yaw ?? b.yaw, sol: b.p.y } : null;
+  PORTE.montre(m, c, dt);
+  if (!malE) {
+    malE = document.createElement('i');
+    malE.append(document.createElement('s'), document.createElement('b'), document.createElement('span'));
+    $('#sigs').append(malE);
+  }
+  malE.hidden = moi && P.st !== 'dead'; // le porteur sait où elle est
+  if (malE.hidden) return;
+  malE.className = 'mal' + (b ? (pal(b) ? ' ami' : ' foe') : '');
+  const nom = b ? b.name : 'Mallette';
+  if (malE.children[1].textContent !== nom) malE.children[1].textContent = nom;
+  repere(malE, b ? V(b.p.x, b.p.y + b.h + 0.75, b.p.z) : PORTE.at.clone().setY(PORTE.at.y + 0.85), 1);
 }
 function netBot(id) {
   return {
@@ -6627,6 +6779,9 @@ async function boot() {
     await Promise.race([document.fonts.load('700 100px "Istok Web"'), new Promise((r) => setTimeout(r, 2500))]);
   } catch {}
   W.build(scene, base);
+  SCENE = createSceneMenu({ rd, env: scene.environment, skins: SKINS, calme: () => calmeV.matches, moi: monTour, amis: () => (NET.on ? NET.players().filter((p) => !p.me && p.ok).map(tourAmi) : []) });
+  SCENE.va(MENU.s);
+  MENU.mesure();
   Fx.init(scene);
   Pas.init(scene);
 Fx.onTink((q) => {
@@ -6639,7 +6794,7 @@ Fx.onTink((q) => {
   pose(0);
   if (!TEST) requestAnimationFrame(loop);
   $('#play').disabled = false;
-  $('#play').textContent = 'Entrer dans la zone';
+  $('#play').textContent = 'Entrer dans le hub';
   $('#load').textContent = 'Chargement de la physique…';
   try {
     await Ph.init(window.JOLT_URL, B);
@@ -6683,6 +6838,7 @@ Fx.onTink((q) => {
   }
   CERV.plan(); // plan de l'arène pour les bots : pendant le chargement, pas en pleine partie
   window.ready = true;
+  if (!started) MENU.choix(MENU.dest);
   warm();
   // 3D calculée par le processeur : jouable seulement en léger, autant le dire
   const gl = rd.getContext(),

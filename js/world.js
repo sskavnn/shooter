@@ -1,5 +1,6 @@
 // Décor : boîtes fusionnées par matière, quadrillage au mètre, panneaux, ciel, cibles.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ANG0, AO, ARENE, B, BARS0, COL, FACADES } from './level.js';
 // ---- Frutiger Aero ----
 // carreaux de verre laqué : joints clairs, grain à peine visible
@@ -166,7 +167,8 @@ export function sign(text, { w = 4, h = 1, bg = null, fg = '#ffffff', size = 150
   );
 }
 /* Laque façon Aero : arête blanche, moitié haute plus claire avec une coupe nette, reflets du ciel. */
-function gel(o) {
+// lueur : chaque point porte sa propre lumière (attribut em), pour réunir plusieurs teintes dans un seul objet
+function gel(o, lueur) {
   const m = new THREE.MeshStandardMaterial(o);
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 fc;varying vec4 vF;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvF=fc;'); // prettier-ignore
@@ -184,34 +186,63 @@ function gel(o) {
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.),rim*.75*(1.-big));
         }`,
     );
+    if (!lueur) return;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 em;varying vec3 vEm;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEm=em;'); // prettier-ignore
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vEm;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vEm;');
   };
-  m.customProgramCacheKey = () => 'gel';
+  m.customProgramCacheKey = () => (lueur ? 'gel-em' : 'gel');
   return m;
 }
+/* Tous les blocs d'un terrain tiennent en trois objets, un par matière : la teinte est portée par les points.
+   Un objet par couleur en faisait une trentaine à préparer à chaque image, et autant pour les ombres. */
+const MATIERE = { sol: { roughness: 0.16, metalness: 0.08 }, vert: { roughness: 0.7 }, dur: { roughness: 0.24 } };
 function blocks(parent, list, col = {}) {
-  const by = {};
+  const by = {},
+    fam = {};
   for (const b of list) (by[(b.c || b.t) + '|' + b.t] ||= []).push(b);
   for (const k in by) {
-    const [c, t] = k.split('|');
-    const hue = col[c] || COL[c] || col[t] || COL[t],
-      warm = new THREE.Color(hue),
-      m = new THREE.Mesh(
-        merged(by[k]),
-        gel({
-          color: hue,
-          // à l'ombre, la lumière bleue du ciel ternit les teintes chaudes : elles gardent un peu de leur éclat
-          emissive: hue,
-          emissiveIntensity: warm.r > warm.b * 1.15 && t !== 'floor' ? 0.2 : 0,
-          map: grid,
-          vertexColors: true,
-          roughness: t === 'floor' ? 0.16 : c === 'haie' || c === 'herbe' || c === 'planter' ? 0.7 : 0.24,
-          metalness: t === 'floor' ? 0.08 : 0,
-        }),
-      );
-    m.castShadow = t !== 'floor';
+    const [c, t] = k.split('|'),
+      h = new THREE.Color(col[c] || COL[c] || col[t] || COL[t]),
+      g = merged(by[k]),
+      q = g.attributes.color,
+      // à l'ombre, la lumière bleue du ciel ternit les teintes chaudes : elles gardent un peu de leur éclat
+      e = h.r > h.b * 1.15 && t !== 'floor' ? 0.2 : 0,
+      em = new Float32Array(q.count * 3);
+    for (let i = 0; i < q.count; i++) {
+      q.setXYZ(i, q.getX(i) * h.r, q.getY(i) * h.g, q.getZ(i) * h.b);
+      em.set([h.r * e, h.g * e, h.b * e], i * 3);
+    }
+    g.setAttribute('em', new THREE.BufferAttribute(em, 3));
+    (fam[t === 'floor' ? 'sol' : c === 'haie' || c === 'herbe' || c === 'planter' ? 'vert' : 'dur'] ||= []).push(g);
+  }
+  for (const k in fam) {
+    const m = new THREE.Mesh(mergeGeometries(fam[k]), gel({ map: grid, vertexColors: true, ...MATIERE[k] }, true));
+    m.castShadow = k !== 'sol';
     m.receiveShadow = true;
     parent.add(m);
   }
+}
+// réunit les pièces fixes de même matière posées dans un groupe (barres, poteaux et leurs attaches)
+function soude(parent) {
+  const by = new Map();
+  parent.updateWorldMatrix(false, true);
+  const inv = parent.matrixWorld.clone().invert();
+  parent.traverse((m) => {
+    if (!m.isMesh || m.isInstancedMesh || m.children.length || Array.isArray(m.material)) return;
+    const k = [m.material.uuid, m.castShadow, m.receiveShadow, !m.geometry.index, Object.keys(m.geometry.attributes).sort()].join();
+    by.has(k) ? by.get(k).push(m) : by.set(k, [m]);
+  });
+  for (const L of by.values()) {
+    if (L.length < 2) continue;
+    const m = new THREE.Mesh(mergeGeometries(L.map((q) => q.geometry.clone().applyMatrix4(q.matrixWorld.clone().premultiply(inv)))), L[0].material);
+    m.castShadow = L[0].castShadow;
+    m.receiveShadow = L[0].receiveShadow;
+    for (const q of L) (q.removeFromParent(), q.geometry.dispose());
+    parent.add(m);
+  }
+  for (const g of [...parent.children]) if (g.isGroup && !g.children.length) parent.remove(g);
 }
 // couronne d'herbe sur les murs d'enceinte : repère visuel, sans collision
 const grass = (list) =>
@@ -367,6 +398,7 @@ export function showMap(scene, map) {
   if (map.fen) fenetres(cur, map.boxes.filter((b) => map.fen.includes(b.c || b.t)).map((b) => (b.t === 'wall' ? { ...b, y1: 3.2 } : b)));
   if (map.bars?.length) tubes(cur, map.bars);
   if (map.angles?.length) coins(cur, map.angles);
+  soude(cur);
   for (const k of [1, -1]) {
     const m = sign(map.n.toUpperCase(), map.fen ? { w: 7.6, h: 1.9, bg: '#17a9c9' } : { w: 7, h: 1.8 });
     m.position.set(0, 4.7, k * (map.lim.z2 - 0.06));
@@ -409,6 +441,7 @@ export function build(scene, base) {
   ivy(base, B);
   if (BARS0.length) tubes(base, BARS0);
   coins(base, ANG0);
+  soude(base);
   fenetres(base, FACADES);
   scene.add(makeSky());
   scene.fog = new THREE.Fog('#bfe6fa', 110, 380);

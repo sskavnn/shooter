@@ -119,8 +119,9 @@ export function setKit(m, kit, lw) {
 }
 // temps pour sortir une arme (s) : court depuis la cuisse ou la main gauche, plus long depuis le dos
 export const drawTime = (w, from, lw) => w.draw + (w.short || (from?.short && w === lw) ? 0 : 0.18);
+// mal : la main gauche tient la mallette, l'arme longue passe dans le dos
 const where = (m, id) =>
-  id === m.wid ? 'R' : id === WID[0] ? 'hip' : m.short && id === m.lw ? 'L' : m.kit[1] === id ? 'bR' : 'bL';
+  id === m.wid ? 'R' : id === WID[0] ? 'hip' : m.short && id === m.lw && !m.mal ? 'L' : m.kit[1] === id ? 'bR' : 'bL';
 // fin : finition de l'arme, purement visuelle
 export function setGun(m, w, fin = finDe(m, w.id), T = 0) {
   if (m.wid !== w.id) {
@@ -3979,6 +3980,7 @@ export function poseMan(m, s, dt) {
       if (G?.dg) L.maj(...G.dg, dt, rec_ ? 1.9 : 1.2, null, mix(1, 0.12, serre));
       else if (FE?.tient && m.guns[FE.tient]) L.maj(prises(m.guns[FE.tient][0].userData.cle).L.main, 'repos', 0, dt, 1.2, null, 0.12); // changement d'arme à l'œil : elle ne la lâche pas
       else if (porteG) L.maj(prises(m.guns[m.lw][0].userData.cle)[FE ? 'L' : 'P'].main, 'repos', 0, dt, 1, null, 0.12);
+      else if (m.mal && m.short && !G && !(m.tucked > 0.5)) L.maj('poing', 'repos', 0.12, dt, 1.4, null, 0.12);
       else L.maj(libre, PR.L?.main || 'repos', tenue * sm(on), dt, 1.2, null, mix(1, 0.12, tenue * on));
     }
     if (m.mains) for (const q of m.mains) q.me.visible = vifs;
