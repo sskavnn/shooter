@@ -143,7 +143,7 @@ const corpsO = memo(() => {
   return g.rotateX(-Math.PI / 2);
 });
 // grue de papier, d'un seul tenant : ailes levées, cou, queue ; l'avant vers -z. Écrasée en hauteur, elle bat des ailes
-const grue = memo(() => {
+export const grue = memo(() => {
   const T = [], f = (...P) => { for (let i = 1; i < P.length - 1; i++) T.push(...P[0], ...P[i], ...P[i + 1]); }; // prettier-ignore
   for (const s of [-1, 1]) {
     f([0, 0.02, -0.3], [s * 1, 0.62, 0.02], [0, 0.02, 0.3]);
