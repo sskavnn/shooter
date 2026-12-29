@@ -43,7 +43,8 @@ const mot = (P, t, f, y, h, c, m = LAQUE, o = {}) => {
 };
 const eclat = (P, f, y, R, r, n, c, t = LAQUE, g = 5) => { const q = rng(g), A = Array.from({ length: n * 2 }, (_, i) => { const a = (i / n) * Math.PI, k = i % 2 ? r : R * (0.82 + 0.36 * q()); return [f + Math.cos(a) * k * 1.25, y + Math.sin(a) * k]; }); P.forme((x) => P.poly(x, A), c, t); }; // prettier-ignore
 const fleur = (P, f, y, s, a, c, coeur, n = 5, t = SATIN) => {
-  for (let i = 0; i < n; i++) pose(P, f, y, a + (i / n) * PI2, s, () => P.forme((x) => { x.moveTo(0, 0); x.bezierCurveTo(0.45, -0.75, 1.15, -0.55, 0.92, -0.06); x.lineTo(1.0, 0); x.lineTo(0.92, 0.06); x.bezierCurveTo(1.15, 0.55, 0.45, 0.75, 0, 0); }, c, t)); // prettier-ignore
+  // tous les pétales en un seul tracé : le repère tourne entre deux
+  pose(P, f, y, a, s, () => P.forme((x) => { for (let i = 0; i < n; i++) { x.moveTo(0, 0); x.bezierCurveTo(0.45, -0.75, 1.15, -0.55, 0.92, -0.06); x.lineTo(1.0, 0); x.lineTo(0.92, 0.06); x.bezierCurveTo(1.15, 0.55, 0.45, 0.75, 0, 0); x.rotate(PI2 / n); } }, c, t)); // prettier-ignore
   P.point(f, y, s * 0.2, coeur, t);
 };
 
