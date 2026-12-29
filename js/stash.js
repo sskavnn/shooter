@@ -19,6 +19,11 @@ const NW = WEAPONS.length,
   fr = (n) => n.toLocaleString('fr-FR');
 // le personnage qui vient avec chaque collection
 const PERSO = { contretemps: 'Cadran', papier: 'Renard' };
+/* Codes cadeaux : une finition offerte à qui connaît le code. Le dépôt est public, seule son empreinte (SHA-256) est écrite ici.
+   Le code est lu sans tirets ni espaces, en majuscules. Saisi deux fois, il ne change rien. */
+const OFFERTS = {
+  '976531aa54be493983995bc93f563474642015ff531c7d1d489963d534c6e7c7': { w: 'sniper', f: 'Contretemps' },
+};
 const el = (t, c, x) => {
   const e = document.createElement(t);
   if (c) e.className = c;
@@ -303,6 +308,24 @@ export function createStash({ store, $, S, feed, onEquip, onKit, onMel, snap, on
       run();
     });
   }
+  // un code cadeau ajoute à l'inventaire, sans toucher aux pièces, aux caisses ni à ce qu'on possède déjà
+  async function offert(texte) {
+    const net = texte.toUpperCase().replace(/[^A-Z0-9]/g, ''),
+      h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(net)),
+      c = OFFERTS[Array.from(new Uint8Array(h), (x) => x.toString(16).padStart(2, '0')).join('')];
+    if (!c) return 'Ce code ne marche pas. Vérifie-le et recommence.';
+    if (rolling || scene) return 'Attends la fin de l’ouverture de la caisse.';
+    const w = WEAPONS.findIndex((a) => a.id === c.w),
+      f = FINISH.findIndex((q) => q.n === c.f);
+    if (own.has(w + ':' + f)) return 'Tu as déjà ce cadeau.';
+    own.add(w + ':' + f);
+    save();
+    $('#reel').hidden = true;
+    result({ w, f }, 0);
+    draw();
+    S.win();
+    return 'Cadeau reçu !';
+  }
   const essaie = (w, f) => {
     essai = essai?.w === w && essai.f === f ? null : { w, f };
     draw();
@@ -563,6 +586,13 @@ export function createStash({ store, $, S, feed, onEquip, onKit, onMel, snap, on
   Z.boot = () => {
     $('#open').onclick = () => open(false);
     $('#openleg').onclick = () => open(true);
+    $('#cadeau').onsubmit = async (e) => {
+      e.preventDefault();
+      const c = $('#cadeaucode'),
+        dit = await offert(c.value);
+      $('#cadeaumsg').textContent = dit;
+      if (dit === 'Cadeau reçu !') c.value = '';
+    };
     document.querySelector('[data-tab=caisses]').addEventListener('click', () => setTimeout(draw)); // les cartes se préparent dès qu'on ouvre l'onglet
     draw();
   };
