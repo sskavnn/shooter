@@ -41,6 +41,8 @@ export const POSES = {
   vol: [pouce([0.74, 0.35, -0.57], [0.62, 0.65, 0.43], [-0.18, 0.23, 0.96]), doigt(0, 5, 5, -6), doigt(1, 6, 6, 0), doigt(2, 9, 8, 6), doigt(4, 13, 10, 13)],
   // moulinet : la main à plat, pouce écarté, l'arme roule devant la paume
   volte: [pouce([-0.08, 0.5, -0.86], [-0.02, 0.72, -0.69], [0.02, 0.87, -0.5]), doigt(2, 6, 5, -6), doigt(3, 8, 6, 0), doigt(4, 11, 8, 6), doigt(5, 14, 10, 13)],
+  // moulinet au bout des doigts : le manche pincé entre le pouce et l'index, les autres doigts tendus derrière
+  moulin: [pouce([0.62, 0.78, -0.05], [0.5, 0.86, 0], [0.1, 0.99, 0]), doigt(0, 3, 3, -4), doigt(2, 6, 5, 2), doigt(4, 11, 8, 8), doigt(5, 14, 10, 14)],
   // les mêmes, doigts au repos : ils se courbent dès que le couteau n'est plus devant eux
   panier: [pouce([-0.02, 0.55, -0.83], [0.16, 0.78, -0.6], [0.26, 0.9, -0.34]), doigt(14, 27, 20, -7), doigt(17, 31, 23, 0), doigt(21, 35, 25, 6), doigt(26, 38, 27, 14)],
   // l'index sert d'axe, les autres se replient pour laisser le champ libre

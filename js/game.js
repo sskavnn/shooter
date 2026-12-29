@@ -1571,9 +1571,9 @@ function player(dt, pd) {
     if (hit.has('KeyY') && calme && !P.lame && !(P.insp >= 0)) {
       const l = mythe(pm, P.w, 5);
       P.insp = 0;
-      P.inspT = INSP(l);
+      P.inspT = INSP(l, pm.gun?.[0].userData.cle);
       P.combat = 0;
-      S.inspect(l, wpn().id);
+      S.inspect(l, wpn().id, pm.gun?.[0].userData.cle);
       NET.inspecte();
     }
   }
@@ -4911,7 +4911,7 @@ function eyeFP(dt) {
   }
   if (P.insp >= 0) {
     // inspection : l'enchaînement est décrit dans inspecte.js ; les chocs de la main se sentent dans l'arme
-    f.iv = vue(mythe(pm, P.w, 5), P.insp, !long);
+    f.iv = vue(mythe(pm, P.w, 5), P.insp, pm.gun[0].userData.cle);
     f.ie = f.iv.e;
     f.iv.c = pm.rcP?.choc || 0;
   } else f.ie = (f.ie || 0) * Math.exp(-16 * dt); // interrompue : elle s'efface au lieu de sauter
@@ -5413,7 +5413,7 @@ export function tick(dt) {
       b.melT += b.pdt / MEL;
       if (b.s) b.s.mel = b.melT;
       if (b.s) chezAutre(b, b.pdt);
-      if (b.insT != null && (b.insT += b.pdt / INSP(mythe(b.m, b.wi, 5))) >= 1) b.insT = null;
+      if (b.insT != null && (b.insT += b.pdt / INSP(mythe(b.m, b.wi, 5), b.m.gun?.[0].userData.cle)) >= 1) b.insT = null;
       if (b.s) b.s.leg = !!mythe(b.m, b.wi, 5);
       if (b.s) b.s.insp = b.insT != null && !b.s.combat && !(b.s.reload > 0) ? b.insT : -1;
     } else if (b.npc) joueBot(b, dt);
