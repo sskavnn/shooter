@@ -175,6 +175,13 @@ export function formeMain(sd, DOIGTS, pouce, facettes = false, tours = 2) {
   g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(ordre.flatMap((i) => W[i][1]), 4)); // prettier-ignore
   g.setAttribute('ed', new THREE.Float32BufferAttribute(new Float32Array(n), 1));
   g.setAttribute('pid', new THREE.Float32BufferAttribute(new Float32Array(n).fill(3), 1));
+  // côté et distance au bout du doigt, de 0 à 0,2 au poignet : les effets de skin avancent dessus (effets-mains.js)
+  const loin = ([, y, , d, t]) => {
+    if (d < 0) return 0.162 - y;
+    const D = DOIGTS[d], fin = D.l[0] + D.l[1] + D.l[2] + D.r[3] * 0.95; // prettier-ignore
+    return Math.max(0, 1 - t / fin) * (0.162 - D.p[1]);
+  };
+  g.setAttribute('fh', new THREE.Float32BufferAttribute(ordre.map((i) => sd * (1 + loin(P[i]))), 1));
   const f = facettes ? F.map((_, i) => [i * 3, i * 3 + 1, i * 3 + 2]) : F;
   g.setIndex(f.flatMap(([a, b, q]) => (sd > 0 ? [a, q, b] : [a, b, q]))); // le modèle est une main gauche
   g.computeVertexNormals();

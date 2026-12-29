@@ -9,10 +9,12 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)),
   sm = (t) => ((t = cl(t)), t * t * (3 - 2 * t)),
   h1 = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }, // prettier-ignore
-  PI2 = Math.PI * 2;
+  PI2 = Math.PI * 2,
+  // tour du poignet : un ovale au ras de la coupure, r = 1 sur la peau
+  POIGNET = (v, a, r, y = 0) => v.set(Math.cos(a) * 0.031 * r, y - 0.032, Math.sin(a) * 0.036 * r - 0.007);
 
 // distance gagnée depuis le bout des doigts, par palier ; le dernier va jusqu'à la coupure du poignet
-export const PALIERS = [0.054, 0.116, 0.184, 0.202],
+export const PALIERS = [0.066, 0.116, 0.18, 0.202],
   ENTIERE = 0.27;
 const MATIERE = { prisme: 1, dorure: 2, abysse: 3, contretemps: 4, ultime: 5, ...Object.fromEntries(Object.entries(STYLES).map(([n, s]) => [n, s.id])) };
 
@@ -64,7 +66,7 @@ if(uZ.x>.001&&sur)transformed+=normal*(.0026+.0009*sin(qh.y*90.+qh.z*70.-uT*(abs
 
 /* anciens : le code des autres thèmes, [bord, matière], écrit pour un bras de 56 cm */
 export const PIXEL = (bordA, matA) => `
-if(uZ.x>.001&&(id==3||id==19)&&vM.y>-.1&&(id==3?vM.y>-.045:vI<19.1&&abs(vB.x)>.13&&vB.y>.8&&vB.y<1.)||(uZ.x>.001&&vI<3.02&&vI>2.98&&abs(vK)>.5&&vM.w<.13)){
+if(uZ.x>.001&&(id==3||id==19)&&vM.y>-.1&&(id==3?vM.y>(uO>6.5?-.1:-.045):vI<19.1&&abs(vB.x)>.13&&vB.y>.8&&vB.y<1.)||(uZ.x>.001&&vI<3.02&&vI>2.98&&abs(vK)>.5&&vM.w<.13)){
   vec3 q=vM.xyz;float d=vM.w,A=uZ.x,cote=vK,e=0.,e0=-1.,nv=abs(dot(normalize(vNormal),normalize(vViewPosition)));vec4 k=vec4(0.);vec3 K=vec3(0.),L=vec3(0.);
   // finesse d'un pixel, mesurée sur la main et non sur le motif : aucune ligne parasite là où le motif se casse
   float px=length(fwidth(q))*.6+1e-6,force=.6+.4*smoothstep(.05,.2,A),lev=.7;
@@ -136,16 +138,16 @@ const N = 40,
         // des bulles montent du dos de la main
         for (let i = 0; i < 4; i++) {
           const u = (t * (0.3 + 0.2 * h1(i + 40)) + h1(i + 50)) % 1, s = 0.0042 * (0.5 + h1(i + 60)) * k[2] * Math.sin(Math.PI * u) * calme; // prettier-ignore
-          _a.set(-sd * 0.05, 0.01 + 0.05 * h1(i + 70), (h1(i + 80) - 0.5) * 0.06).addScaledVector(bas, -0.055 * u);
+          _a.set(-sd * 0.036, -0.01 + 0.05 * h1(i + 70), (h1(i + 80) - 0.5) * 0.06).addScaledVector(bas, -0.055 * u);
           _a.z += 0.004 * Math.sin(t * 5 + i);
           mets(I, n++, _a, s);
         }
         // et un courant tourne autour du poignet
         for (let i = 0; i < 28; i++) {
-          const a = (i / 28) * PI2 + t * 0.8, w = 0.5 + 0.5 * Math.sin(a * 3 - t * 4.2), r = 0.0575 + 0.003 * Math.sin(a * 2 + t * 2); // prettier-ignore
-          _a.set(Math.cos(a) * r, -0.012 + 0.008 * Math.sin(a * 2 - t * 2.4), Math.sin(a) * r);
-          const s = (0.0036 + 0.0048 * w * w) * k[3] * (0.55 + 0.45 * calme);
-          mets(I, n++, _a, [s, s, 0.0125 * k[3]], 0, -a);
+          const a = (i / 28) * PI2 + t * 0.8, w = 0.5 + 0.5 * Math.sin(a * 3 - t * 4.2), r = 1.32 + 0.07 * Math.sin(a * 2 + t * 2); // prettier-ignore
+          POIGNET(_a, a, r, 0.007 * Math.sin(a * 2 - t * 2.4));
+          const s = (0.003 + 0.0042 * w * w) * k[3] * (0.55 + 0.45 * calme);
+          mets(I, n++, _a, [s, s, 0.0095 * k[3]], 0, -a);
         }
       },
     },
@@ -164,11 +166,11 @@ const N = 40,
         for (let f = 1; f < 5; f++) for (let j = 0; j < 2; j++) pose(_a.copy(jointures[f][j]).setX(jointures[f][j].x - sd * 0.006), -sd, 0.1 - 0.5 * j, (h1(f * 3 + j) - 0.5) * 0.7, j ? 0.021 : 0.027, k[j ? 1 : 2], f * 5 + j); // prettier-ignore
         for (let i = 0; i < 12; i++) {
           const y = 0.004 + 0.052 * h1(i + 11), z = (h1(i + 21) - 0.5) * 0.056; // prettier-ignore
-          pose(_a.set(-sd * (0.028 - 6 * z * z), y, z), -sd, -0.55 + 0.5 * h1(i + 31), z * 16, 0.032 + 0.026 * h1(i + 41) ** 2, k[2], i + 50);
+          pose(_a.set(-sd * (0.02 - 4 * z * z), y, z), -sd, -0.55 + 0.5 * h1(i + 31), z * 16, 0.032 + 0.026 * h1(i + 41) ** 2, k[2], i + 50);
         }
         for (let i = 0; i < 16; i++) {
           const a = ((i + 0.6 * h1(i + 5)) / 16) * PI2, c = Math.cos(a), z = Math.sin(a); // prettier-ignore
-          pose(_a.set(c * 0.034, -0.012 - 0.01 * (i % 2), z * 0.034), c, -0.75 - 0.5 * h1(i + 15), z, 0.034 + 0.026 * h1(i + 25), k[3], i + 70);
+          pose(POIGNET(_a, a, 0.72, 0.008 - 0.012 * (i % 2)), c, -0.75 - 0.5 * h1(i + 15), z, 0.03 + 0.022 * h1(i + 25), k[3], i + 70);
         }
       },
     },
@@ -186,12 +188,12 @@ const N = 40,
           if (!on) { for (let j = 0; j < 5; j++) I.setMatrixAt(a * 5 + j, NUL); continue; } // prettier-ignore
           let A, B;
           if (a < 3) (A = jointures[a + 1][1]), (B = jointures[a + 2][1]);
-          else if (a < 5) (A = jointures[1 + ((g + a) % 4)][0]), (B = _b.set(-sd * 0.046, -0.02, (h1(g + a) - 0.5) * 0.05));
+          else if (a < 5) (A = jointures[1 + ((g + a) % 4)][0]), (B = _b.set(-sd * 0.034, -0.02, (h1(g + a) - 0.5) * 0.05));
           else {
             const c = h1(g * 5 + a) * PI2, l = 1.1 + 0.8 * h1(g + a * 7); // prettier-ignore
-            let P = V(Math.cos(c) * 0.055, -0.01, Math.sin(c) * 0.055);
+            let P = POIGNET(V(), c, 1.25);
             for (let j = 0; j < 5; j++) {
-              const b = c + (l * (j + 1)) / 5, r = 0.056 + (j % 2 ? 0.011 : -0.001) * h1(tic + j * 3 + a), q = V(Math.cos(b) * r, -0.01 + 0.03 * (h1(tic * 3 + j + a) - 0.5), Math.sin(b) * r); // prettier-ignore
+              const b = c + (l * (j + 1)) / 5, r = 1.22 + (j % 2 ? 0.3 : 0) * h1(tic + j * 3 + a), q = POIGNET(V(), b, r, 0.022 * (h1(tic * 3 + j + a) - 0.5)); // prettier-ignore
               tend(I, a * 5 + j, P, q, w);
               P = q;
             }
