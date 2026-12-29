@@ -553,7 +553,7 @@ const S_ = {
     pistes(c, r, u) {
       r.choc = 1.4 * coup(u, 0.652, 0.12);
       const loin = c.oeil([-0.26, -0.3, 0.34], [0.35, 0.85, 0.4], [0.8, 0.2, -0.5]);
-      return { R: lance(c, 0.505, 0.65), L: [...part1(c, 0.05), [0.12, loin, 'ouverte'], [0.4, loin, 'repos'], [0.55, c.oeil([-0.24, -0.26, 0.36], [0.35, 0.85, 0.4], [0.8, 0.2, -0.5]), 'ouverte'], [0.68, loin, 'repos'], ...(c.prise ? [[0.765, c.prise, 'prise'], [1, c.prise, 'prise']] : [[0.79, c.oeil(...BAS), 'repos'], [1, c.oeil(...BAS), 'repos']])] }; // prettier-ignore
+      return { R: lance(c, 0.505, 0.65), L: [...part1(c, 0.05), [0.12, loin, 'ouverte'], [0.4, loin, 'repos'], [0.55, c.oeil([-0.24, -0.26, 0.36], [0.35, 0.85, 0.4], [0.8, 0.2, -0.5]), 'ouverte'], [0.68, loin, 'repos'], ...(c.prise ? [[0.735, c.glisse(c.prise, [-0.03, -0.075, 0]), 'ouverte'], [0.775, c.prise, 'prise'], [1, c.prise, 'prise']] : [[0.79, c.oeil(...BAS), 'repos'], [1, c.oeil(...BAS), 'repos']])] }; // prettier-ignore
     },
   },
   // au fond de l'eau : tout est lent, une longue caresse de l'arrière à la bouche, puis la main dérive
