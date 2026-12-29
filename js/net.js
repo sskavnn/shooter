@@ -162,19 +162,26 @@ const onglet = {
     } catch {}
   },
 };
-const reserve = (k, ms) =>
-  new Promise((ok) => {
-    if (!navigator.locks) return ok(true);
-    const c = new AbortController(),
-      z = setTimeout(() => c.abort(), ms); // l'onglet rechargé met parfois un instant à rendre le sien
-    navigator.locks
-      .request('tps-' + k, { signal: c.signal }, () => {
-        clearTimeout(z);
-        ok(true);
-        return new Promise(() => {}); // gardé jusqu'à la fermeture de la page
-      })
-      .catch(() => ok(false));
-  });
+const reserve = async (k, ms) => {
+  if (!navigator.locks) return true;
+  /* On demande une réponse immédiate, libre ou pris. Surtout pas de limite de temps sur la demande elle-même : au démarrage
+     la page est si occupée que la réponse peut tarder, et on croirait pris un jeton libre. */
+  const essai = () =>
+    new Promise((ok) => {
+      navigator.locks
+        .request('tps-' + k, { ifAvailable: true }, (v) => {
+          ok(!!v);
+          return v ? new Promise(() => {}) : undefined; // gardé jusqu'à la fermeture de la page
+        })
+        .catch(() => ok(false));
+    });
+  // l'onglet rechargé met parfois un instant à rendre le sien
+  for (let r = Math.ceil(ms / 100); ; r--) {
+    if (await essai()) return true;
+    if (r <= 0) return false;
+    await new Promise((s) => setTimeout(s, 100));
+  }
+};
 const cfgOk = (c) => ({
   mode: MODES[c?.mode] ? c.mode : 'elim',
   map: MAPS[c?.map] ? c.map : -1,
