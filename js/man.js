@@ -3670,9 +3670,9 @@ export function poseMan(m, s, dt) {
     if (u.slide) u.slide.position.z = u.course * (u.pump && !u.semi ? pk : rl ? Math.max(rl.ouvert, rl.tire) : Math.max(ins?.tire || 0, u.semi ? cycle(m.pt, 0.03, 0.03, 0.07) : cycle(m.pt), s.empty && m.pt > 0.02 ? 1 : 0));
     if (u.mag) {
       u.mag.position.set(0, ...u.mag0);
-      if (u.pump) u.mag.visible = !!(rec_ && rec_.mag);
+      if (u.pump) u.mag.visible = !!(rec_ || ins)?.mag;
       else u.mag.visible = !rec_ || rec_.voir;
-      const tenuM = rec_ || (ins?.mag && !u.pump ? ins : null); // rechargé, ou montré pendant l'inspection
+      const tenuM = rec_ || (ins?.mag ? ins : null); // rechargé, ou montré pendant l'inspection
       if (tenuM?.mag) u.mag.position.copy(tenuM.mag);
       u.mag.scale.setScalar(rec_?.me ?? 1);
       u.mag.rotation.set(...(tenuM?.mr || [0, 0, 0]));
