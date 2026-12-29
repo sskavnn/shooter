@@ -3939,7 +3939,7 @@ function reward(name, head, st, net) {
   STASH.kill({ net, head, fig: !!st, w: P.lame ? -1 : P.w }); // la lame ne fait pas monter la finition du pistolet
   P.hp = Math.min(100, P.hp + C.killHeal);
   if (C.btOn) P.adr = Math.min(100, P.adr + (st ? C.adrStyle : C.adrKill));
-  HUD.style(name, { head, fig: st });
+  HUD.style(name + ' éliminé', { head, fig: st });
 }
 // Joueur distant : je décide de l'impact, il applique les dégâts
 // une balle en tête suffit ; au pompe, il faut deux plombs du même tir : la tête se vise, elle ne se gagne pas à la loterie
@@ -5550,12 +5550,11 @@ function hud(dt) {
   $('#scope').hidden = !scoped;
   $('#scope').classList.toggle('acog', acog(pm));
   HUD.vit({ hp: P.hp, adr: P.adr, on: C.btOn, flow: P.flow > 0.02 ? P.flow : 0, dt });
-  HUD.arm({ kit: P.kit, w: P.w, ammo: P.ammo, rel: P.rel, dt, dash: P.lame ? P.daC / LAME.charge : null, lame: P.avecL ? 'lame' + (pm.lameN || 0) : '' });
+  HUD.arm({ kit: P.kit, w: P.w, ammo: P.ammo, rel: P.rel, dt, dash: P.lame ? P.daC / LAME.charge : null, lame: P.avecL ? 'lame' + (pm.lameN || 0) : '', on: up });
   HUD.ret({
     on: up,
     btU: P.bt / (P.btD || 1),
     caught: P.caught,
-    few: P.rel <= 0 && w.mag > 1 && P.ammo[P.w] > 0 && P.ammo[P.w] <= Math.max(1, w.mag * 0.25) ? P.ammo[P.w] : null, // dernières balles
     yaw,
     dt,
   });
