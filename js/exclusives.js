@@ -240,10 +240,10 @@ diffuseColor.rgb *= 0.8 + 0.3 * pe + 0.12 * va; diffuseColor.rgb = mix(diffuseCo
       // la trame des plis : triangles de 2,78 cm de côté, la même que dans la lumière
       const c = 1 / 0.36, tri = (a, b, h) => { const X = (q, s) => [(q - s * 0.5) * c, s * c]; return h ? [X(a + 1, b), X(a + 1, b + 1), X(a, b + 1)] : [X(a, b), X(a + 1, b), X(a, b + 1)]; }; // prettier-ignore
       const motif = {
-        // vagues en écailles
-        vagues(L) { P.forme((x) => P.poly(x, L), ROUGE, PAP); clip(L, () => { for (let y = P.y0 - 1, j = 0; y < P.y1 + 1; y += 0.42, j++) for (let f = L.f0 - 1; f < L.f1 + 1; f += 0.84) for (const q of [0.4, 0.26, 0.12]) P.trait((x) => x.arc(f + (j % 2) * 0.42, y, q, 0, 7), '#ffe9d2', PAP, 0.05); }); }, // prettier-ignore
+        // vagues en écailles ; un seul tracé par triangle, et rien de ce que la découpe cacherait
+        vagues(L) { P.forme((x) => P.poly(x, L), ROUGE, PAP); clip(L, () => P.trait((x) => { for (let y = P.y0 - 1, j = 0; y < P.y1 + 1; y += 0.42, j++) if (y > L.y0 - 0.5 && y < L.y1 + 0.5) for (let f = L.f0 - 1; f < L.f1 + 1; f += 0.84) for (const q of [0.4, 0.26, 0.12]) (x.moveTo(f + (j % 2) * 0.42 + q, y), x.arc(f + (j % 2) * 0.42, y, q, 0, 7)); }, '#ffe9d2', PAP, 0.05)); }, // prettier-ignore
         // chanvre : étoiles à six branches
-        etoiles(L) { P.forme((x) => P.poly(x, L), INDIGO, PAP); clip(L, () => { for (let y = P.y0 - 1, j = 0; y < P.y1 + 1; y += 0.7, j++) for (let f = L.f0 - 1; f < L.f1 + 1; f += 0.81) for (let k = 0; k < 6; k++) P.trait((x) => { x.moveTo(f + (j % 2) * 0.4, y); x.lineTo(f + (j % 2) * 0.4 + Math.cos(k * 1.0472) * 0.46, y + Math.sin(k * 1.0472) * 0.46); }, '#c9d6ff', PAP, 0.045); }); }, // prettier-ignore
+        etoiles(L) { P.forme((x) => P.poly(x, L), INDIGO, PAP); clip(L, () => P.trait((x) => { for (let y = P.y0 - 1, j = 0; y < P.y1 + 1; y += 0.7, j++) if (y > L.y0 - 0.55 && y < L.y1 + 0.55) for (let f = L.f0 - 1; f < L.f1 + 1; f += 0.81) for (let k = 0; k < 6; k++) (x.moveTo(f + (j % 2) * 0.4, y), x.lineTo(f + (j % 2) * 0.4 + Math.cos(k * 1.0472) * 0.46, y + Math.sin(k * 1.0472) * 0.46)); }, '#c9d6ff', PAP, 0.045)); }, // prettier-ignore
         or(L) { P.forme((x) => P.poly(x, L), '#efb840', ORP); },
         rouge(L) { P.forme((x) => P.poly(x, L), ROUGE, PAP); },
       };
@@ -255,6 +255,8 @@ diffuseColor.rgb *= 0.8 + 0.3 * pe + 0.12 * va; diffuseColor.rgb = mix(diffuseCo
             const L = tri(a, b, h), f = (L[0][0] + L[1][0] + L[2][0]) / 3, y = (L[0][1] + L[1][1] + L[2][1]) / 3, q = r(), z = bande(f + y * 1.7); // prettier-ignore
             L.f0 = Math.min(...L.map((v) => v[0]));
             L.f1 = Math.max(...L.map((v) => v[0]));
+            L.y0 = Math.min(...L.map((v) => v[1]));
+            L.y1 = Math.max(...L.map((v) => v[1]));
             if (z > 0.75) motif[q < 0.72 ? 'vagues' : q < 0.86 ? 'rouge' : 'or'](L);
             else if (z < -0.95) motif[q < 0.8 ? 'etoiles' : 'or'](L);
             else if (q > 0.94) motif.rouge(L);
