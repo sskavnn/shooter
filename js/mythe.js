@@ -3,6 +3,7 @@
    les ornements restent hors de la ligne de mire et se replient dès qu'on vise ; les traçantes d'un adversaire gardent leur couleur d'alerte. */
 import * as THREE from 'three';
 import { DUREE } from './inspecte.js';
+import { duree } from './inspections.js';
 import { STYLES, OSF } from './styles.js';
 import { compagnon } from './secret.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
@@ -235,7 +236,7 @@ export function ornements(g, style, stade, vise, t, dt, agite = 0, nage = 0, cho
 }
 
 // ---------- inspection ----------
-export const INSP = (style) => DUREE[style || '']; // secondes
+export const INSP = (style, cle) => (!style && duree(cle)) || DUREE[style || '']; // secondes
 // écarte les pièces de l'arme, chaque matière dans sa direction
 const ECART = { skin: [0, 0.075, 0], sub: [0, -0.085, 0.02], dark: [0, 0.02, 0.13], steel: [0, 0.01, -0.16], acc: [0.085, 0.045, 0], gold: [0.1, 0.01, 0.03], rub: [0, -0.15, 0.05], lens: [0, 0.17, 0], verre: [0, 0.17, 0], oeil: [0, 0.17, 0] };
 export function eclate(g, e, t) {

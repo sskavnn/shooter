@@ -9,6 +9,7 @@ import { IX, V } from './sons.js';
 import { IXL, VL } from './sonsleg.js';
 import { IXM, VM } from './sonsmod.js';
 import { DUREE } from './inspecte.js';
+import { duree, sons } from './inspections.js';
 import * as SY from './synth.js';
 let ac,
   out,
@@ -501,7 +502,11 @@ const S0 = {
   },
   // inspection d'une mythique : ses propres sons, posés sur les temps du geste
   // l'inspection s'entend : la main qui tape, la culasse qu'on tire ; une mythique y ajoute sa voix
-  inspect(leg, id = 'fusil') {
+  inspect(leg, id = 'fusil', cle = '') {
+    if (!leg && sons(cle)) {
+      for (const [n, u, g = 1, r = 1] of sons(cle)) play(n, { g: 0.5 * g, r, at: u * duree(cle), tag: 'rel' });
+      return;
+    }
     const D = DUREE[leg || ''],
       meca = { pistolet: 'pist_culasse', fusil: 'fus_culasse', pompe: 'pompe_arme', sniper: 'verrou' }[id],
       T = { prisme: [['out', 0.2], ['vol', 0.3], ['vol', 0.47, 0.8], ['in', 0.635]], dorure: [['vol', 0.1], ['vol', 0.22, 0.8], ['out', 0.43], ['vol', 0.5, 0.7], ['in', 0.655], ['fin', 0.79, 0.7]], abysse: [['sort', 0.14], ['vol', 0.24, 0.8], ['vol', 0.46, 0.7], ['fin', 0.68]], ultime: [['out', 0.12], ['vol', 0.22], ['elim', 0.42, 0.6], ['fin', 0.72, 0.6], ['in', 0.94]], contretemps: [['out', 0.18], ['vol', 0.27], ['vol', 0.42, 0.8], ['in', 0.585], ['fin', 0.88, 0.7]], ...STY('insp') }[leg] || [], // prettier-ignore

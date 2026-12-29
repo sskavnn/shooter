@@ -2899,8 +2899,8 @@ export function poseMan(m, s, dt) {
   const flat = mode === 'land' || mode === 'lroll';
   if (s.insp >= 0 && !busy && !(s.reload > 0) && mode === 'ground') {
     // même enchaînement que vu de ses propres yeux, un peu plus bas, devant la poitrine
-    const I = vue(styleInsp(m), s.insp, m.short);
-    gp = gp.clone().lerp(at(I.o.x * 1.05 + 0.02, I.o.y + 0.17, -I.o.z * 0.72), I.e);
+    const I = vue(styleInsp(m), s.insp, m.short, m.gun[0].userData.cle);
+    gp = gp.clone().lerp(at(I.o.x * 1.05 + 0.02, I.o.y + 0.17, -I.o.z * (I.av || 0.72)), I.e);
     gd = gd.clone().lerp(V(I.g.x, I.g.y, -I.g.z).applyQuaternion(Q), I.e).normalize();
     gu = (gu || UP).clone().lerp(V(I.u.x, I.u.y, -I.u.z).applyQuaternion(Q), I.e).normalize();
   }
@@ -3490,7 +3490,7 @@ export function poseMan(m, s, dt) {
     mode === 'ground' && !s.combat && !omni && !(s.reload > 0) ? cl((sp - 2.2) / 2.5, 0, 1) : 0,
     1 - Math.exp(-14 * dt),
   );
-  const ins = s.insp >= 0 && !(s.reload > 0) && mode === 'ground' ? gestes(styleInsp(m), s.insp, { G0: prise(m), d: m.gun[0].userData, court: m.short }) : null;
+  const ins = s.insp >= 0 && !(s.reload > 0) && mode === 'ground' ? gestes(styleInsp(m), s.insp, { G0: prise(m), d: m.gun[0].userData, court: m.short, PR: prises(m.gun[0].userData.cle) }) : null;
   // verrou : lever, tirer, pousser, revenir
   const bu = s.bolt > 0 && s.bolt < 1 ? s.bolt : ins?.verrou || 0,
     bk = bu ? sm((bu - 0.28) / 0.2) - sm((bu - 0.56) / 0.2) : 0,
@@ -3565,6 +3565,11 @@ export function poseMan(m, s, dt) {
     }
     const vol = S === 'R' && m.levD > 0.004 ? paume(1, G, D) : null;
     if (vol) wr.lerp(vol.p, sm(m.levD));
+    // inspection : la main droite quitte la poignée pour un geste (inspections.js), et y revient d'elle-même si on l'interrompt
+    const rd = S === 'R' && !s.lame ? ins?.rd : null;
+    if (rd) m.rdP = rd;
+    m.rdK = rd ? 1 : ins ? 0 : (m.rdK || 0) * Math.exp(-16 * dt);
+    if (m.rdK > 0.004 && S === 'R') wr.lerp(m.rdP.p.clone().applyQuaternion(g.quaternion).add(G), m.rdK);
     const tgt = wr.clone();
     if (FE?.lame && S === 'R') (m.yMain ||= V()).set(-0.02, -0.1, -1).normalize().applyQuaternion(g.quaternion);
     bras(S, sho, wr, pole);
@@ -3585,6 +3590,7 @@ export function poseMan(m, s, dt) {
     if (PR) handQ(S, PR.R.y.clone().lerp(V(-0.65, 0.67, -0.4), bh), PR.R.n.clone().lerp(V(-1, -0.2, -0.75), bh), g.quaternion, B['ha' + S].quaternion);
     else handQ(S, V(-0.02, -0.1, -1), V(-1, 0, 0), g.quaternion, B['ha' + S].quaternion);
     if (vol) B['ha' + S].quaternion.slerp(vol.q, sm(m.levD));
+    if (m.rdK > 0.004 && S === 'R') B['ha' + S].quaternion.slerp(g.quaternion.clone().multiply(m.rdP.q), m.rdK);
     if (FE) (FE.lame || poignet(S, sho), torsion(S));
     if (!FE) qLim(m, 'h' + S, B['fa' + S].quaternion, B['ha' + S].quaternion, 30 * dt);
   };
@@ -3649,6 +3655,7 @@ export function poseMan(m, s, dt) {
     const loin = m.rcK > 0.01 && m.rcP ? V(G0[0], G0[1], G0[2] + pk * 0.085).distanceTo(m.rcP.p) : 0,
       tenue = PR?.L && !m.short ? 1 - m.rcK * sm((loin - 0.012) / 0.1) : 0;
     if (tenue > 0.001) cup.slerp(handQ('L', PR.L.y, PR.L.n, g.quaternion, new THREE.Quaternion()), tenue);
+    if (m.rcK > 0.01 && m.rcP?.qL) cup.slerp(g.quaternion.clone().multiply(m.rcP.qL), m.rcK);
     if (on > 0.01) B.haL.quaternion.slerp(cup, sm(on));
     if (volG || m.levL > 0.01) B.haL.quaternion.slerp((volG || paume(-1, gW, dR)).q, Math.max(sm(m.levG), sm(m.levL)));
     if (lamS >= 0) {
@@ -3665,11 +3672,12 @@ export function poseMan(m, s, dt) {
       u.mag.position.set(0, ...u.mag0);
       if (u.pump) u.mag.visible = !!(rec_ && rec_.mag);
       else u.mag.visible = !rec_ || rec_.voir;
-      if (rec_?.mag) u.mag.position.copy(rec_.mag);
+      const tenuM = rec_ || (ins?.mag && !u.pump ? ins : null); // rechargé, ou montré pendant l'inspection
+      if (tenuM?.mag) u.mag.position.copy(tenuM.mag);
       u.mag.scale.setScalar(rec_?.me ?? 1);
-      u.mag.rotation.set(...(rec_?.mr || [0, 0, 0]));
+      u.mag.rotation.set(...(tenuM?.mr || [0, 0, 0]));
     }
-    if (u.tirette) u.tirette.position.z = 0.055 * (rec_?.tirette || 0);
+    if (u.tirette) u.tirette.position.z = 0.055 * (rec_?.tirette || ins?.tirette || 0);
     if (u.mag2) {
       u.mag2.visible = !!rec_?.mag2;
       if (rec_?.mag2) u.mag2.position.copy(rec_.mag2);
