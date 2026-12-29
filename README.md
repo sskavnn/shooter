@@ -20,6 +20,17 @@ python3 -m http.server 8000
 
 Puis ouvre http://localhost:8000.
 
+## Tester
+
+Avec [Node.js](https://nodejs.org) 20 ou plus :
+
+```
+npm install
+npm test
+```
+
+En une minute environ, le test vérifie que le jeu démarre sans erreur, puis ouvre deux navigateurs qui rejoignent le même groupe et jouent une manche. Il marche sans les relais publics ni jsDelivr. Si tu changes la version de Three.js ou de Jolt dans `index.html`, change-la aussi dans `package.json`.
+
 ## Mettre en ligne
 
 Dans **Settings → Pages**, choisis **Deploy from a branch**, branche `main`, dossier `/ (root)`. Chaque envoi sur `main` met le site à jour. Avant d'envoyer, lance `./version.sh` : il numérote les scripts pour que les navigateurs ne gardent pas une ancienne version.
