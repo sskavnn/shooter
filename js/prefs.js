@@ -1,7 +1,7 @@
 import { COVER } from './config.js';
 // Préférences du joueur : touches, viseur, tenue, façon de plonger. Gardées sur cet ordinateur, jamais des avantages de jeu.
-// sub : corps ; shell : haut ; boot : bottes ; pat : 1 rayures, 2 écharpe, 3 pois, 4 dégradé (en accent)
-// o : 0 sweat à capuche, 1 doudoune, 2 maillot et short, 3 gilet ; g : 1 casque audio, 2 bonnet, 3 casquette, 4 bandeau, 5 crête
+// sub : corps ; shell : haut ; boot : chaussures, casque et col ; pat : 1 rayures, 2 écharpe, 3 pois, 4 dégradé (en accent)
+// o : 0 veste courte, 1 doudoune, 2 maillot et short, 3 gilet à poches ; g : 1 casque, 2 bonnet, 3 casquette, 4 bandeau, 5 crête
 export const SKINS = [
   { n: 'Aqua', sub: '#2a9df4', shell: '#f1f5f9', boot: '#ffffff', accent: '#19c3e6', o: 0, g: 1 },
   { n: 'Nuit', sub: '#9fd8ff', shell: '#2b3f9e', boot: '#24347f', accent: '#ffd34d', o: 1, g: 2 },

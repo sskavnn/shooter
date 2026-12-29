@@ -2,6 +2,7 @@
    ses doigts moulés). Repère de la main : y le long des doigts, -z côté pouce, +x côté paume à droite, -x à gauche.
    Une posture donne quinze rotations. Chaque doigt la rejoint à sa vitesse : l'index d'abord, l'auriculaire en dernier. */
 import * as THREE from 'three';
+import { formeMain } from './main-forme.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   Y = V(0, 1, 0),
   X = V(1, 0, 0),
@@ -32,10 +33,10 @@ const PC = pouce([0.62, 0.6, -0.5], [0.72, 0.62, 0.3], [0.45, 0.25, 0.86]), // r
 export const POSES = {
   poing: [PC, doigt(46, 68, 54), doigt(48, 70, 56), doigt(50, 72, 58), doigt(52, 74, 58)],
   /* Une prise par arme de mêlée, calculée : chaque phalange touche le manche, aucune n'y entre, et le pouce appuie dessus. */
-  t0: [pouce([0.66, 0.37, -0.66], [0.67, 0.73, 0.1], [-0.07, 0.98, 0.2]), doigt(23, 59, 39), doigt(35, 69, 32), doigt(40, 65, 32), doigt(42, 45, 36)],
-  t1: [pouce([0.8, 0.26, -0.54], [0.52, 0.84, 0.14], [-0.1, 0.8, 0.6]), doigt(74, 38, 60), doigt(35, 67, 41), doigt(40, 63, 40), doigt(41, 43, 39)],
-  t2: [pouce([0.65, 0.35, -0.68], [0.62, 0.74, 0.25], [-0.14, 0.97, 0.18]), doigt(21, 54, 52), doigt(34, 68, 45), doigt(38, 65, 44), doigt(39, 44, 40)],
-  t3: [pouce([0.69, 0.37, -0.63], [0.66, 0.75, 0.05], [-0.1, 0.97, 0.22]), doigt(21, 58, 40), doigt(33, 71, 27), doigt(37, 67, 27), doigt(39, 48, 31)],
+  t0: [pouce([0.51, 0.51, -0.69], [0.61, 0.79, -0.03], [-0.11, 0.99, 0.12]), doigt(20, 55, 38, -5), doigt(25, 78, 18, 1), doigt(43, 61, 36, 2), doigt(53, 38, 37, 1)],
+  t1: [pouce([0.27, 0.47, -0.84], [0.36, 0.89, -0.29], [-0.04, 0.93, 0.36]), doigt(60, 53, 65, 1), doigt(11, 68, 33, -2), doigt(30, 69, 43, 2), doigt(49, 44, 40, 1)],
+  t2: [pouce([0.49, 0.52, -0.7], [0.52, 0.85, 0.02], [-0.12, 0.99, 0.09]), doigt(31, 44, 57, -4), doigt(21, 82, 20, 0), doigt(39, 64, 48, 1), doigt(45, 40, 43, 2)],
+  t3: [pouce([0.55, 0.51, -0.66], [0.6, 0.8, -0.02], [-0.1, 0.97, 0.22]), doigt(15, 58, 37, -6), doigt(27, 74, 17, 0), doigt(40, 66, 31, 2), doigt(48, 43, 33, 2)],
   // papillon en vol : le pouce plaque le manche fixe contre la paume, les doigts tendus derrière laissent passer le reste
   vol: [pouce([0.74, 0.35, -0.57], [0.62, 0.65, 0.43], [-0.18, 0.23, 0.96]), doigt(0, 5, 5, -6), doigt(1, 6, 6, 0), doigt(2, 9, 8, 6), doigt(4, 13, 10, 13)],
   // moulinet : la main à plat, pouce écarté, l'arme roule devant la paume
@@ -63,67 +64,9 @@ export const posture = (t, d, droite) => {
   return droite ? p : gauche(p);
 };
 
-/* ----- forme : un tube par doigt, renflé aux articulations, arrondi au bout ----- */
-let forme = {};
-function geometrie(sd) {
-  if (forme[sd]) return forme[sd];
-  const P = [],
-    N = [],
-    SI = [],
-    SW = [],
-    IX = [],
-    SEG = 14;
-  DOIGTS.forEach((D, d) => {
-    const L = D.l,
-      T = L[0] + L[1] + L[2],
-      j1 = L[0],
-      j2 = L[0] + L[1],
-      R = (y) => {
-        const k = y < j1 ? [y / j1, 0] : y < j2 ? [(y - j1) / L[1], 1] : [Math.min(1, (y - j2) / L[2]), 2],
-          bos = 0.0009 * (Math.exp(-(((y - j1) / 0.007) ** 2)) + Math.exp(-(((y - j2) / 0.006) ** 2)));
-        return D.r[k[1]] + (D.r[k[1] + 1] - D.r[k[1]]) * k[0] + bos;
-      },
-      ys = [];
-    const r0 = D.r[0],
-      r3 = D.r[3];
-    for (let i = 0; i <= 5; i++) ys.push([-r0 * Math.cos((i / 5) * Math.PI * 0.5), r0 * Math.sin((i / 5) * Math.PI * 0.5)]);
-    for (let i = 1; i <= 26; i++) ys.push([(T * i) / 26, R((T * i) / 26)]);
-    for (let i = 1; i <= 6; i++) ys.push([T + r3 * Math.sin((i / 6) * Math.PI * 0.5), Math.max(1e-4, r3 * Math.cos((i / 6) * Math.PI * 0.5))]);
-    const base = P.length / 3,
-      mil = (y, j) => Math.max(0, Math.min(1, (y - j) / 0.016 + 0.5));
-    ys.forEach(([y, r], i) => {
-      const [ya, ra] = ys[Math.max(0, i - 1)],
-        [yb, rb] = ys[Math.min(ys.length - 1, i + 1)],
-        pente = Math.atan2(ra - rb, yb - ya);
-      for (let s = 0; s < SEG; s++) {
-        const a = (s / SEG) * Math.PI * 2,
-          c = Math.cos(a),
-          e = Math.sin(a);
-        P.push(D.p[0] * sd + c * r, D.p[1] + y, D.p[2] + e * r);
-        N.push(c * Math.cos(pente), Math.sin(pente), e * Math.cos(pente));
-        const w1 = mil(y, j1),
-          w2 = mil(y, j2);
-        SI.push(d * 3, d * 3 + 1, d * 3 + 2, 0);
-        SW.push(1 - w1, w1 * (1 - w2), w1 * w2, 0);
-        if (i) {
-          const o = base + i * SEG,
-            n = (s + 1) % SEG;
-          IX.push(o + s - SEG, o + s, o + n, o + s - SEG, o + n, o + n - SEG);
-        }
-      }
-    });
-  });
-  const g = new THREE.BufferGeometry(),
-    n = P.length / 3;
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4));
-  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4));
-  g.setAttribute('ed', new THREE.Float32BufferAttribute(new Float32Array(n), 1));
-  g.setAttribute('pid', new THREE.Float32BufferAttribute(new Float32Array(n).fill(3), 1));
-  g.setIndex(IX);
-  return (forme[sd] = g);
-}
+/* ----- forme : une main d'un seul tenant, paume comprise (main-forme.js) ----- */
+const forme = {},
+  geometrie = (sd) => (forme[sd] ||= formeMain(sd, DOIGTS, PO, !!window.__FACETTES, window.__TOURS || 1));
 const VIT = [21, 27, 24, 20.5, 17]; // pouce, index... auriculaire
 const _q = new THREE.Quaternion();
 /* Une main : os accrochés à celui de la paume. maj(pose A, pose B, mélange, dt, vivacité, vague, souffle).
@@ -145,8 +88,10 @@ export function creeMain(os, matiere, droite) {
       at = V(0, D.l[j], 0);
     }
   });
+  const paume = new THREE.Bone();
+  me.add(paume);
   me.updateMatrixWorld(true);
-  me.bind(new THREE.Skeleton(B), new THREE.Matrix4());
+  me.bind(new THREE.Skeleton([...B, paume]), new THREE.Matrix4());
   me.castShadow = me.receiveShadow = true;
   me.frustumCulled = false;
   me.userData.keep = true;

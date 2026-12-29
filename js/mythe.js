@@ -16,7 +16,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
 
 // ---------- niveaux ----------
 export const SEUILS = [0, 15, 40, 80, 150]; // éliminations avec l'arme ; un vrai joueur compte pour trois
-export const GAINS = ['Recharge et sons', 'Traçantes', 'Effet d’élimination', 'Éveil : l’arme et tes bras changent', 'Mythique : inspection'];
+export const GAINS = ['Recharge et sons', 'Traçantes', 'Effet d’élimination', 'Éveil : l’arme et tes mains changent', 'Mythique : inspection'];
 export const niveau = (n) => SEUILS.filter((s) => n >= s).length;
 export const EVEIL = 2, // éliminations dans la partie pour passer au stade suivant
   STADES = 3;
