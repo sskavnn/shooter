@@ -150,7 +150,7 @@ vec4 ecaille(vec3 q,float d,float A,float W,float H0,float forme,float pen){
 `;
 
 export const PIXEL = `
-if(uZ.x>.001&&(id==3||id==19)&&vM.y>-.1&&(id==3?vM.y>(uO>6.5?-.1:-.045):vI<19.1&&abs(vB.x)>.13&&vB.y>.8&&vB.y<1.)||(uZ.x>.001&&vI<3.02&&vI>2.98&&abs(vK)>.5&&vM.w<.13)){
+if(uZ.x>.001&&(id==3||id==19)&&vM.y>-.1&&(id==3?vM.y>-.1:vI<19.1&&abs(vB.x)>.13&&vB.y>.8&&vB.y<1.)||(uZ.x>.001&&vI<3.02&&vI>2.98&&abs(vK)>.5&&vM.w<.13)){
   vec3 q=vM.xyz;float d=vM.w,A=uZ.x,cote=vK,e=0.,e0=-1.,nv=abs(dot(normalize(vNormal),normalize(vViewPosition)));vec4 k=vec4(0.),ec=vec4(0.);vec3 K=vec3(0.),L=vec3(0.);
   // finesse d'un pixel, mesurée sur la main et non sur le motif : aucune ligne parasite là où le motif se casse
   float px=length(fwidth(q))*.6+1e-6,force=.6+.4*smoothstep(.05,.2,A),lev=.7,ne=0.,trait=0.,tete=0.;
@@ -176,7 +176,7 @@ export function contamine(A, style, stade, dt, vise = 0) {
     if (z.x > 0.02 && z.y) return void (z.x = Math.max(0, z.x - dt * 0.7));
     z.y = m;
   }
-  const but = !on ? 0 : stade > 2 ? (U.uO.value > 6 ? ENTIERE : PALIERS[3]) : PALIERS[stade];
+  const but = !on ? 0 : stade > 2 ? ENTIERE : PALIERS[stade];
   z.x += Math.max(-dt * 0.4, Math.min(dt * (style === 'orage' ? 0.5 : 0.18), but - z.x));
 }
 

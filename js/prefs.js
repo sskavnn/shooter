@@ -1,7 +1,7 @@
 import { COVER } from './config.js';
 // Préférences du joueur : touches, viseur, tenue, façon de plonger. Gardées sur cet ordinateur, jamais des avantages de jeu.
-// sub : corps ; shell : haut ; boot : bottes ; pat : 1 rayures, 2 écharpe, 3 pois, 4 dégradé (en accent)
-// o : 0 sweat à capuche, 1 doudoune, 2 maillot et short, 3 gilet ; g : 1 casque audio, 2 bonnet, 3 casquette, 4 bandeau, 5 crête
+// sub : corps ; shell : haut ; boot : chaussures, casque et col ; pat : 1 rayures, 2 écharpe, 3 pois, 4 dégradé (en accent)
+// o : 0 veste courte, 1 doudoune, 2 maillot et short, 3 gilet à poches ; g : 1 casque, 2 bonnet, 3 casquette, 4 bandeau, 5 crête
 export const SKINS = [
   { n: 'Aqua', sub: '#2a9df4', shell: '#f1f5f9', boot: '#ffffff', accent: '#19c3e6', o: 0, g: 1 },
   { n: 'Nuit', sub: '#9fd8ff', shell: '#2b3f9e', boot: '#24347f', accent: '#ffd34d', o: 1, g: 2 },
@@ -18,8 +18,7 @@ export const SKINS = [
   { n: 'Cadran', sub: '#262d35', shell: '#f4f8f8', boot: '#f4f8f8', accent: '#5cffc0', o: 4, g: 6, col: 'contretemps' }, // offert avec la première arme de la collection
   { n: new TextDecoder().decode(Uint8Array.from(atob('VG90YWxpdMOp'), (c) => c.charCodeAt(0))), sub: '#0c0a16', shell: '#1b1628', boot: '#120e1c', accent: '#ffb65c', o: 5, g: 7, col: 'secret' }, // vient avec le skin secret ; caché tant qu'on ne l'a pas
   { n: 'Renard', sub: '#d8301f', shell: '#fbf3e2', boot: '#f6ecd8', accent: '#f0b13a', o: 6, g: 8, col: 'papier' }, // offert avec la première arme de la collection Origami
-]; // styles d'essai
-if (window.__TEST) for (const [n, o] of [['Figurine', 7], ['Pieds détachés', 8]]) SKINS.push({ n, sub: '#2a9df4', shell: '#f1f5f9', boot: '#ffffff', accent: '#19c3e6', o, g: 0 });
+];
 // [code interne (clavier américain), action]
 export const ACTS = [
   ['KeyW', 'Avancer'],
