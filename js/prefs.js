@@ -18,7 +18,8 @@ export const SKINS = [
   { n: 'Cadran', sub: '#262d35', shell: '#f4f8f8', boot: '#f4f8f8', accent: '#5cffc0', o: 4, g: 6, col: 'contretemps' }, // offert avec la première arme de la collection
   { n: new TextDecoder().decode(Uint8Array.from(atob('VG90YWxpdMOp'), (c) => c.charCodeAt(0))), sub: '#0c0a16', shell: '#1b1628', boot: '#120e1c', accent: '#ffb65c', o: 5, g: 7, col: 'secret' }, // vient avec le skin secret ; caché tant qu'on ne l'a pas
   { n: 'Renard', sub: '#d8301f', shell: '#fbf3e2', boot: '#f6ecd8', accent: '#f0b13a', o: 6, g: 8, col: 'papier' }, // offert avec la première arme de la collection Origami
-];
+]; // styles d'essai
+if (window.__TEST) SKINS.push({ n: 'Figurine', sub: '#2a9df4', shell: '#f1f5f9', boot: '#ffffff', accent: '#19c3e6', o: 7, g: 0 });
 // [code interne (clavier américain), action]
 export const ACTS = [
   ['KeyW', 'Avancer'],

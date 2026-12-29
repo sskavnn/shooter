@@ -1,5 +1,5 @@
-/* Le corps : une seule table décrit chaque volume. Elle sert deux fois : à fabriquer la peau visible,
-   et à dire ce que les balles touchent. Ce que l'on voit est donc ce que l'on touche, dans toutes les poses. */
+/* Le corps : la peau visible et les vêtements (parts), et les volumes que les balles touchent (T), calés dessus.
+   Ce que l'on voit est donc ce que l'on touche, dans toutes les poses. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OPT, FENETRE } from './guns.js';
@@ -7,30 +7,36 @@ import { TPS } from './skins.js';
 import { STYLES } from './styles.js';
 export const LEN = { pelvis: 0.15, spine: 0.14, chest: 0.34, head: 0.24, ua: 0.28, fa: 0.25, th: 0.44, sh: 0.43 };
 export const BONES = ['pelvis', 'spine', 'chest', 'head', 'uaL', 'uaR', 'faL', 'faR', 'haL', 'haR', 'thL', 'thR', 'shL', 'shR', 'ftL', 'ftR', 'neck', 'clL', 'clR', 'toL', 'toR', 'knL', 'knR', 'elL', 'elR']; // prettier-ignore
-/* Os de détail (cou, clavicules, orteils) : ils ne portent que la peau et les vêtements, jamais les zones touchées. */
+/* Os de détail (cou, clavicules, orteils) : ils portent la peau et les vêtements, et les zones touchées du cou, des épaules et du bout du pied. */
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-/* os, bout A, bout B, rayon en A, rayon en B, zone touchée.
-   Ce sont les volumes que les balles touchent, les mêmes pour toutes les tenues ; la peau et les vêtements les épousent. */
+/* Zones touchées par les balles : os, bout A, bout B, rayon, zone. Les mêmes pour toutes les tenues.
+   Leurs cotes sont calculées pour coller à la peau visible (3,8 mm d'écart moyen sur douze poses et quatre tenues) :
+   si la forme du corps change, il faut les recalculer. Les accessoires de tête et les plis de tissu ne comptent pas. */
 const T = [
-  ['pelvis', [-0.056, 0, 0], [0.056, 0, 0], 0.125, 0.125, 'belly'],
-  ['spine', [-0.048, 0.04, 0], [0.048, 0.04, 0], 0.122, 0.122, 'belly'],
-  ['chest', [-0.058, 0.07, 0], [0.058, 0.07, 0], 0.13, 0.13, 'body'],
-  ['chest', [-0.08, 0.2, 0], [0.08, 0.2, 0], 0.132, 0.132, 'body'],
-  ['chest', [0, 0.28, 0], [0, 0.335, 0], 0.085, 0.076, 'body'],
-  ['head', [0, 0.121, 0.002], [0, 0.131, 0.002], 0.126, 0.126, 'head'],
+  ['pelvis', [-0.056, -0.028, 0], [0.056, -0.028, 0], 0.124, 'belly'],
+  ['pelvis', [-0.063, 0.075, 0], [0.063, 0.075, 0], 0.144, 'belly'],
+  ['spine', [-0.053, 0.054, 0.001], [0.053, 0.054, 0.001], 0.134, 'belly'],
+  ['chest', [-0.05, 0.06, 0.001], [0.05, 0.06, 0.001], 0.13, 'body'],
+  ['chest', [-0.061, 0.184, 0], [0.061, 0.184, 0], 0.123, 'body'],
+  ['chest', [0, 0.292, -0.01], [0, 0.319, 0.017], 0.086, 'body'],
+  ['neck', [0, 0, 0], [0, 0.09, 0], 0.05, 'body'],
+  ['head', [0, 0.121, 0.002], [0, 0.131, 0.002], 0.126, 'head'],
 ];
-for (const s of ['L', 'R'])
+for (const s of ['L', 'R']) {
+  const k = s === 'L' ? -1 : 1;
   T.push(
-    ['ua' + s, [0, 0, 0], [0, LEN.ua, 0], 0.069, 0.06, 'arm'],
-    ['fa' + s, [0, 0, 0], [0, 0.22, 0], 0.059, 0.054, 'arm'],
-    ['ha' + s, [0, 0.012, 0], [0, 0.066, 0], 0.049, 0.047, 'arm'],
-    ['th' + s, [0, 0.02, 0], [0, LEN.th, 0], 0.09, 0.073, 'leg'],
-    ['sh' + s, [0, 0, 0], [0, 0.08, 0], 0.071, 0.071, 'leg'],
-    ['sh' + s, [0, 0.17, 0], [0, 0.37, 0], 0.097, 0.09, 'leg'],
-    ['ft' + s, [0, -0.018, 0.028], [0, -0.022, -0.14], 0.08, 0.082, 'leg'],
+    ['cl' + s, [k * -0.003, 0.016, 0.002], [k * 0.012, 0.087, 0.002], 0.097, 'body'],
+    ['ua' + s, [0, 0.023, 0], [0, 0.187, 0], 0.061, 'arm'],
+    ['ha' + s, [0, 0.002, 0], [k * 0.001, 0.038, 0], 0.047, 'arm'],
+    ['th' + s, [0, 0.247, 0], [0, 0.386, 0], 0.072, 'leg'],
+    ['sh' + s, [0, -0.001, 0], [0, 0.102, 0], 0.067, 'leg'],
+    ['sh' + s, [0, 0.188, -0.003], [0, 0.191, 0.007], 0.096, 'leg'],
+    ['sh' + s, [0, 0.232, -0.001], [0, 0.368, 0], 0.088, 'leg'],
+    ['ft' + s, [0, -0.01, 0.022], [k * 0.007, -0.016, -0.056], 0.081, 'leg'],
+    ['to' + s, [k * -0.004, 0.012, 0.037], [k * 0.005, -0.001, -0.104], 0.082, 'leg'],
   );
-// Zones touchées : la même table, un rayon moyen par volume
-export const HB = T.map(([n, a, b, r1, r2, zone]) => [n, ...a, ...b, (r1 + r2) / 2, zone]);
+}
+export const HB = T.map(([n, a, b, r, zone]) => [n, ...a, ...b, r, zone]);
 
 // ---------- peau ----------
 const up = V(0, 1, 0);
@@ -85,6 +91,8 @@ const smax = (a, b, k) => -smin(-a, -b, k),
   CUFF = REST.faL.elements[13] - 0.165,
   SHORT = REST.uaL.elements[13] - 0.125,
   HEM = REST.pelvis.elements[13] - 0.012;
+// marche adoucie, de 0 à 1 : une vraie marche ferait des taches d'ombre
+const pas = (x) => ((x = Math.max(0, Math.min(1, x))), x * x * (3 - 2 * x));
 // boudins d'une doudoune : 0 sur le boudin, 1 dans le creux de la couture
 const roll = (y, p) => Math.max(0, 1.02 - Math.sqrt(Math.sin((Math.PI * y) / p) ** 2 + 0.02)) ** 2.2;
 /* Pièces d'une tenue. id : matière et motif (voir la peinture) ; L : volumes ; f : retouche de la forme ; g : creux à ombrer.
@@ -99,6 +107,14 @@ const ring = (n, y0, y1, rx, rz, r) =>
   });
 // demi-largeur de l'ouverture de la capuche en ogive, à la hauteur y
 const ouv = (y) => (y > 0 ? 0.1 * (1 - (y / 0.132) ** 2) : 0.1 - Math.max(0, -0.05 - y) * 0.35);
+// moitié du bassin, portée par chaque jambe : côté, puis fesse
+const hanche = (s, e = 0) => {
+  const k = s === 'L' ? -1 : 1;
+  return [
+    ['pelvis', [0, 0, 0], [k * 0.054, 0, 0], 0.114 + e, 0.114 + e],
+    ['pelvis', [k * 0.05, -0.045, 0.016], [k * 0.058, -0.045, 0.016], 0.092 + e, 0.092 + e],
+  ];
+};
 function parts(o, g, lo = 1) {
   const P = [],
     puff = o === 1,
@@ -107,9 +123,8 @@ function parts(o, g, lo = 1) {
   add(1, 0.0125, 0.03, [['head', [0, 0.121, 0.002], [0, 0.131, 0.002], 0.126, 0.126]]);
   add(3, 0.02, 0.03, [['neck', [0, 0.01, 0], [0, 0.09, 0], 0.048, 0.046]]);
   if (o === 2)
-    // short : un bassin de tissu
-    add(10, 0.0165, 0.03, [['pelvis', [-0.056, 0, 0], [0.056, 0, 0], 0.126, 0.126]]);
-  else add(4, 0.0175, 0.03, [['pelvis', [-0.056, -0.002, 0], [0.056, -0.002, 0], 0.12, 0.12]]);
+    // short : la taille ; chaque jambe apporte sa moitié du bassin
+    add(10, 0.0165, 0.03, [['pelvis', [-0.052, 0.03, 0], [0.052, 0.03, 0], 0.118, 0.118]]);
   for (const s of ['L', 'R']) {
     const k = s === 'L' ? 1 : -1,
       arm = [['fa' + s, [0, o < 2 ? 0.12 : 0, 0], [0, LEN.fa, 0], 0.052, 0.05]];
@@ -141,22 +156,25 @@ function parts(o, g, lo = 1) {
         ? doigt([q * 0.014, 0.012, -0.03, 0.02], [q * 0.04, 0.045, -0.047, 0.0175], [q * 0.046, 0.082, -0.046, 0.0145])
         : doigt([q * 0.014, 0.012, -0.03, 0.02], [q * 0.042, 0.04, -0.05, 0.0175], [q * 0.062, 0.068, -0.058, 0.0145])),
     ]);
-    add(5, 0.016, 0.04, [
-      ['th' + s, [0, o === 2 ? 0.1 : 0.02, 0], [0, LEN.th, 0], o === 2 ? 0.08 : 0.087, 0.071],
-      ['sh' + s, [0, 0, 0], [0, 0.18, 0], 0.07, 0.066],
-    ]);
+    // jambe : la cuisse et sa moitié du bassin d'un seul tenant (les deux moitiés se rejoignent au milieu, sans couture), genou, mollet
+    const demi = (p, d) => smax(d + 0.45 * Math.max(0, k * p.x), k * p.x - 0.014, 0.003); // passé le milieu, elle s'enfonce sous l'autre
+    add(5, 0.0155, 0.045, [
+      ...(o === 2 ? [] : hanche(s)),
+      ['th' + s, [0, o === 2 ? 0.1 : 0.04, 0], [0, LEN.th, 0], o === 2 ? 0.081 : 0.085, 0.068],
+      ['sh' + s, [0, 0, 0], [0, 0.18, 0], 0.068, 0.064],
+    ], o === 2 ? null : demi); // prettier-ignore
     // bottes : tige large, bout rond, semelle épaisse
     const foot = (e) => [
-      ['ft' + s, [0, -0.02, 0.03], [0, -0.022, -0.06], 0.073 + e, 0.074 + e],
-      ['to' + s, [0, 0.003, 0.0], [0, 0.003, -0.03], 0.073 + e, 0.072 + e],
-      ['to' + s, [-0.016, -0.005, 0.01], [-0.02, 0.001, -0.078], 0.06 + e, 0.068 + e],
-      ['to' + s, [0.016, -0.005, 0.01], [0.02, 0.001, -0.078], 0.06 + e, 0.068 + e],
+      ['ft' + s, [0, -0.02, 0.03], [0, -0.022, -0.06], 0.068 + e, 0.069 + e],
+      ['to' + s, [0, 0.003, 0.0], [0, 0.003, -0.03], 0.069 + e, 0.068 + e],
+      ['to' + s, [-0.016, -0.005, 0.01], [-0.02, 0.001, -0.078], 0.056 + e, 0.063 + e],
+      ['to' + s, [0.016, -0.005, 0.01], [0.02, 0.001, -0.078], 0.056 + e, 0.063 + e],
     ];
     add(
       6,
       0.015,
       0.05,
-      [['sh' + s, [0, 0.11, 0], [0, 0.37, 0], 0.093, 0.085], ...foot(0)],
+      [['sh' + s, [0, 0.11, 0], [0, 0.22, 0], 0.085, 0.083], ['sh' + s, [0, 0.22, 0], [0, 0.37, 0], 0.083, 0.072], ...foot(0)],
       (p, d) => {
         const c = Math.max(0, 1 - ((p.y - TOP + 0.02) / 0.02) ** 2), // bourrelet du haut
           pli = roll(p.y - TOP, 0.085) * 0.004 * (p.y > SOL + 0.13 && p.y < TOP - 0.05);
@@ -169,37 +187,39 @@ function parts(o, g, lo = 1) {
     if (o < 2)
       add(
         2,
-        puff ? 0.0135 : 0.016,
+        0.0135,
         0.04,
         [
           ['ua' + s, [0, 0, 0], [0, LEN.ua, 0], 0.071, 0.065],
-          ['fa' + s, [0, 0, 0], [0, 0.19, 0], 0.064, 0.063],
+          ['fa' + s, [0, 0, 0], [0, 0.19, 0], 0.064, 0.06],
         ],
         (p, d) => {
-          const c = p.y - CUFF < 0.032; // poignet côtelé, plus serré
+          const c = pas((0.042 - p.y + CUFF) / 0.02); // poignet côtelé, plus serré
           const v = puff ? d - 0.006 + roll(p.y - CUFF - 0.032, 0.072) * 0.017 : d;
-          return smax(c ? d + 0.004 : v, CUFF - p.y, 0.008);
+          return smax(puff && c < 0.5 ? v : d + 0.004 * c, CUFF - p.y, 0.008);
         },
         (p) =>
-          puff && p.y - CUFF > 0.03 ? roll(p.y - CUFF - 0.032, 0.072) : Math.max(0, 1 - Math.abs(p.y - CUFF - 0.034) / 0.01),
+          puff && p.y - CUFF > 0.03 ? roll(p.y - CUFF - 0.032, 0.072) : 0,
       );
     if (o === 2) {
       add(2, 0.0155, 0.03, [['ua' + s, [0, 0, 0], [0, 0.16, 0], 0.071, 0.077]], (p, d) => smax(d, SHORT - p.y, 0.014));
-      add(10, 0.016, 0.03, [['th' + s, [0, 0.01, 0], [0, 0.24, 0], 0.094, 0.099]], (p, d) =>
-        smax(d, REST.thL.elements[13] - 0.2 - p.y, 0.008),
+      add(10, 0.0155, 0.045, [...hanche(s, 0.004), ['th' + s, [0, 0.03, 0], [0, 0.24, 0], 0.091, 0.095]], (p, d) =>
+        smax(demi(p, d), REST.thL.elements[13] - 0.2 - p.y, 0.008),
       );
     }
   }
   // --- haut
   add(
     0,
-    puff ? 0.0135 : 0.016,
+    puff ? 0.0135 : o ? 0.016 : 0.0135,
     0.06,
     [
       ['pelvis', [-0.052, 0.03, 0], [0.052, 0.03, 0], 0.129, 0.129],
-      ['spine', [-0.048, 0.04, 0], [0.048, 0.04, 0], 0.123, 0.123],
-      ['chest', [-0.058, 0.07, 0], [0.058, 0.07, 0], 0.13, 0.13],
-      ['chest', [-0.08, 0.2, 0], [0.08, 0.2, 0], 0.132, 0.132],
+      ['spine', [-0.048, 0.04, 0], [0.048, 0.04, 0], 0.119, 0.119],
+      ['chest', [-0.058, 0.07, 0], [0.058, 0.07, 0], 0.126, 0.126],
+      ['chest', [-0.082, 0.195, 0], [0.082, 0.195, 0], 0.13, 0.13],
+      // l'épaule fait partie du buste : la manche en sort sans marche
+      ...(o ? [] : ['L', 'R'].map((s) => ['ua' + s, [0, 0, 0], [0, 0.03, 0], 0.0725, 0.0705])),
       ['chest', [0, 0.28, 0], [0, o === 2 ? 0.28 : puff ? 0.33 : 0.31, 0], puff ? 0.088 : 0.08, puff ? 0.085 : 0.074],
       ['clL', [0, 0.06, 0], [0, 0.15, 0], 0.074, 0.07],
       ['clR', [0, 0.06, 0], [0, 0.15, 0], 0.074, 0.07],
@@ -208,8 +228,7 @@ function parts(o, g, lo = 1) {
       const y = p.y - HEM;
       let v = d;
       if (puff) v = d - 0.005 + roll(y - 0.03, 0.084) * 0.02 * (y > 0.03);
-      else if (o === 0 && y < 0.045)
-        v = d + 0.006; // bord côtelé
+      else if (o === 0) v = d + 0.006 * pas((0.056 - y) / 0.022); // bord côtelé
       else if (o === 2) v = d - 0.006 * Math.max(0, 1 - y / 0.08);
       else if (o === 3) {
         // gilet : deux poches en relief
@@ -221,9 +240,7 @@ function parts(o, g, lo = 1) {
     (p) =>
       puff && p.y - HEM > 0.02
         ? roll(p.y - HEM - 0.03, 0.084)
-        : o === 0
-          ? Math.max(0, 1 - Math.abs(p.y - HEM - 0.047) / 0.01)
-          : 0,
+        : 0, // le creux du bord côtelé est peint au pixel
   );
   if (o === 4) {
     /* Tenue de collection : une combinaison sombre et des plaques de céramique posées dessus, séparées par des vides nets.
@@ -304,10 +321,12 @@ function parts(o, g, lo = 1) {
   }
   if (o === 0)
     // capuche rabattue
-    add(8, 0.0155, 0.045, [
-      ...ring('chest', 0.285, 0.325, 0.084, 0.082, 0.03),
-      ['chest', [-0.05, 0.285, 0.088], [0.05, 0.285, 0.088], 0.044, 0.044],
-      ['chest', [-0.02, 0.215, 0.104], [0.02, 0.215, 0.104], 0.038, 0.038],
+    add(8, 0.0125, 0.05, [
+      ...ring('chest', 0.278, 0.318, 0.08, 0.074, 0.026),
+      ['chest', [-0.062, 0.275, 0.06], [0.062, 0.275, 0.06], 0.05, 0.05],
+      ['chest', [-0.05, 0.25, 0.072], [-0.022, 0.2, 0.082], 0.052, 0.054],
+      ['chest', [0.05, 0.25, 0.072], [0.022, 0.2, 0.082], 0.052, 0.054],
+      ['chest', [-0.022, 0.2, 0.082], [0.022, 0.2, 0.082], 0.054, 0.054],
     ]);
   // --- tête : formes calculées, collées au crâne
   const R = 0.126,
@@ -409,6 +428,64 @@ function parts(o, g, lo = 1) {
       g === 7 ? (p) => (p.z > 0.03 ? 0 : Math.max(0, Math.min(1, 1 + (ouv(p.y - HY) - Math.abs(p.x)) / 0.035))) : null,
       'gear',
     );
+  return o > 6 && !g ? [...P.filter((q) => q.id === 1 || (q.id > 2.9 && q.id < 3.5 && q.h < 0.0095)), ...figurine(o).map((q) => ({ ...q, h: q.h * lo }))] : P;
+}
+const MAIN = '2.0'; // les effets de bras, resserrés deux fois pour tenir sur la main
+/* Figurine (o = 7) : bras court, main détachée. Chaque membre est une pièce rigide, tenue par un seul os et finie par une boule :
+   rien ne s'étire, quelle que soit la pose. Matières : 12 tissu clair, 14 accent, 16 coque brillante, 19 gel de la couleur du corps
+   (19.2 : le même gel, caché en vue FPS, où l'on ne garde que les mains). */
+function figurine(o) {
+  const P = [],
+    X = (p) => Math.abs(p.x),
+    add = (id, h, k, L, f = null, t = 0.016) => P.push({ id, h, k, L, f, gr: null, side: '', t }),
+    seg = (n, a, b, r1, r2 = r1) => [[n, [0, a, 0], [0, b, 0], r1, r2]];
+  for (const s of ['L', 'R']) {
+    const k = s === 'L' ? -1 : 1,
+      yb = REST.shL.elements[13] - 0.145; // haut de botte
+    // cuisse et genou : deux gélules qui partagent la même boule
+    add(19, 0.0155, 0.02, seg('th' + s, 0.25, LEN.th, 0.075, 0.068));
+    add(19, 0.0155, 0.02, seg('sh' + s, 0, 0.2, 0.068, 0.065));
+    // botte : une tige évasée à gros bourrelet, puis le pied, joints par une boule à la cheville
+    add(16, 0.0175, 0.03, seg('sh' + s, 0.13, 0.4, 0.097, 0.084), (p, d) => smax(d, p.y - yb, 0.016));
+    add(14, 0.0145, 0.03, seg('sh' + s, 0.12, 0.22, 0.102, 0.1), (p, d) => smax(d, Math.abs(p.y - yb + 0.012) - 0.019, 0.016));
+    const F = (e) => [
+      ['ft' + s, [0, -0.004, 0.022], [0, -0.01, -0.03], 0.079 + e, 0.078 + e],
+      ['to' + s, [0, 0.008, 0.01], [k * 0.004, 0.004, -0.1], 0.08 + e, 0.08 + e],
+    ];
+    add(16, 0.0165, 0.03, F(0), (p, d) => smax(d, SOL + 0.03 - p.y, 0.008));
+    add(14, 0.0155, 0.03, F(0.011), (p, d) => smax(smax(d, p.y - SOL - 0.045 - Math.max(0, -p.z - 0.08) * 0.12, 0.016), SOL - p.y, 0.014));
+    add(14, 0.0095, 0.02, [['sh' + s, [0, 0.18, 0.09], [0, 0.22, 0.09], 0.03, 0.03]], (p) => len(Math.max(0, Math.abs(p.x - k * 0.095) - 0.009), len(p.y - yb + 0.05, p.z - 0.09) - 0.024) - 0.007); // tirette
+    // bras court : une gélule qui s'arrête au coude, puis la main, seule, au dos rond
+    add(19.2, 0.015, 0.02, seg('ua' + s, 0.02, 0.185, 0.06, 0.063));
+    add(19, 0.0105, 0.02, seg('ha' + s, 0.004, 0.034, 0.049, 0.045));
+    // emmanchure
+    add(14, 0.0125, 0.02, [['cl' + s, [0, 0.11, 0], [0, 0.14, 0], 0.1, 0.1]], (p) => len(len(p.y - 1.425, p.z) - 0.072, k * p.x - 0.169 - (1.425 - p.y) * 0.08) - 0.0165); // prettier-ignore
+  }
+  // bassin : un œuf de gel qui dépasse de la veste
+  add(19.2, 0.0155, 0.03, [['pelvis', [-0.056, -0.028, 0], [0.056, -0.028, 0], 0.124, 0.124]]);
+  // veste courte en cloche, ourlet épais
+  const V_ = (e) => [
+    ['pelvis', [-0.066, 0.055, 0], [0.066, 0.055, 0], 0.14 + e, 0.14 + e],
+    ['spine', [-0.051, 0.05, 0], [0.051, 0.05, 0], 0.132 + e, 0.132 + e],
+    ['chest', [-0.054, 0.06, 0], [0.054, 0.06, 0], 0.127 + e, 0.127 + e],
+    ['chest', [-0.062, 0.19, 0], [0.062, 0.19, 0], 0.121 + e, 0.121 + e],
+    ['clL', [0, 0.04, 0], [0, 0.105, 0], 0.08 + e, 0.076 + e],
+    ['clR', [0, 0.04, 0], [0, 0.105, 0], 0.08 + e, 0.076 + e],
+  ];
+  add(12, 0.016, 0.05, V_(0), (p, d) => smax(smax(d, 0.972 - p.y, 0.02), X(p) - 0.172 - Math.max(0, 1.2 - p.y) * 0.4, 0.012), 0.032);
+  add(14, 0.013, 0.05, V_(0.007), (p, d) => smax(d, Math.abs(p.y - 0.985) - 0.022, 0.018), 0.032);
+  // col rond, cou
+  add(16, 0.0105, 0.02, [['chest', [0, 0.3, 0], [0, 0.32, 0], 0.11, 0.11]], (p) => len(len(p.x, p.z - 0.004) - 0.074, (p.y - 1.507 - p.z * 0.12) * 0.8) - 0.0265); // prettier-ignore
+  add(19.2, 0.015, 0.02, [['neck', [0, -0.02, 0], [0, 0.09, 0], 0.05, 0.05]]);
+  // casque : une coque ouverte sur le visage, un bord épais, deux pastilles
+  const T0 = [['head', [0, 0.125, 0.002], [0, 0.127, 0.002], 0.14, 0.14]];
+  const coupe = (p) => 0.012 - p.z - Math.max(0, p.y - HY - 0.005) * 1.15 + Math.max(0, HY - 0.05 - p.y) * 0.35; // < 0 : sous la coque
+  add(16, 0.0125, 0.02, T0, (p) => smax(smax(len(p.x, p.y - HY, p.z - 0.002) - 0.132, coupe(p), 0.012), HY - 0.098 - p.y, 0.012));
+  add(14, 0.0095, 0.02, T0, (p) => smax(len(len(p.x, p.y - HY, p.z - 0.002) - 0.127, coupe(p) * 0.7) - 0.0105, HY - 0.095 - p.y, 0.01));
+  for (const s of [-1, 1]) {
+    add(16, 0.0095, 0.02, T0, (p) => len(Math.max(0, len(p.y - HY + 0.004, p.z - 0.03) - 0.032), Math.max(0, Math.abs(p.x - s * 0.131) - 0.01)) - 0.012); // prettier-ignore
+    add(14, 0.0085, 0.02, T0, (p) => len(Math.max(0, len(p.y - HY + 0.004, p.z - 0.03) - 0.016), Math.max(0, Math.abs(p.x - s * 0.151) - 0.002)) - 0.006); // prettier-ignore
+  }
   return P;
 }
 /* Surface continue d'une pièce, par la méthode des « surface nets » :
@@ -421,7 +498,7 @@ const JOINT = [
   ['th', 'sh', 'kn'],
   ['ua', 'fa', 'el'],
 ];
-function skin({ id, h, k: soft, L: src, f: shape, gr, side }) {
+function skin({ id, h, k: soft, L: src, f: shape, gr, side, sz = 1, t: souple = 0.016 }) {
   const L = src.map(([n, a, b, r1, r2]) => {
     const A = V(...a).applyMatrix4(REST[n]),
       B = V(...b).applyMatrix4(REST[n]),
@@ -430,7 +507,8 @@ function skin({ id, h, k: soft, L: src, f: shape, gr, side }) {
   });
   const f = (p) => {
     let v = 9;
-    if (side !== 'gear') for (const c of L) v = smin(v, cone(p, c), soft);
+    const q = sz === 1 ? p : { x: p.x, y: p.y, z: p.z / sz }; // sz : aplati d'avant en arrière
+    if (side !== 'gear') for (const c of L) v = smin(v, cone(q, c), soft);
     return shape ? shape(p, v) : v;
   };
   const lo = V(9, 9, 9),
@@ -536,13 +614,13 @@ function skin({ id, h, k: soft, L: src, f: shape, gr, side }) {
             m0 = Math.min(W[up_ + s], W[lw + s]);
           delete W[up_ + s];
           delete W[lw + s];
-          const put = (n, w_) => w_ > 0.002 && (W[n] = m0 - 0.016 * Math.log(w_));
+          const put = (n, w_) => w_ > 0.002 && (W[n] = m0 - souple * Math.log(w_));
           put(mid + s, a);
           put((t > 0 ? up_ : lw) + s, 1 - a);
         }
     const m = Math.min(...Object.values(W)),
       w = Object.entries(W)
-        .map(([k, d]) => [BONES.indexOf(k), Math.exp(-(d - m) / 0.016)])
+        .map(([k, d]) => [BONES.indexOf(k), Math.exp(-(d - m) / souple)])
         .sort((x, y) => y[1] - x[1])
         .slice(0, 4),
       S = w.reduce((x, y) => x + y[1], 0);
@@ -622,16 +700,17 @@ function paint({ shell, sub, boot = '#ffffff', accent, pat = 0, metal = 0.04, o 
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform float uMain;' +
+        '#include <common>\nuniform float uMain,uO;' +
           '\nuniform vec3 uZ;attribute float ed;attribute float pid;varying float vE;varying float vI;varying vec3 vB;varying vec3 vN0;',
       )
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 pD=position;if(pid>3.4&&pid<3.5)pD=vec3(.2,.87,0.)+(position-vec3(.2,.87,0.))*(100.*mix(.8,1.,uMain));')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 transformed=pD;
 vE=ed;vI=pid;vB=pD;vN0=normal;
-          if(uZ.x>.01&&abs(position.x)>.13&&pid>1.5&&pid<3.5&&position.y<1.4){
+          if(uZ.x>.01&&abs(position.x)>.13&&((pid>1.5&&pid<3.5)||(pid>18.9&&pid<19.1&&position.y>.8))&&position.y<1.4){
             float dz=position.y-.75+(position.x<0.?.05:0.);
-            transformed+=normal*(.0065+.0025*sin(position.y*70.+position.z*90.+uZ.y*2.))*smoothstep(uZ.x+.03,uZ.x-.09,dz); // la matière a une épaisseur
+            if(uO>6.5)dz=(position.y-.72)*${MAIN};
+            transformed+=normal*(.0065+.0025*sin(position.y*70.+position.z*90.+uZ.y*2.))*(uO>6.5?.4:1.)*smoothstep(uZ.x+.03,uZ.x-.09,dz); // la matière a une épaisseur
           }`);
     s.fragmentShader = s.fragmentShader
       .replace(
@@ -657,6 +736,8 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
           if(uMain<-.5&&vI>3.05&&vI<3.5)discard; // mains articulées (mains.js) : les doigts moulés disparaissent ; ils restent pour les joueurs éloignés
           // à la première personne, le buste, le cou et la tête s'effacent : on voit ses bras, ses jambes, jamais l'intérieur du torse
           if(uF>.5&&(id==1||id==7||id==8||(id==0&&vB.y>1.03)||(id==11&&vB.y>1.15)||(id==3&&vB.y>1.44&&abs(vB.x)<.1)))discard;
+          if(uF>.5&&uO>6.5&&(id==12||((id==14||id==16)&&vB.y>1.3)||vI>19.1))discard;
+          if(uF>1.5&&uO>6.5&&(id==14||id==16||id==19)&&vB.y<.95&&abs(vB.x)<.19)discard;
           if(uF>.5){${FENETRE}}
           if(uF>1.5&&(id==0||id==4||id==5||id==6||id==9||id==10||(id==11&&(vB.y<.93||abs(vB.x)<.13))))discard; // en roulade, les jambes passeraient devant l'œil
           float front=smoothstep(.15,.35,-vN0.z),x=vB.x,y=vB.y;
@@ -719,7 +800,7 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
           if(id==0&&o<4){
             float h=y-${HEM.toFixed(4)},zip=front*line(x,.0045);
             if(o==0){
-              float r=step(h,.045);C*=1.-.2*r*ribs(atan(x,vB.z)*70.);
+              float r=step(h,.045);C*=1.-.2*r*ribs(atan(x,vB.z)*70.);C*=1.-.3*exp(-pow((h-.047)/.004,2.));
               float p=rbox(vec2(x,y-1.08),vec2(.1+(1.08-y)*.35,.058),.018);C=mix(C,D,front*line(p,.0022));C=mix(C,D,.35*front*inside(p)*smoothstep(.07,.088,abs(x)));
               C=mix(C,uK,front*line(abs(x)-.03,.0045)*step(1.335,y)*step(y,1.49)); // cordons
               C=mix(C,uK,front*inside(length(vec2(abs(x)-.03,y-1.333))-.0075));
@@ -735,7 +816,7 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
           if(id==2){
             float h=y-(o==2?${SHORT.toFixed(4)}:${CUFF.toFixed(4)});
             if(o==2)C=mix(C,uK,inside(h-.014));
-            else C*=1.-.2*step(h,.032)*ribs(atan(abs(x)-.2,vB.z)*34.);
+            else{C*=1.-.2*step(h,.032)*ribs(atan(abs(x)-.2,vB.z)*34.);if(o!=1)C*=1.-.3*exp(-pow((h-.034)/.0035,2.));}
             if(o==0&&uF<.5)C=mix(C,uK,inside(abs(y-1.335)-.012)*step(.205,abs(x)));
           }
           if(id==10){C=mix(uA,uK,.0);C=mix(C,uK,inside(abs(vB.z)-.013)*step(.12,abs(x)));}
@@ -781,6 +862,14 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
               C=mix(C,uK,max(g,cr));cloth*=1.-max(g,cr);glow=max(glow,max(g*.6,cr*.95));}
             else{cloth=0.;C=uA;vec2 q=vec2(h.x,h.y-.015);float r=length(q),k=abs(fract(atan(q.x,q.y)*1.9099+.5)-.5)/1.9099*r,g=step(.09,h.z)*max(inside(k-.0045)*step(.158,r),line(r-.166,.0018)*step(.0,h.z));C=mix(C,uK,g);glow=max(glow,g*1.4);}
           }
+          if(o>6){ // figurine : une matière par pièce
+            if(id==12){C=uA;cloth=.7;float z=front*line(x,.0035)*step(1.02,y);C=mix(C,uA*.72,z);C=mix(C,uK,front*inside(length(vec2(x-.075,y-1.3))-.017));C=mix(C,uA,front*inside(length(vec2(x-.075,y-1.3))-.009));}
+            else if(id==14){C=uK;cloth=.25;}
+            else if(id==16){C=uC;cloth=0.;}
+            else if(id==3||id==19){ // gel : un cœur saturé, une épaisseur claire au bord
+              float nv=abs(dot(normalize(vNormal),normalize(vViewPosition)));cloth=0.;
+              C=mix(uB*.92,mix(uB,vec3(1.),.42),1.-smoothstep(.42,.56,nv));C=mix(C,mix(uB,vec3(1.),.7),1.-smoothstep(.1,.26,nv));}
+          }
           C*=1.-.42*vE*cloth; // creux des coutures
           if(cloth>.8)C*=1.+.05*(sin(y*900.)*sin(atan(x,vB.z)*160.))*(1.-smoothstep(.3,1.,fwidth(y*900.)/3.14));
           if(id==1){
@@ -818,7 +907,11 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
           }
           /* Surcouche mythique : la matière de l'arme part des mains et monte jusqu'au milieu du biceps. Son bord n'est jamais droit :
              éclats de cristal, coulures d'or ou éclaboussures. Le reste de la tenue, et la couleur d'équipe, ne changent pas. */
-          if(uZ.x>.01&&(id==3||((id==2||id==10||(id==11&&y<1.2))&&abs(x)>.13))&&y<1.42){
+          bool fig=uO>6.5;
+          if(uZ.x>.01&&(id==3||(fig&&id==19&&vI<19.1&&abs(x)>.13&&y>.8&&y<1.)||((id==2||id==10||(id==11&&y<1.2))&&abs(x)>.13))&&y<1.42){
+            // main seule : le même dessin, resserré pour tenir entre le bout des doigts et la coupure du poignet
+            vec3 vL=vB;float yL=y,xL=x,sL=fig?${MAIN}:1.;vec3 vB=vec3(sign(xL)*.2+(xL-sign(xL)*.2)*sL,fig?.75+(yL-.72)*sL:yL,vL.z*sL);float x=vB.x,y=vB.y;
+            vec3 uL=uZ,uZ=vec3(uL.x+(fig?max(0.,uL.x-.42)*1.6:0.),uL.yz); // dernier palier : la main entière
             float cote=sign(x),an=atan(x-.2*cote,vB.z),d=y-.75+(x<0.?.05:0.),e,e0,n=bz(vB*vec3(26.,20.,26.));
             vec2 ro=vec2(cos(an),sin(an));vec4 k=vec4(0.);
             if(uZ.y<1.5){ // éclats : la frontière suit les facettes, quelques-unes se détachent devant
@@ -854,7 +947,7 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
               mzE=vec3(.85,.9,1.)*step(.9,h)*(1.-smoothstep(.06,.24,length(fract(pk)-.5)))*(.6+.6*sin(uT*2.+h*70.))+mix(vec3(1.,.42,.1),vec3(1.,.9,.7),pow(max(f,0.),5.))*pow(max(f,0.),3.)*1.5;L=mix(vec3(1.,.36,.06),vec3(1.,.84,.5),n)*2.6;}
             else if(uZ.y>3.5){K=mix(vec3(.74,.79,.82)*(.86+.18*k.x),vec3(.045,.06,.075),step(.8,k.x));L=vec3(.1,1.,.6);mzR=.14;mzM=.03;mzE=vec3(.1,1.,.62)*(1.-smoothstep(.0008,.0034,k.w))*(1.1+.9*smoothstep(.9,1.,sin(y*7.-uT*3.1416)));bord*=.25;}
             else{K=mix(vec3(.01,.05,.2),vec3(.02,.24,.5),bz(vB*9.+vec3(0.,-uT*.25,0.)));L=vec3(.2,.85,1.);float li=abs(bz(vB*22.+vec3(0.,-uT*.5,uT*.2))-.5);mzR=.1;mzM=.2;mzE=vec3(.15,.75,1.)*(1.-smoothstep(0.,.05,li))*.55;vec3 pk=vB*62.+vec3(0.,-uT*2.2,0.);mzE+=vec3(.6,1.,1.)*step(.9,hz(floor(pk)))*(1.-smoothstep(.1,.3,length(fract(pk)-.5)))*1.2;}
-            C=mix(C,K,mz);mzE=mzE*mz+L*bord*.85;mzM*=mz;
+            C=mix(C,K,mz);mzE=(mzE*mz+L*bord*.85)*(fig?mix(.75,.5,step(.5,uF)):1.);mzM*=mz;
             cloth*=1.-mz;
           }
           diffuseColor.rgb=C;
@@ -879,7 +972,7 @@ vE=ed;vI=pid;vB=pD;vN0=normal;
   return m;
 }
 /* Fait gagner ou reculer la matière de l'arme sur les bras. stade : -1 rien, puis 0 à 3. L'arme rangée, elle reflue. */
-const GAGNE = [0.13, 0.27, 0.42, 0.56], // main, avant-bras, coude, milieu du biceps
+const GAGNE = [0.13, 0.27, 0.42, 0.56], // main, avant-bras, coude, milieu du biceps ; sur une main seule (figurine) : bouts des doigts, phalanges, dos, main entière
   MATIERE = { prisme: 1, dorure: 2, abysse: 3, contretemps: 4, ultime: 5, ...Object.fromEntries(Object.entries(STYLES).map(([n, s]) => [n, s.id])) };
 export function contamine(A, style, stade, dt) {
   const z = A.userData.U.uZ.value,
