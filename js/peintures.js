@@ -43,7 +43,8 @@ const mot = (P, t, f, y, h, c, m = LAQUE, o = {}) => {
 };
 const eclat = (P, f, y, R, r, n, c, t = LAQUE, g = 5) => { const q = rng(g), A = Array.from({ length: n * 2 }, (_, i) => { const a = (i / n) * Math.PI, k = i % 2 ? r : R * (0.82 + 0.36 * q()); return [f + Math.cos(a) * k * 1.25, y + Math.sin(a) * k]; }); P.forme((x) => P.poly(x, A), c, t); }; // prettier-ignore
 const fleur = (P, f, y, s, a, c, coeur, n = 5, t = SATIN) => {
-  for (let i = 0; i < n; i++) pose(P, f, y, a + (i / n) * PI2, s, () => P.forme((x) => { x.moveTo(0, 0); x.bezierCurveTo(0.45, -0.75, 1.15, -0.55, 0.92, -0.06); x.lineTo(1.0, 0); x.lineTo(0.92, 0.06); x.bezierCurveTo(1.15, 0.55, 0.45, 0.75, 0, 0); }, c, t)); // prettier-ignore
+  // tous les pétales en un seul tracé : le repère tourne entre deux
+  pose(P, f, y, a, s, () => P.forme((x) => { for (let i = 0; i < n; i++) { x.moveTo(0, 0); x.bezierCurveTo(0.45, -0.75, 1.15, -0.55, 0.92, -0.06); x.lineTo(1.0, 0); x.lineTo(0.92, 0.06); x.bezierCurveTo(1.15, 0.55, 0.45, 0.75, 0, 0); x.rotate(PI2 / n); } }, c, t)); // prettier-ignore
   P.point(f, y, s * 0.2, coeur, t);
 };
 
@@ -284,8 +285,8 @@ const carpes = (P) => {
     const tache = (q, dy, R, c1) => P.forme((x) => { for (let i = 0; i < 9; i++) { const t = (i / 9) * PI2, k = R * (0.75 + 0.35 * Math.sin(i * 2.3 + q * 9)); x.lineTo(X(q) + Math.cos(t) * k * 1.35, Y(q) + dy + Math.sin(t) * k); } x.closePath(); }, c1, LAQUE); // prettier-ignore
     tache(0.08, 0.08, 0.56, rouge); tache(0.38, -0.2, 0.78, rouge); tache(0.68, 0.14, 0.6, rouge); // prettier-ignore
     if (noir) (tache(0.24, 0.42, 0.26, noir), tache(0.53, 0.36, 0.32, noir), tache(0.8, -0.14, 0.24, noir));
-    // écailles : de petits arcs clairs
-    for (let q = 0.2; q < 0.9; q += 0.045) for (let k = -2; k < 3; k++) P.trait((x) => x.arc(X(q), Y(q) + k * 0.2 + ((q * 22) % 2 > 1 ? 0.1 : 0), 0.1, -1.4, 1.4), 'rgba(120,40,20,.2)', LAQUE, 0.025); // prettier-ignore
+    // écailles : de petits arcs clairs, en un seul tracé
+    P.trait((x) => { for (let q = 0.2; q < 0.9; q += 0.045) for (let k = -2; k < 3; k++) { const y = Y(q) + k * 0.2 + ((q * 22) % 2 > 1 ? 0.1 : 0); x.moveTo(X(q) + 0.1 * Math.cos(1.4), y - 0.1 * Math.sin(1.4)); x.arc(X(q), y, 0.1, -1.4, 1.4); } }, 'rgba(120,40,20,.2)', LAQUE, 0.025); // prettier-ignore
     P.x.restore(); P.m.restore(); // prettier-ignore
     P.trait((x) => { for (let i = 5; i <= 23; i++) x.lineTo(X(i / 26), Y(i / 26)); }, 'rgba(255,250,240,.9)', LAQUE, 0.07); // prettier-ignore
     for (const k of [1, -1]) { P.point(X(0.09), Y(0.09) + k * 0.36, 0.085, '#10131a', LAQUE); P.trait((x) => { x.moveTo(X(0.01), k * 0.2); x.quadraticCurveTo(X(0.01) + 0.35, k * 0.5, X(0.01) + 0.25, k * 0.75); }, '#ffe9d2', LAQUE, 0.05); } // barbillons // prettier-ignore
