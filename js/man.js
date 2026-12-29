@@ -663,6 +663,7 @@ export function poseMan(m, s, dt) {
   // inclinaison due à l'accélération
   if (dt > 0) {
     const ac = v.clone().sub(m.pv).divideScalar(dt);
+    if (mode === 'ground' && ac.length() * dt > Math.max(3, 110 * dt)) m.key = ''; // arrêté net par un mur : le corps encaisse en douceur, sans changer de pose en une image
     if (ac.length() > 40) ac.setLength(40);
     m.pv.copy(v);
     // ressort un peu souple : le buste dépasse légèrement au freinage et au départ, puis se pose (poids, inertie)
