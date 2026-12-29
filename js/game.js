@@ -625,7 +625,7 @@ function release(c) {
   else if (c) K[c] = false;
 }
 addEventListener('keydown', (e) => {
-  if (e.code === 'Escape') return free_ && playing && pause();
+  if (e.code === 'Escape') return free_ && playing && (e.preventDefault(), pause()); // le menu, qui écoute aussi cette touche, ne doit pas y répondre
   const c = X.act(e.code);
   if (!c || (c === 'Tab' && !(started && $('#menu').hidden && (playing || !NET.on)))) return;
   if (c === 'Tab' || (playing && (ACT.has(c) || c.startsWith('Mouse')))) e.preventDefault();
