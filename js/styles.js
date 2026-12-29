@@ -390,7 +390,7 @@ export const STYLES = {
         if (feu && !vise) eclair(D.I, 0, 6, V(P.x, P.y - R * 0.6, P.z), V(P.x + 0.055, 0.02, P.z - 0.02 - 0.1 * h1(s * 3)), 0.03, 0.0028 * k, s);
         else for (let i = 0; i < 6; i++) rien(D.I, i);
         // arcs entre les électrodes
-        for (let j = 0; j < 3; j++) { const on = h1(s * 2 + j * 7) < 0.25 + 0.2 * stade, y = [0.064, 0.064, 0.031], x = [-0.0155, 0.0155, 0], b = (j + 1) % 3, z = -0.47 - 0.11 * h1(s + j); if (on) eclair(D.I, 6 + j * 5, 5, V(x[j], y[j], z), V(x[b], y[b], z), 0.02, 0.0022 * k, s + j * 5); else for (let i = 0; i < 5; i++) rien(D.I, 6 + j * 5 + i); } // prettier-ignore
+        for (let j = 0; j < 3; j++) { const on = h1(s * 2 + j * 7) < 0.25 + 0.2 * stade, y = [0.064, 0.064, 0.031], x = [-0.0155, 0.0155, 0], b = (j + 1) % 3, z = -0.47 - 0.11 * h1(s + j); if (on && vise < 0.5) eclair(D.I, 6 + j * 5, 5, V(x[j], y[j], z), V(x[b], y[b], z), 0.02, 0.0022 * k, s + j * 5); else for (let i = 0; i < 5; i++) rien(D.I, 6 + j * 5 + i); } // prettier-ignore
       },
     },
     /* La foudre tombe sur lui, il se charbonne, des braises violettes courent dans les fissures, puis il part en cendres. */
@@ -603,10 +603,10 @@ export const STYLES = {
         D.I = { instanceMatrix: {} }; // rien d'instancié ici
         D.libre = () => { oeil.dispose(); bec.geometry.dispose(); bec.material.dispose(); }; // prettier-ignore
       },
-      vit(D, { k, t, dt, stade, agite, nage, choc }) {
+      vit(D, { k, t, dt, stade, agite, nage, choc, vise }) {
         D.v = (D.v || 0) + ((nage > 0.05 || choc || D.pop > 0 ? 1 : 0) - (D.v || 0)) * (1 - Math.exp(-(nage > 0.05 || choc ? 14 : 3) * dt));
         const vol = D.v, per = V(-0.05, 0.1, -0.27), a = t * 2.6, R = 0.2, // prettier-ignore
-          S = (0.032 + 0.005 * stade) * k;
+          S = (0.032 + 0.005 * stade) * k * cl(1 - 1.6 * vise); // perché sur le canon, il s'efface dès qu'on vise
         D.n = (D.n || 0) + ((nage > 0.05 ? 1 : 0) - (D.n || 0)) * (1 - Math.exp(-4 * dt));
         const P = per.clone().add(V(0, 0.03 * vol + 0.001 * Math.sin(t * 2), 0)).lerp(V(Math.cos(a) * R, 0.06 + Math.sin(a) * R * 0.8, -0.16 + 0.16 * Math.sin(a * 0.7)), D.n), // prettier-ignore
           bat = Math.sin(t * 17); // prettier-ignore
