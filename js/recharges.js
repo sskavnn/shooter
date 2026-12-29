@@ -44,23 +44,36 @@ const G = {
       tient = u > 0.25 && u < 0.45;
     return { p, o: 1, mag: u < 0.24 ? maison.clone().add(V(-0.75 * v, 0.16 * v - 0.9 * v * v, 0.05 * v)) : tient ? p.clone().sub(M0).add(maison) : null, mr: u < 0.24 ? [2 * v, 4 * v, 11 * v] : null, voir: u < 0.24 || u > 0.26, choc: 0.8 * bosse(u, 0.03, 0.14) + 0.9 * bosse(u, 0.42, 0.53) + 1.2 * bosse(u, 0.59, 0.72), tire: 0, ouvert: vide ? 1 - sm(part(u, 0.73, 0.755)) : 0, tour: 0, roule: 1.35 * bosse(u, 0, 0.2) - 0.3 * bosse(u, 0.7, 0.86) }; // prettier-ignore
   },
-  /* Beretta : tir rapproché. L'arme est ramenée contre le visage, un coup de poignet éjecte le chargeur vide pendant que la main
-     part déjà chercher le neuf ; il claque, la glissière est tirée par-dessus, et un dernier coup d'œil dans la chambre. */
+  /* Beretta : tir rapproché. L'arme monte de profil près du visage, la main prend le chargeur neuf et l'attend dessous ; un coup de
+     poignet sec jette le vide au loin, le neuf entre aussitôt, la main tire la glissière par-dessus, et un coup d'œil dans la chambre. */
   pistolet4(m, u, vide, { G0, trajet, bosse }, d) {
     const { maison, M0, b, en } = base(m, d, G0),
       S = [-0.072, 0.06, 0.04],
       N = [-0.074, 0.03, -0.1], // le bout de la glissière, pincé
-      K = [[0, ...G0], [0.05, ...G0], [0.15, -0.16, -0.24, 0.12], [0.2, -0.16, -0.24, 0.12], [0.31, ...en(0.0, -0.1, 0.012)], [0.36, ...b], [0.4, ...b]]; // prettier-ignore
-    if (vide) K.push([0.5, ...S], [0.545, S[0], S[1], S[2] + 0.045], [0.57, S[0] - 0.02, S[1] - 0.004, S[2] + 0.055], [0.68, ...N]);
-    else K.push([0.58, ...N]);
-    const a = vide ? 0.68 : 0.58,
-      p = trajet([...K, [a + 0.04, ...N], [a + 0.09, N[0], N[1], N[2] + 0.014], [a + 0.13, N[0], N[1], N[2] + 0.014], [a + 0.155, ...N], [0.95, ...G0], [1.01, ...G0]], u), // prettier-ignore
-      v = part(u, 0.09, 0.3),
-      tient = u > 0.2 && u < 0.36,
-      serre = sm(part(u, 0, 0.09)) * (1 - sm(part(u, 0.86, 0.99))), // l'arme près du visage
-      puits = sm(part(u, 0.07, 0.12)) * (1 - sm(part(u, 0.4, 0.48))), // le puits du chargeur vers la gauche
-      coin = sm(part(u, a - 0.02, a + 0.05)) * (1 - sm(part(u, a + 0.13, a + 0.2))); // on regarde dans la chambre
-    return { p, o: 1, mag: u < 0.3 && !tient ? maison.clone().add(V(0.1 * v, -0.5 * v - 0.5 * v * v, -0.25 * v)) : tient ? p.clone().sub(M0).add(maison) : null, mr: u < 0.2 ? [7 * v, 0, 3 * v] : null, voir: u < 0.19 || u > 0.21, choc: 0.9 * bosse(u, 0.07, 0.15) + 1.3 * bosse(u, 0.335, 0.45) + 0.8 * bosse(u, vide ? 0.545 : 9, vide ? 0.65 : 10), tire: Math.max(vide ? sm(part(u, 0.5, 0.545)) * (1 - sm(part(u, 0.55, 0.57))) : 0, 0.32 * sm(part(u, a + 0.04, a + 0.09)) * (1 - sm(part(u, a + 0.13, a + 0.155)))), ouvert: vide && u < 0.52 ? 1 : 0, tour: 0, roule: 0, ...rapproche(serre, puits, coin, bosse(u, 0.06, 0.17)) }; // prettier-ignore
+      A = [-0.035, -0.215, -0.07], // là où le chargeur neuf attend
+      K = [[0, ...G0], [0.04, ...G0], [0.12, -0.17, -0.3, 0.1], [0.15, -0.17, -0.3, 0.1], [0.225, ...A], [0.335, A[0], A[1] + 0.008, A[2]], [0.39, ...en(0, -0.075, 0.012)], [0.425, ...b], [0.46, ...b]]; // prettier-ignore
+    if (vide) K.push([0.545, ...S], [0.585, S[0], S[1], S[2] + 0.045], [0.61, S[0] - 0.02, S[1] - 0.004, S[2] + 0.055], [0.7, ...N]);
+    else K.push([0.6, ...N]);
+    const a = vide ? 0.7 : 0.6,
+      p = trajet([...K, [a + 0.04, ...N], [a + 0.09, N[0], N[1], N[2] + 0.014], [a + 0.13, N[0], N[1], N[2] + 0.014], [a + 0.155, ...N], [0.96, ...G0], [1.01, ...G0]], u), // prettier-ignore
+      serre = sm(part(u, 0, 0.1)) * (1 - sm(part(u, 0.88, 1))), // l'arme près du visage
+      profil = 1 - sm(part(u, 0.45, 0.55)), // de profil, canon en haut à gauche
+      coin = sm(part(u, a - 0.02, a + 0.05)) * (1 - sm(part(u, a + 0.13, a + 0.2))), // on regarde dans la chambre
+      // le coup de poignet : un léger élan, l'arme claque sur le dos, revient
+      claque = (q) => -0.2 * sm(part(q, 0.19, 0.24)) * (1 - sm(part(q, 0.24, 0.27))) + 1.4 * sm(part(q, 0.245, 0.29)) * (1 - sm(part(q, 0.3, 0.37))),
+      fouet = claque(u),
+      sorti = 0.014 * sm(part(u, 0.06, 0.1)), // le verrou est pressé : le vide dépasse
+      v = part(u, 0.282, 0.42),
+      tient = u > 0.135 && u < 0.425,
+      R = new THREE.Euler(0, 0, claque(u - 0.016)), // l'image de l'arme suit d'un souffle
+      r0 = rapproche(serre, 0, coin),
+      g = V(-0.8, 0.46, 0.38).normalize(),
+      h = V(0.53, 0.85, 0).addScaledVector(g, -V(0.53, 0.85, 0).dot(g)).normalize().applyAxisAngle(g, -fouet),
+      L = (x, y) => x.map((q, i) => mix(q, y[i], profil));
+    // la main qui attend ne suit pas le coup de poignet
+    if (tient && u < 0.37) p.applyEuler(R);
+    const neuf = tient ? p.clone().sub(M0.clone().sub(maison).applyEuler(u < 0.37 ? R : new THREE.Euler())) : null;
+    return { p, o: 1, mag: u < 0.42 ? (v > 0 ? maison.clone().add(V(0, -0.05, 0)).add(V(-0.12 * v, -0.42 * v - 0.5 * v * v, -0.95 * v)).applyEuler(R) : maison.clone().add(V(0, -sorti, 0.43 * sorti))) : null, mr: u < 0.42 ? [9 * v, 0, 5 * v] : null, mag2: neuf, mr2: tient ? [0, 0, u < 0.37 ? R.z : 0] : null, voir: true, choc: 1.1 * bosse(u, 0.27, 0.36) + 1.3 * bosse(u, 0.41, 0.52) + 0.8 * bosse(u, vide ? 0.585 : 9, vide ? 0.68 : 10), tire: Math.max(vide ? sm(part(u, 0.545, 0.585)) * (1 - sm(part(u, 0.59, 0.61))) : 0, 0.32 * sm(part(u, a + 0.04, a + 0.09)) * (1 - sm(part(u, a + 0.13, a + 0.155)))), ouvert: vide && u < 0.56 ? 1 : 0, tour: 0, roule: 0, fp: { k: serre, o: L(r0.fp.o, [0.075, -0.045, 0.36]), g: L(r0.fp.g, [g.x, g.y, g.z]), u: L(r0.fp.u, [h.x, h.y, h.z]) }, corps: { k: serre, av: -0.13, ht: mix(0.03, 0.06, profil), lac: mix(r0.corps.lac, 0.75, profil), cant: mix(r0.corps.cant, 0.25, profil) + fouet } }; // prettier-ignore
   },
   /* M4 : bascule sèche, le chargeur vide file ; le neuf claque, puis la paume frappe l'arrêtoir sur le flanc. */
   fusil2(m, u, vide, { G0, trajet, bosse, ceint }, d) {
@@ -123,7 +136,7 @@ export const verrouM40 = (bu) => 0.5 * sm(part(bu, 0.12, 0.3)) * (1 - sm(part(bu
 export const SONS = {
   pistolet2: [['pist_out', 0.04, 0.9, 0.94], ['pist_in', 0.505], ['pist_culasse', 0.735, 1, 0.94]],
   pistolet3: [['pist_out', 0.04, 1, 1.1], ['pist_in', 0.44, 0.8, 1.12], ['pist_in', 0.61, 1, 0.9], ['pist_culasse', 0.72, 0.9, 1.12]],
-  pistolet4: [['coup_vent', 0.0, 0.3, 1.6], ['pist_out', 0.08, 1, 1.08], ['pist_in', 0.35, 1, 0.96], ['pist_culasse', 0.535], ['pist_culasse', 0.77, 0.35, 1.35]],
+  pistolet4: [['pist_out', 0.05, 0.5, 1.3], ['coup_vent', 0.25, 0.7, 1.7], ['pist_out', 0.265, 1, 1.02], ['pist_in', 0.41, 1, 0.96], ['pist_culasse', 0.575], ['pist_culasse', 0.79, 0.35, 1.35]],
   fusil2: [['fus_out', 0.04, 1, 1.06], ['fus_in', 0.42], ['fus_culasse', 0.68, 1, 1.12]],
   fusil3: [['fus_out', 0.04, 0.9, 1], ['fus_in', 0.385], ['pist_in', 0.51, 0.35, 0.8], ['fus_culasse', 0.68, 1, 0.94]],
   pompe2: [['cartouche', 0.37], ['cartouche', 0.44, 0.9, 1.1], ['cartouche', 0.57, 1, 1.06], ['cartouche', 0.64, 0.9, 1.18], ['fus_culasse', 0.83, 1, 0.86]],

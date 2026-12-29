@@ -55,12 +55,14 @@ const glissiere = (K, S, f1, f2) => {
   K.xs('skin', [[0.7, S[0][1]], [w, S[0][1]], [w, 5], [0.7, 5]], 2, 8.2, { bev: 0.05 }); // prettier-ignore
   K.bx('steel', 0.2, 2.6, 5.4, 5.85, 0.3, { x: w - 0.08, bev: 0.05 }); // extracteur
 };
-const chargeur = (K, base) => {
-  K.in('mag');
-  K.ex('steel', [[1.6, 2], [-2, 2], [-4.2, -6.4], [-1, -7.1]], 1.9, { bev: 0.15 }); // prettier-ignore
-  for (const y of [0, -2, -4]) K.pin('gold', 0.3, -1.1 + y * 0.34, y, 1.96);
-  K.la('gold', [[-1.6, 0.42], [0.6, 0.42], [1.4, 0.3], [1.9, 0]], 2.2, { n: 10 });
-  base();
+const chargeur = (K, base, deux) => {
+  for (const n of deux ? ['mag', 'mag2'] : ['mag']) { // deux : le neuf attend dans la main pendant que le vide est encore dans l'arme
+    K.in(n);
+    K.ex('steel', [[1.6, 2], [-2, 2], [-4.2, -6.4], [-1, -7.1]], 1.9, { bev: 0.15 }); // prettier-ignore
+    for (const y of [0, -2, -4]) K.pin('gold', 0.3, -1.1 + y * 0.34, y, 1.96);
+    K.la('gold', [[-1.6, 0.42], [0.6, 0.42], [1.4, 0.3], [1.9, 0]], 2.2, { n: 10 });
+    base();
+  }
   return { muzzle: -0.2, fore: null, my: 0.053, mag0: [-0.05, 0.02], magB: [0, -0.082, 0.035], port: [0.02, 0.066, -0.05], course: 0.043 };
 };
 
@@ -224,7 +226,7 @@ export const REELLES = {
     K.ex('dark', [[7.4, 1.6], [9.4, 1.6], [9.4, 2.6], [7.4, 2.4]], 0.3, { x: -1.42, bev: 0.08 }); // prettier-ignore
     K.pin('dark', 0.5, 2.8, -2.6, 3);
     detente(K, 6.2, 0.5, 'steel');
-    return { ...chargeur(K, () => { K.ex('skin', [[-0.3, -7.1], [-6, -5.9], [-6.3, -6.9], [-6, -7.4], [0.1, -8.6], [0.2, -8.1]], 2.7, { bev: 0.3 }); K.bx('acc', -5, -1.4, -7.55, -7.3, 2.8, { bev: 0.02 }); }) }; // prettier-ignore
+    return { ...chargeur(K, () => { K.ex('skin', [[-0.3, -7.1], [-6, -5.9], [-6.3, -6.9], [-6, -7.4], [0.1, -8.6], [0.2, -8.1]], 2.7, { bev: 0.3 }); K.bx('acc', -5, -1.4, -7.55, -7.3, 2.8, { bev: 0.02 }); }, true) }; // prettier-ignore
   },
   /* M4 moderne : garde-main long et fin percé de fentes, rail d'un bout à l'autre, mires repliables, crosse anguleuse. */
   fusil2(K) {
