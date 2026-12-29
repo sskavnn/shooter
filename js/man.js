@@ -503,7 +503,7 @@ function coverState(m, s, dt, sp) {
 }
 /* Main posée sur l'arme : y le long des doigts, p vers où regarde la paume, tous deux dans le repère de l'arme.
    À gauche la paume est du côté -x de l'os, à droite du côté +x (voir la main dans body.js). */
-const handQ = (S, y, p, gq, q) => {
+export const handQ = (S, y, p, gq, q) => {
   const Y = y.clone().normalize(),
     X = p.clone().addScaledVector(Y, -p.dot(Y)).normalize().multiplyScalar(S === 'L' ? -1 : 1);
   return q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, V().crossVectors(X, Y))).premultiply(gq);
@@ -3971,6 +3971,7 @@ export function poseMan(m, s, dt) {
       else D.maj(PR.R.main, m.levD > 0.02 ? 'ouverte' : PR.R.tir, 0, dt, 1.6, (d) => (m.levD > 0.02 ? sm(m.levD) : d === 1 ? presse : 0), 0.12);
       if (G?.dg) L.maj(...G.dg, dt, 1.2);
       else if (volG || m.levL > 0.02) L.maj(libre, 'ouverte', Math.max(sm(m.levG), sm(m.levL)), dt);
+      else if (FE?.tient && m.guns[FE.tient]) L.maj(prises(m.guns[FE.tient][0].userData.cle).L.main, 'repos', 0, dt, 1.2, null, 0.12); // changement d'arme à l'œil : elle ne la lâche pas
       else if (porteG) L.maj(prises(m.guns[m.lw][0].userData.cle)[FE ? 'L' : 'P'].main, 'repos', 0, dt, 1, null, 0.12);
       else L.maj(libre, PR.L?.main || 'repos', tenue * sm(on), dt, 1.2, null, mix(1, 0.12, tenue * on));
     }
