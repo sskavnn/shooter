@@ -2034,7 +2034,7 @@ export function poseMan(m, s, dt) {
     /* Passement rapide : appel sur un pied, une main posée, le corps presque à l'horizontale au-dessus de l'obstacle.
        La jambe haute reste tendue derrière ; la jambe basse passe dessous, ramène vers l'avant et se pose la première.
        0 à 0,2 appel · 0,2 à 0,6 passage · 0,6 à 1 la foulée repart. */
-    let lie = sm(cl(s.prog, 0, 1) / 0.3) * (1 - sm((cl(s.prog, 0, 1) - 0.52) / 0.36));
+    let lie = sm(cl(s.prog, 0, 1) / 0.3) * (1 - sm((cl(s.prog, 0, 1) - 0.5) / 0.28));
     const D = V(s.dd.x, 0, s.dd.z).normalize(),
       r = V(-D.z, 0, D.x),
       u = cl(s.prog, 0, 1),
@@ -2114,7 +2114,7 @@ export function poseMan(m, s, dt) {
     if (!s.fast && m.vn === 0 && !m.om) {
       /* Enjambée : la main se pose, la jambe gauche monte pliée puis se tend loin devant, le buste reste droit ;
          la droite traîne tendue derrière, passe pliée au dernier moment, et la course repart. */
-      const k = sm(u / 0.22) * (1 - sm((u - 0.6) / 0.34)),
+      const k = sm(u / 0.22) * (1 - sm((u - 0.52) / 0.28)),
         toe = (z, y, x = 0) => D.clone().multiplyScalar(z).add(V(0, y, 0)).addScaledVector(r, x);
       rate = 28;
       lie = 0;
@@ -2130,7 +2130,7 @@ export function poseMan(m, s, dt) {
     if (!s.fast && m.vb && !m.om) {
       /* Variante groupée : la main tape l'obstacle, les deux genoux montent sous le buste et passent droit au-dessus,
          puis une jambe s'ouvre devant pour reprendre la course. */
-      const k = sm(u / 0.24) * (1 - sm((u - 0.56) / 0.36));
+      const k = sm(u / 0.24) * (1 - sm((u - 0.52) / 0.28));
       rate = 28;
       lie = k;
       pel = P3(0.03 * k, mix(0.9, 0.62, k), -0.08 * k);
@@ -2153,7 +2153,7 @@ export function poseMan(m, s, dt) {
             .multiplyScalar(z)
             .add(V(0, y, 0))
             .addScaledVector(r, x),
-        k = sm(u / 0.24) * (1 - sm((u - 0.58) / 0.34));
+        k = sm(u / 0.24) * (1 - sm((u - 0.52) / 0.27));
       rate = 30;
       lie = k;
       if (st === 0) {
@@ -2197,6 +2197,8 @@ export function poseMan(m, s, dt) {
       }
       m.vst = st;
     }
+    // sortie : les deux pieds redescendent sous le corps, le premier cherche le sol, l'autre reste plié derrière
+    const des = sm((u - 0.6) / 0.24);
     look = D.clone();
     if (s.combat) {
       const h = V(aim.x, 0, aim.z).normalize();
@@ -2211,20 +2213,20 @@ export function poseMan(m, s, dt) {
       const A = fwd(s.aimYaw),
         ra = rgt(s.aimYaw),
         B = sm((Math.abs(rv) - 1.95) / 0.5),
-        k = sm(u / 0.24) * (1 - sm((u - 0.58) / 0.34)),
+        k = sm(u / 0.24) * (1 - sm((u - 0.52) / 0.27)),
         Pa = (x, y, z) => V(0, y, 0).addScaledVector(A, x).addScaledVector(D, z), // x vers la cible, z dans le sens du passage
         Pb = (x, y, z) => V(0, y, 0).addScaledVector(ra, x).addScaledVector(D, z),
         L = (a, b) => a.lerp(b, B),
-        lead = path([[0, 0.04, 0.04, 0.05], [0.22, 0.06, 0.5, 0.48], [0.46, 0.06, 0.44, 0.74], [0.74, 0.03, 0.14, 0.6], [1, 0, 0.03, 0.3]], Pa), // prettier-ignore
-        trail = path([[0, 0.02, 0.04, -0.42], [0.22, 0.12, 0.3, -0.56], [0.46, 0.2, 0.5, -0.26], [0.74, 0.14, 0.42, 0], [1, 0.03, 0.24, -0.2]], Pa), // prettier-ignore
-        bL = path([[0, -0.1, 0.04, -0.32], [0.24, -0.11, 0.44, -0.56], [0.5, -0.11, 0.5, -0.46], [0.76, -0.1, 0.28, 0.08], [1, -0.1, 0.03, 0.36]], Pb), // prettier-ignore
-        bR = path([[0, 0.1, 0.04, -0.1], [0.24, 0.13, 0.5, -0.5], [0.5, 0.13, 0.58, -0.62], [0.76, 0.12, 0.42, -0.36], [1, 0.1, 0.2, -0.12]], Pb), // prettier-ignore
+        lead = path([[0, 0.04, 0.04, 0.05], [0.2, 0.06, 0.5, 0.46], [0.42, 0.06, 0.44, 0.76], [0.62, 0.04, 0.16, 0.66], [0.8, 0.02, 0.02, 0.44], [1, 0, 0.0, 0.32]], Pa), // prettier-ignore
+        trail = path([[0, 0.02, 0.04, -0.42], [0.2, 0.1, 0.26, -0.66], [0.42, 0.22, 0.48, -0.42], [0.62, 0.22, 0.44, -0.06], [0.8, 0.12, 0.28, -0.12], [1, 0.03, 0.2, -0.24]], Pa), // prettier-ignore
+        bL = path([[0, -0.1, 0.04, -0.32], [0.24, -0.13, 0.36, -0.5], [0.46, -0.13, 0.4, -0.34], [0.66, -0.11, 0.16, 0.12], [0.82, -0.1, 0.03, 0.4], [1, -0.1, 0.0, 0.4]], Pb), // prettier-ignore
+        bR = path([[0, 0.1, 0.04, -0.1], [0.24, 0.17, 0.34, -0.6], [0.46, 0.18, 0.46, -0.72], [0.66, 0.15, 0.36, -0.5], [0.82, 0.12, 0.22, -0.26], [1, 0.1, 0.16, -0.16]], Pb), // prettier-ignore
         toA = (y) => A.clone().add(V(0, y, 0)),
         left = rv > 0; // sens du passage, vu par le personnage
       rate = 26;
-      pel = L(Pa(0, mix(0.9, 0.56, k), -0.02 * k), Pa(0, mix(0.9, 0.42, k), 0.06 * k));
-      pelUp = L(UP.clone().addScaledVector(D, 0.1 - 0.5 * k), UP.clone().addScaledVector(A, -0.28 * k));
-      chU = L(UP.clone().addScaledVector(D, 0.14 - 0.46 * k).addScaledVector(A, 0.22 * k), UP.clone().addScaledVector(A, 0.1 + 0.46 * k)); // prettier-ignore
+      pel = L(Pa(0.04 * k, mix(0.9, 0.55, k), -0.06 * k), Pa(0, mix(0.9, 0.5, k), 0.1 * k));
+      pelUp = L(UP.clone().addScaledVector(D, 0.1 - 0.62 * k), UP.clone().addScaledVector(A, -0.5 * k));
+      chU = L(UP.clone().addScaledVector(D, 0.16 - 0.5 * k).addScaledVector(A, 0.24 * k), UP.clone().addScaledVector(A, 0.12 + 0.1 * k)); // prettier-ignore
       hipF = L(A.clone().addScaledVector(D, 0.45), A.clone());
       chF = fwd(s.aimYaw - (m.short ? 0.14 : 0.42) * sh);
       ftL = [L(left ? lead.clone() : trail.clone(), bL), L(left ? toA(0.2 * k).addScaledVector(D, 0.7) : toA(-0.5 * k), toA(0.55 * k))]; // prettier-ignore
@@ -2232,9 +2234,24 @@ export function poseMan(m, s, dt) {
       kL = L(toA(0.7).addScaledVector(D, left ? 0.5 : 0), toA(0.9));
       kR = L(toA(0.7).addScaledVector(D, left ? 0 : 0.5), toA(0.9));
       look = aim.clone();
-    } else if (s.plant && !(s.fast && (m.short || m.vst === 2))) {
-      lp = V(s.plant.x - p.x, s.plant.y - p.y + 0.045, s.plant.z - p.z).addScaledVector(r, -0.3);
-      lpk = sm((u - 0.06) / 0.2) * (1 - sm((u - 0.56) / 0.18)); // la main arrive et repart en douceur
+    }
+    if (s.plant && !(m.om ? s.combat : s.fast && m.short)) {
+      /* La main se pose à plat sur l'arête, y reste tant que l'épaule est à portée, puis s'ouvre pour l'équilibre pendant
+         la descente : elle ne traîne jamais derrière l'obstacle. De côté : devant soi, sur l'arête. En arrière : près de la hanche. */
+      const H = V(s.plant.x - p.x, s.plant.y - p.y + 0.045, s.plant.z - p.z),
+        A = fwd(s.aimYaw),
+        ra = rgt(s.aimYaw),
+        back = m.om ? sm((Math.abs(rv) - 1.95) / 0.5) : 0;
+      if (m.om) H.addScaledVector(A, 0.3 * (1 - back)).addScaledVector(ra, -0.34 * back);
+      else H.addScaledVector(r, m.vst === 2 && s.fast ? -0.26 : -0.3);
+      const eq = m.om ? pel.clone().addScaledVector(ra, -0.5).addScaledVector(A, 0.16).add(V(0, 0.3, 0)) : pel.clone().addScaledVector(r, -0.5).addScaledVector(D, 0.08).add(V(0, 0.32, 0)),
+        quit = sm((u - 0.5) / 0.16);
+      lp = H.lerp(eq, quit);
+      lpk = sm((u - 0.05) / 0.17) * (1 - sm((u - (m.om ? 0.66 : 0.8)) / 0.18));
+    }
+    if (des > 0) {
+      const base = pel.y - 0.93; // jambe presque tendue sous le bassin
+      ftL[0].y = mix(ftL[0].y, Math.max(base, -0.06), des * (m.om && rv < 0 && Math.abs(rv) < 2.1 ? 0 : 0.85));
     }
     if (m.lt === 0 || !s.plant) m.win = !!s.plant && lintel(s.plant.x, s.plant.y, s.plant.z);
     if (m.win && !m.om) {
