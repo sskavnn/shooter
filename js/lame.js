@@ -212,14 +212,19 @@ function flou(g, u, n, a, dt) {
   F.m.visible = vu > 0.01;
   F.m.geometry.attributes.position.needsUpdate = F.m.geometry.attributes.a.needsUpdate = true;
 }
-const HAUT = V(0, S, -C);
+const HAUT = V(0, S, -C),
+  PINCE = V(0.031, 0.096, -0.031);
 export function anime(g, u, n, a, os = null, dt = 0) {
   if (os) {
     const [A, H] = ANCRE[n];
     g.position.copy(H);
     if (a.glis) (g.position.y += 0.03 * a.glis, (g.position.z += 0.016 * a.glis)); // le papillon roule vers le bout des doigts
-    g.position.x += 0.013 * (a.hors || 0); // en moulinet, elle quitte la paume juste assez pour tourner devant
+    if (n === 2) g.position.x += 0.013 * (a.hors || 0); // le papillon quitte la paume juste assez pour tourner devant
+    if (a.pousse) g.position.z -= 0.013 * a.pousse; // tenu à l'endroit, la garde laisse sa place au pouce
+    if (a.ecarte) g.position.x += 0.075 * a.ecarte; // lancée, l'arme tourne devant la paume ouverte, sans jamais la croiser
     g.position.applyQuaternion(os.quaternion).add(os.position).sub(_c.copy(A).applyQuaternion(g.quaternion));
+    // en moulinet, le manche glisse entre le pouce et l'index, et c'est là qu'il tourne
+    if (n !== 2 && a.hors) g.position.lerp(_x.copy(PINCE).applyQuaternion(os.quaternion).add(os.position).sub(_c.copy(PIV[n]).applyQuaternion(g.quaternion)), sm(a.hors));
   }
   if (u.lumF !== u.fin) ((u.lumF = u.fin), (u.lum = null), u.flou?.teint(g));
   u.lum ||= (() => { const s = new Set(); g.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.emissiveIntensity > 0.5 && m.emissive?.getHex()) s.add(m); }); return [...s].map((m) => [m, m.emissiveIntensity]); })(); // prettier-ignore
@@ -383,9 +388,9 @@ const VUES = [
   /* griffe : l'index devant soi, elle tourne face aux yeux, passe en hélice au-dessus de la main, puis la paume se montre ;
      refermée d'un coup sec et présentée, lame en bas ; rouverte, lancée, reprise à l'index, rendue à l'envers */
   (r) => [[0, r], [0.24, TOURNE], [0.52, TOURNE2], [0.82, HELICE[0]], [1.08, HELICE[1]], [1.34, MONTRE[0]], [1.56, MONTRE[1]], [2.06, MONTRE[2]], [2.42, CUEILLE[0]], [2.6, CUEILLE[1]], [2.82, CUEILLE[2]], [3.04, CUEILLE[3]], [3.18, CUEILLE[4]], [3.44, TOURNE2], [3.74, inverse([0.07, -0.18, 0.42], [0.86, 0, 0.5], 0.9)], [4.2, r]],
-  /* papillon : le poignet ne cesse de tourner, paume, tranche, dos de la main, puis paume encore pour le lancer ;
-     il s'enfonce avant de lancer, attend ouvert, et amortit la prise */
-  (r) => [[0, r], [0.15, TRANCHE[0]], [0.42, PAUME[0]], [0.7, TRANCHE[1]], [0.98, DOSM[0]], [1.28, DOSM[1]], [1.52, TRANCHE[2]], [1.76, PAUME[1]], [1.9, PAUME[2]], [2.12, PAUME[3]], [2.34, PAUME[4]], [2.48, PAUME[5]], [2.95, PAUME[6]], [3.14, TRANCHE[3]], [3.38, TRANCHE[4]], [3.66, DOSM[2]], [3.98, pose([0.2, -0.185, 0.43], [-0.66, 0.6, 0.44], [-0.6, -0.74, 0.3])], [4.4, r]],
+  /* papillon : paume vers soi, le poignet accompagne chaque claquement ; il se retourne, dos de la main ; revient paume ouverte
+     pour le lancer, s'enfonce avant, amortit après ; la lame s'incline d'un plat à l'autre, puis tout rentre en garde */
+  (r) => [[0, r], [0.2, PAUME[0]], [0.46, PAUME[1]], [0.72, PAUME[6]], [0.94, TRANCHE[1]], [1.14, DOSM[0]], [1.4, DOSM[1]], [1.62, DOSM[0]], [1.8, TRANCHE[2]], [2.0, PAUME[3]], [2.12, PAUME[2]], [2.36, PAUME[3]], [2.6, PAUME[4]], [2.72, PAUME[5]], [2.96, PAUME[6]], [3.2, TRANCHE[3]], [3.42, TRANCHE[4]], [3.68, DOSM[2]], [3.98, pose([0.2, -0.185, 0.43], [-0.66, 0.6, 0.44], [-0.6, -0.74, 0.3])], [4.4, r]],
   /* éventail : montré de face, il se referme d'un coup sec, tourne fermé entre les doigts, puis part en l'air en s'ouvrant ;
      repris, il passe devant le visage et retombe à plat */
   (r) => [[0, r], [0.34, FACE[0]], [0.74, FACE[1]], [1.14, FACE[2]], [1.36, FACE[3]], [1.62, FACE[4]], [2.0, FACE[5]], [2.24, FACE[6]], [2.4, FACE[7]], [2.86, FACE[8]], [3.02, FACE[9]], [3.34, FACE[10]], [3.62, FACE[11]], [4.2, r]],
@@ -493,69 +498,49 @@ const vif_ = (t, a, d) => 1 - (1 - cl((t - a) / d)) ** 2.4, // part d'un coup de
       x = cl((t - a) / h);
     return (2 * x ** 3 - 3 * x * x + 1) * A + (x ** 3 - 2 * x * x + x) * h * m(i) + (3 * x * x - 2 * x ** 3) * B + (x ** 3 - x * x) * h * m(i + 1);
   };
-export const CLACS = [[0.9, 1.36, 3.93], [1.42, 3.04, 3.6], [0.44, 1.9, 2.4, 3.07, 3.19, 3.36, 3.47, 3.66, 3.8], [0.2, 1.27, 2.92]];
-/* L'inspection du papillon, en quatre temps qui se fondent :
-   le couteau s'ouvre en étoile et tourne au bout des doigts pendant que la main montre sa paume puis son dos ;
-   il est lancé, tourne seul en l'air, rattrapé ouvert ; tenu un instant ; claqué, fouetté, rendu au poing. */
-const LANCER = [1.9, 0.48], // départ, temps en l'air
-  ETOILE = [TAU / 3, TAU / 6], // manche et lame à 120° l'un de l'autre
-  // chaque doigt sent passer les trois branches : il s'efface devant elles, puis se recourbe
-  DZ = [0, -3.1, -1.05, 1, 2.95],
-  efface = (b, i) => {
-    const D = 180 / Math.PI,
-      dz = DZ[i] + 4.6 - 1.6 * b.glis,
-      dy = 11.2 - 7.3 - 3 * b.glis,
-      v = Math.atan2(dy, dz) * D;
-    if (b.air > 0.02) return 0.55;
-    let w = Math.exp(-(dz * dz + dy * dy) / 6);
-    for (const a of [b.tour * D - 18, (b.tour + b.man) * D - 18, (b.tour + b.lam) * D + 162]) {
-      const d = ((((a - v) % 360) + 540) % 360) - 180;
-      w = Math.max(w, Math.exp(-((d / 34) ** 2)));
-    }
-    return 1 - w;
-  };
+export const CLACS = [[0.92, 1.36, 3.94], [1.42, 3.04, 3.6], [0.36, 0.54, 0.73, 0.9, 1.1, 1.28, 1.47, 1.64, 1.86, 2.04, 2.63, 3.42, 3.57, 3.73, 3.87], [0.2, 1.27, 1.8, 2.87]];
+/* L'inspection du papillon : le manche fixe ne quitte pas la main, tout le reste claque autour.
+   Un aller-retour paume vers soi, un second du dos de la main ; il se referme, part en l'air fermé, s'ouvre en tournant,
+   retombe ouvert ; on regarde la lame, et un dernier aller-retour, plus sec. */
+const JET2 = [2.12, 0.5], // départ, temps en l'air
+  CADENCE = 1.45;
 const papillonInsp = (t) => {
-  const b = { tour: 0, man: 0, lam: 0, roul: 0, vol: 0, main: 'vol', hors: 0, glis: 0, air: 0 },
-    [l0, l1] = LANCER,
-    fin = l0 + l1;
-  // cinq tours d'une traite, le dernier et demi en l'air
-  b.tour = -TAU * file(t, [[0.1, 0], [0.48, 1], [0.98, 2.05], [1.48, 3.02], [l0, 3.55], [fin, 5], [fin + 0.1, 5]]); // prettier-ignore
-  // les branches s'écartent par l'élan et respirent : jamais deux au même pas
-  const e = sm((t - 0.2) / 0.24) * (1 - sm((t - fin + 0.12) / 0.16)),
-    s = Math.sin((t - 0.4) * 7.5) * e;
-  b.man = ETOILE[0] * e + 0.55 * s;
-  b.lam = ETOILE[1] * e - 0.4 * s;
-  // rattrapé en V
-  if (t > fin - 0.12 && t < 2.98) b.man += 0.95 * vif_(t, fin - 0.1, 0.12) + 0.2 * rebond(t, fin);
-  // double claquement : fermé, rouvert ; puis le manche fouette une dernière fois
-  else if (t >= 2.98) {
-    const m1 = vif_(t, 2.98, 0.09), f1 = vif_(t, 3.08, 0.11), f2 = vif_(t, 3.25, 0.11), m2 = vif_(t, 3.37, 0.1); // prettier-ignore
-    b.man = 0.95 + (Math.PI - 0.95) * m1 - Math.PI * (f1 - f2 + m2) + Math.PI * (vif_(t, 3.55, 0.11) - vif_(t, 3.69, 0.11));
-    b.lam = -Math.PI * (f1 - f2);
+  const [d, l] = JET2,
+    x = cl((t - d) / l),
+    zero = { man: 0, lam: 0, roul: 0, vol: 0 };
+  if (t < 0.94) return battement((t - 0.22) * CADENCE);
+  if (t < 1.7) return battement((t - 0.96) * CADENCE);
+  if (t < d) return battement(Math.min(0.5, (t - 1.72) * CADENCE));
+  if (t < d + l) {
+    const f2 = sm((x - 0.12) / 0.42),
+      m2 = sm((x - 0.5) / 0.38);
+    return { man: Math.PI * (f2 - m2), lam: -Math.PI * (1 - f2), roul: 0, vol: 1, tour: -2 * TAU * x };
   }
-  const T = sm((t - 0.05) / 0.07) * (1 - sm((t - fin + 0.03) / 0.06));
-  b.glis = 1.7 * sm((t - 0.3) / 0.4) * (1 - sm((t - 1.35) / 0.35)) + 0.7 * bos(t, 1.5, 0.45);
-  b.air = 0.2 * 4 * cl((t - l0) / l1) * (1 - cl((t - l0) / l1));
-  b.main = T > 0.5 ? 'volte' : 'vol';
-  b.vol = sm((t - 0.03) / 0.07) * (1 - sm((t - 3.8) / 0.08));
-  b.hors = 0.35 * b.vol + 0.75 * T;
-  return b;
+  if (t < 3.24) return zero;
+  return battement((t - 3.3) * 1.75);
 };
 // quand rien ne se passe, la main se délasse de temps en temps : un tour de poignet, les doigts se replacent
 const AISE = 6.4;
 export function vie(m, eq, insp, vif, run = 0, coup = -1, n = 0, da = 0) {
   const T = 't' + m, // la prise propre à cette arme
-    a = { roul: 0, orb: 0, orbK: 0, tour: 0, lam: 0, man: 0, ouvre: 0.5, libre: 0, hors: 0, eclat: 0, P: null, k: 0, d: [T, T, 0], vague: null, viv: 1, g: ['repos', 'ouverte', 0], lh: G0 },
+    a = { roul: 0, orb: 0, orbK: 0, tour: 0, lam: 0, man: 0, ouvre: 0.5, libre: 0, hors: 0, ecarte: 0, pousse: 0, eclat: 0, P: null, k: 0, d: [T, T, 0], vague: null, viv: 1, g: ['repos', 'ouverte', 0], lh: G0 },
     s = cl(eq / SORTIE),
     t = insp,
     bat = (b) => ((a.man = b.man), (a.lam = b.lam), (a.tour = b.tour || 0), (a.roul += b.roul), (a.hors = b.hors ?? 0.35 * b.vol), (a.glis = b.glis || 0), (a.air = b.air || 0), (a.d = [T, b.main || 'vol', b.vol]), b.glis != null && b.vol > 0.9 && ((a.d = [b.main, 'panier', 0]), (a.vague = (i) => (i ? efface(b, i) : 0))), (a.viv = 1 + 1.4 * b.vol)),
-    // moulinet : la main s'ouvre à plat avant que l'arme ne tourne, et se referme juste après
-    volte = (k) => ((a.hors = k), (a.d = [T, 'volte', k]), (a.viv = 1 + 0.8 * k)),
+    /* un vrai lancer, de d à d + l : la main s'ouvre, l'arme file devant la paume, monte de h, et la main se referme dessus */
+    jet = (d, l, h) => {
+      const x = cl((t - d) / l),
+        k = sm((t - d + 0.03) / 0.09) * (1 - sm((t - d - l + 0.08) / 0.1));
+      a.air = h * 4 * x * (1 - x);
+      if (t > d - 0.07 && t < d + l + 0.06) ((a.ecarte = k), (a.d = [T, 'ouverte', sm((t - d + 0.07) / 0.09) * (1 - sm((t - d - l + 0.05) / 0.08))]), (a.vague = null), (a.viv = 2.4));
+    },
     // la griffe passe du poing à l'index tendu : les autres doigts s'ouvrent, puis se replient
     glisse = (k) => ((a.libre = k), (a.d = k > 0.02 && k < 0.55 ? [T, 'ouverte', 1] : [T, 'axe', k >= 0.55 ? 1 : 0]), (a.viv = 1.5));
   if (m === 0) {
     a.tour = -TAU * (1 - freine(s)); // sortie à l'endroit, elle se retourne dans la main
-    volte(1 - sm((s - 0.5) / 0.3));
+    a.ecarte = 1 - sm((s - 0.5) / 0.25);
+    a.d = [T, 'ouverte', a.ecarte];
+    a.viv = 2.4;
   } else if (m === 1) {
     a.tour = -2 * TAU * (1 - freine(s));
     if (s < 1) glisse(1 - sm((s - 0.55) / 0.3));
@@ -584,8 +569,10 @@ export function vie(m, eq, insp, vif, run = 0, coup = -1, n = 0, da = 0) {
     a.k = 1;
     a.lh = melG(G0, GBAS, sm(t / 0.4) * (1 - sm((t - DUREE[m] + 0.45) / 0.45)));
     if (m === 0) {
-      a.tour = -1.5 * TAU * (sm((t - 0.3) / 0.58) + sm((t - 3.32) / 0.62));
-      volte(Math.max(sm((t - 0.16) / 0.14) * (1 - sm((t - 0.84) / 0.13)), sm((t - 3.18) / 0.14) * (1 - sm((t - 3.88) / 0.13))));
+      // un tour et demi en l'air : il quitte la main à l'envers et y retombe à l'endroit ; pareil pour le retour
+      a.tour = -1.5 * TAU * (cl((t - 0.4) / 0.5) + cl((t - 3.42) / 0.5));
+      a.pousse = sm((t - 0.55) / 0.2) * (1 - sm((t - 3.57) / 0.2));
+      t < 2 ? jet(0.4, 0.5, 0.17) : jet(3.42, 0.5, 0.17);
       // la gauche arrive par dessous, paume vers le ciel, reçoit la lame et file jusqu'à la pointe
       const k = sm((t - 0.85) / 0.45) * (1 - sm((t - 2.8) / 0.3)),
         P = courbe([[1.35, COUCHE[0]], [1.9, COUCHE[1]], [2.6, COUCHE[2]], [3.05, COUCHE[3]]], cl(t, 1.35, 3.05), cl(t, 1.35, 3.05)), // prettier-ignore
@@ -594,8 +581,8 @@ export function vie(m, eq, insp, vif, run = 0, coup = -1, n = 0, da = 0) {
         l = mixn(0.2, 0.56, sm((t - 1.4) / 1.35)),
         yL = y.clone().add(V(0.28, 0.1, 0)).normalize(),
         pose = 0.1 * (1 - k); // elle arrive et repart par dessous, sans croiser la lame
-      a.lh = melG(a.lh, { o: P.o.clone().addScaledVector(P.b, l).addScaledVector(pal, 0.057 + pose).addScaledVector(yL, -0.078), y: yL, p: pal.clone().negate() }, k);
-      a.g = ['repos', 'berce', k];
+      a.lh = melG(a.lh, { o: P.o.clone().addScaledVector(P.b, l).addScaledVector(pal, 0.07 + pose).addScaledVector(yL, -0.078), y: yL, p: pal.clone().negate() }, k);
+      a.g = ['repos', 'volte', k];
       a.eclat = bos(t, 1.35, 1.6);
       if (t > 1.5 && t < 2.9) ((a.d = [T, 'ouverte', 0]), (a.vague = (i) => (i ? 0.35 * bos(t, 1.9 + (4 - i) * 0.1, 0.35) : 0)));
     } else if (m === 1) {
@@ -608,14 +595,15 @@ export function vie(m, eq, insp, vif, run = 0, coup = -1, n = 0, da = 0) {
       // présentée, les doigts se resserrent l'un après l'autre
       if (t > 1.5 && t < 2.2) ((a.d = [T, 'ouverte', 0]), (a.vague = (i) => (i > 1 ? 0.35 * bos(t, 1.6 + (4 - i) * 0.1, 0.3) : 0)));
     } else if (m === 2) {
-      if (t < 3.9) bat(papillonInsp(t));
+      if (t < 3.96) bat(papillonInsp(t));
+      jet(...JET2, 0.2);
+      // ouvert, on le regarde : les doigts se replacent un à un
+      if (t > 2.72 && t < 3.24) ((a.d = [T, 'ouverte', 0]), (a.vague = (i) => (i > 1 ? 0.3 * bos(t, 2.74 + (4 - i) * 0.09, 0.28) : 0)));
     } else {
       // un coup sec pour ouvrir, un autre pour fermer ; il se rouvre en l'air, emporté par sa vitesse
       a.ouvre = file(t, [[0, 0.58], [0.1, 0.5], [0.24, 1], [1.16, 1], [1.28, 0.02], [2.36, 0.02], [2.58, 1], [3.5, 1], [4.2, 0.58]]);
-      a.tour = -TAU * file(t, [[1.3, 0], [1.46, 0.35], [1.98, 1.9], [2.14, 2], [2.32, 2], [2.46, 2.45], [2.84, 3.9], [2.94, 4]]);
-      volte(Math.max(sm((t - 1.26) / 0.14) * (1 - sm((t - 2.02) / 0.12)), sm((t - 2.28) / 0.1) * (1 - sm((t - 2.82) / 0.1))));
-      const x = cl((t - 2.34) / 0.5);
-      a.air = 0.17 * 4 * x * (1 - x);
+      a.tour = -TAU * (cl((t - 1.36) / 0.42) + 2 * cl((t - 2.34) / 0.5));
+      t < 2 ? jet(1.36, 0.42, 0.1) : jet(2.34, 0.5, 0.17);
       a.eclat = bos(t, 2.4, 0.9);
       // la gauche s'écarte, puis accompagne la reprise
       a.g = ['repos', 'ouverte', sm((t - 2.1) / 0.3) * (1 - sm((t - 3.1) / 0.4))];
@@ -629,7 +617,7 @@ export function vie(m, eq, insp, vif, run = 0, coup = -1, n = 0, da = 0) {
     // elle frappe en plein tour : tout se remet en place par le plus court
     const r = 1 - vif;
     a.tour = (a.tour - TAU * Math.round(a.tour / TAU)) * r;
-    for (const k of ['libre', 'lam', 'man', 'k', 'hors', 'eclat', 'glis', 'air']) a[k] = (a[k] || 0) * r;
+    for (const k of ['libre', 'lam', 'man', 'k', 'hors', 'eclat', 'glis', 'air', 'ecarte', 'pousse']) a[k] = (a[k] || 0) * r;
     a.ouvre = mixn(a.ouvre, 1, vif);
     if (vif > 0.5) ((a.d = [T, T, 0]), (a.vague = null));
   }

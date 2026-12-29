@@ -1,8 +1,8 @@
 /* Affichage de jeu. Trois principes :
-   - ce qui se joue à la seconde (ralenti, dernières balles, rechargement, coup reçu) est autour du viseur ;
-   - ce qu'on consulte (vie, adrénaline, armes) est dans les deux coins du bas, lisible d'un coup d'œil, sans texte ;
+   - ce qui se joue à la seconde (adrénaline, balles, ralenti, rechargement, coup reçu) est autour du viseur ;
+   - ce qu'on consulte (vie, armes) est dans les deux coins du bas, lisible d'un coup d'œil ;
    - un message n'apparaît que s'il demande une action.
-   L'adrénaline se lit en bulles : une bulle pleine paie un shootdodge, deux paient le ralenti à la demande. */
+   L'adrénaline se lit en boules : une boule pleine paie un shootdodge, deux paient le ralenti à la demande. */
 const NS = 'http://www.w3.org/2000/svg';
 const el = (t, c, x) => {
   const e = document.createElement(t);
@@ -44,24 +44,15 @@ export function createHud($, { key, weapons, arme }) {
   const sty = (e, p, v) => set(e, 's' + p, v) && e.style.setProperty(p, v);
   const hide = (e, on) => set(e, 'h', !!on) && (e.hidden = !!on);
 
-  // ---------- bas gauche : vie, élan, adrénaline ----------
+  // ---------- bas gauche : vie, élan ----------
   const vit = $('#vit'),
     hpN = el('b', 'hpn', '100'),
     hpB = el('div', 'hpb'),
     ghost = el('i', 'gh'),
     fill = el('i', 'fi'),
-    flow = el('i', 'fw'),
-    bub = el('div', 'bub'),
-    B = [0, 1, 2, 3].map(() => {
-      const b = el('i');
-      b.append(el('s'));
-      bub.append(b);
-      return b;
-    });
+    flow = el('i', 'fw');
   hpB.append(ghost, fill);
-  const line = el('div', 'hpl');
-  line.append(hpN, hpB);
-  vit.replaceChildren(flow, line, bub);
+  vit.replaceChildren(hpN, hpB, flow);
   vit.setAttribute('role', 'img');
   let gh = 100,
     ghT = 0,
@@ -79,15 +70,15 @@ export function createHud($, { key, weapons, arme }) {
     sty(fill, 'width', hp.toFixed(1) + '%');
     sty(ghost, 'width', gh.toFixed(1) + '%');
     cls(vit, 'low', hp < 35);
-    sty(flow, 'width', (fl * 100).toFixed(0) + '%');
-    hide(bub, !on);
+    sty(flow, 'transform', `scaleX(${fl.toFixed(2)})`);
+    cls(adrG, 'off', !on);
     if (on)
       B.forEach((b, i) => {
         const u = Math.max(0, Math.min(1, adr / 25 - i));
-        sty(b, '--u', u.toFixed(2));
-        if (set(b, 'full', u >= 1)) {
-          b.classList.toggle('full', u >= 1);
-          if (u >= 1) pop(b, 'pop');
+        if (set(b.f, 'r', (u * 8).toFixed(1))) b.f.setAttribute('r', (u * 8).toFixed(1));
+        if (set(b.g, 'full', u >= 1)) {
+          b.g.classList.toggle('full', u >= 1);
+          if (u >= 1) pop(b.g, 'pop');
         }
       });
     calmT = hp < 99 || adr < 99.5 ? 0 : calmT + dt;
@@ -99,28 +90,24 @@ export function createHud($, { key, weapons, arme }) {
     e.classList.add(c);
   };
 
-  // ---------- bas droite : armes ----------
+  // ---------- bas droite : les armes portées, celle en main en grand ----------
   const am = $('#ammo'),
-    main = el('div', 'mainw'),
-    sil = el('i', 'sil'),
-    n = el('b', 'cnt', '30'),
-    cap = el('span', 'cap'),
-    tick = el('div', 'tick'),
-    rest = el('div', 'rest'),
     name = el('div', 'wname'),
+    slots = el('div', 'slots'),
     R = [0, 1, 2].map(() => {
       const r = el('div'),
         k = el('kbd'),
-        s = el('i', 'sil'),
-        c = el('b');
-      r.append(k, s, c);
-      rest.append(r);
-      return { r, k, s, c };
+        s = el('i', 'sil');
+      r.append(k, s);
+      slots.append(r);
+      return { r, k, s };
     });
-  const num = el('div', 'num');
-  num.append(n, cap);
-  main.append(sil, num);
-  am.replaceChildren(rest, name, main, tick);
+  am.replaceChildren(name, slots);
+  // les balles restantes, en petit sous l'adrénaline
+  const bal = $('#bal'),
+    n = el('b', '', '30'),
+    cap = el('span');
+  bal.replaceChildren(n, cap);
   const mask = {}; // silhouettes dessinées à partir des vrais modèles
   H.sil = (id, url) => {
     mask[id] = url;
@@ -130,87 +117,73 @@ export function createHud($, { key, weapons, arme }) {
     if (!set(e, 'g', id)) return;
     e.dataset.g = id;
     if (mask[id]) e.style.setProperty('--m', `url(${mask[id]})`);
+    else e.style.removeProperty('--m');
   };
   let nameT = 0,
-    curW = null,
-    lastN = -1;
-  H.arm = ({ kit, w, ammo, rel, dt, dash = null, lame = '' }) => {
+    curW = null;
+  H.arm = ({ kit, w, ammo, rel, dt, dash = null, lame = '', on = true }) => {
     const W = (arme || ((i) => weapons[i]))(w),
-      a = ammo[w];
+      a = ammo[w],
+      enLame = dash != null;
     if (W !== curW) {
       curW = W;
       nameT = 1.8;
-      gun(sil, W.ico || W.id);
       txt(name, W.name);
-      txt(cap, W.single || W.lame ? '' : String(W.mag));
-      pop(main, 'swp');
-      tick.replaceChildren(...Array.from({ length: W.mag }, () => el('i')));
-      tick.className = 'tick ' + W.id;
-      lastN = -1;
     }
     nameT -= dt;
     cls(name, 'v', nameT > 0);
-    if (dash == null) txt(n, rel > 0 ? '–' : String(a));
-    cls(am, 'lame', dash != null);
-    if (dash != null) {
-      txt(n, dash > 0 ? fr1(dash * 3) : 'Dash');
-      if (tick.children[0]) ((tick.children[0].className = 'f1'), (tick.children[0].style.cssText = `max-width:none;transform-origin:right;transform:scaleX(${Math.max(0.02, 1 - dash)})`));
-    }
-    if (dash == null) cls(am, 'dry', rel <= 0 && a <= Math.max(1, W.mag * 0.25) && !W.single);
-    cls(am, 'rel', rel > 0);
-    const shown = rel > 0 ? Math.floor((1 - rel) * W.mag) : a;
-    if (dash == null && shown !== lastN) {
-      lastN = shown;
-      for (let i = 0; i < tick.children.length; i++) tick.children[i].className = i < shown ? 'f1' : '';
-    }
-    // la lame prend la place de la deuxième arme longue
-    if (R[2].lame !== lame) {
-      R[2].lame = lame;
-      txt(R[2].k, key('Digit3'));
-      if (lame) (gun(R[2].s, lame), txt(R[2].c, ''), cls(R[2].r, 'z', false));
-    }
-    if (lame) cls(R[2].r, 'a', dash != null);
-    kit.forEach((q, i) => {
-      const o = R[i];
-      gun(o.s, weapons[q].id);
+    hide(bal, !on);
+    txt(n, enLame ? (dash > 0 ? fr1(dash * 3) : 'Dash') : rel > 0 ? '–' : String(a));
+    txt(cap, enLame || W.single || W.lame ? '' : ' / ' + W.mag);
+    cls(bal, 'dry', !enLame && rel <= 0 && a <= Math.max(1, W.mag * 0.25) && !(W.single && a > 0));
+    R.forEach((o, i) => {
+      // la lame prend la place de la deuxième arme longue
+      const estLame = lame && i === 2,
+        q = kit[i],
+        tenue = estLame ? enLame : q === w && !enLame;
+      hide(o.r, !estLame && q == null);
+      if (!estLame && q == null) return;
+      gun(o.s, estLame ? lame : tenue ? W.ico || W.id : weapons[q].id);
       txt(o.k, key('Digit' + (i + 1)));
-      txt(o.c, String(ammo[q]));
-      cls(o.r, 'a', q === w && !(dash != null && i === 0));
-      cls(o.r, 'z', ammo[q] <= 0);
+      cls(o.r, 'a', tenue);
+      cls(o.r, 'z', !estLame && ammo[q] <= 0);
     });
   };
 
   // ---------- autour du viseur ----------
   const ret = svg('svg', { id: 'ret', viewBox: '-240 -240 480 480', 'aria-hidden': 'true' });
   $('#cross').after(ret);
-  const RB = 58,
-    tr = svg('path', { d: arc(RB, 222, 318), class: 'tr' }, ret),
-    bt = svg('path', { d: arc(RB, 222, 318), class: 'bt', pathLength: 100, 'stroke-dasharray': '100 200' }, ret),
-    hits = [0, 1, 2, 3].map(() => ({ e: svg('path', { class: 'hit' }, ret), t: 0, a: 0 })),
-    few = el('b', '', '');
-  few.id = 'few';
-  ret.after(few);
+  // quatre boules d'adrénaline en courbe sous le viseur
+  const adrG = svg('g', { class: 'adr' }, ret),
+    B = [0, 1, 2, 3].map((i) => {
+      const a = ((213 - i * 22) * Math.PI) / 180,
+        c = { cx: (100 * Math.sin(a)).toFixed(1), cy: (-100 * Math.cos(a)).toFixed(1) },
+        g = svg('g', {}, adrG);
+      svg('circle', { ...c, r: 11, class: 'fd' }, g);
+      return { g, f: svg('circle', { ...c, r: 0, class: 'pl' }, g) };
+    });
+  // ralenti restant : un petit arc au-dessus du viseur
+  const RB = 42;
+  svg('path', { d: arc(RB, -60, 60), class: 'tr' }, ret);
+  const bt = svg('path', { d: arc(RB, -60, 60), class: 'bt', pathLength: 100, 'stroke-dasharray': '100 200' }, ret),
+    hits = [0, 1, 2, 3].map(() => ({ e: svg('path', { class: 'hit' }, ret), t: 0, a: 0 }));
   let hi = 0;
-  const mixR = (d) => Math.max(0.3, 0.44 - d * 0.002); // plus le coup est fort, plus le croissant est épais
-  /* Coup reçu : un croissant du côté du tireur, plus large si le coup est fort. Quatre au plus à la fois. */
+  /* Coup reçu : un arc du côté du tireur, plus large et plus épais si le coup est fort. Quatre au plus à la fois. */
   H.hit = (a, d) => {
     let o = hits.find((h) => h.t > 0.35 && Math.abs(Math.atan2(Math.sin(h.a - a), Math.cos(h.a - a))) < 0.3);
     if (!o) o = hits[(hi = (hi + 1) % 4)];
     o.a = a;
     o.t = 1.15;
-    const s = Math.min(27, 12 + d * 0.22),
-      R2 = 168 * mixR(d),
-      a0 = arc(168, -s, s),
-      p0 = a0.slice(1, a0.indexOf('A'));
-    o.e.setAttribute('d', `${a0}A${R2.toFixed(1)} ${R2.toFixed(1)} 0 0 0 ${p0}Z`);
+    const s = Math.min(30, 14 + d * 0.22),
+      ep = Math.min(26, 13 + d * 0.16);
+    o.e.setAttribute('d', `${arc(200, -s, s)}${arc(200 - ep, s, -s).replace('M', 'L')}Z`);
   };
-  H.ret = ({ on, btU, caught, few: k, yaw, dt }) => {
+  H.ret = ({ on, btU, caught, yaw, dt }) => {
     cls(ret, 'off', !on);
     const b = on && (btU > 0 || caught);
     cls(ret, 'slow', b);
     cls(ret, 'caught', caught);
     if (b) sty(bt, 'stroke-dasharray', `${(caught ? 100 : btU * 100).toFixed(1)} 200`);
-    txt(few, on && k != null ? String(k) : '');
     for (const h of hits) {
       if (h.t <= 0) continue;
       h.t -= dt;
@@ -219,16 +192,14 @@ export function createHud($, { key, weapons, arme }) {
     }
   };
 
-  // ---------- style : ce que je viens de réussir, juste sous le viseur ----------
+  // ---------- réussites : au-dessus du viseur, la plus récente en bas ----------
   const sty_ = $('#style'),
     cb = el('div', 'cb'),
     cbN = el('b'),
-    cbS = svg('svg', { viewBox: '-26 -26 52 52' }),
+    cbR = el('i'),
     list = el('div', 'lst');
-  svg('circle', { r: 22, class: 'tr' }, cbS);
-  const cbR = svg('circle', { r: 22, class: 'on', pathLength: 100, 'stroke-dasharray': '100 200', transform: 'rotate(-90)' }, cbS);
-  cb.append(cbS, cbN);
-  sty_.replaceChildren(cb, list);
+  cb.append(cbN, cbR);
+  sty_.replaceChildren(list, cb);
   cb.hidden = true;
   H.combo = (k, t) => {
     const on = k > 1 && t > 0;
@@ -238,7 +209,7 @@ export function createHud($, { key, weapons, arme }) {
       cbN.textContent = '×' + k;
       pop(cb, 'pop');
     }
-    sty(cbR, 'stroke-dasharray', `${(t * 100).toFixed(0)} 200`);
+    sty(cbR, 'transform', `scaleX(${t.toFixed(2)})`);
   };
   const push = (box, e, max, ms) => {
     box.prepend(e);
@@ -251,12 +222,12 @@ export function createHud($, { key, weapons, arme }) {
     if (head) d.append(headIcon());
     d.append(el('span', '', t));
     if (fig) d.append(el('em', '', fig));
-    push(list, d, 4, 2400);
+    push(list, d, 3, 2400);
   };
   H.coin = (g) => {
     const d = el('div', 'coin');
     d.append(el('i'), el('span', '', '+' + g));
-    push(list, d, 4, 1700);
+    push(list, d, 3, 1700);
   };
 
   // ---------- haut droite : journal des éliminations ----------
@@ -286,11 +257,11 @@ export function createHud($, { key, weapons, arme }) {
     },
     A = side('ally'),
     F = side('foe'),
-    mid = el('div', 'mid'),
-    tm = el('b'),
+    barre = el('div', 'barre'),
+    tm = el('b', 'tm'),
     ph = el('small');
-  mid.append(tm, ph);
-  top.replaceChildren(A.box, mid, F.box);
+  barre.append(A.box, tm, F.box);
+  top.replaceChildren(barre, ph);
   const pips = (o, L) => {
     const s = L.map((q) => (q.dead ? 'x' : 'o') + (q.me ? 'm' : '')).join();
     if (!set(o.p, 'p', s)) return;

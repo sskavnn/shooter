@@ -182,6 +182,7 @@ export function compagnon(g, on, stade, vise, t, dt, grand = 0) {
     }
     return;
   }
+  for (const q of u.cor) q.visible = vise < 0.35; // vue à travers le viseur, elle boucherait la mire
   if (!u.ast) {
     const G = (u.ast = new THREE.Group()),
       A = new THREE.Mesh(quad, matAstre()),
@@ -312,6 +313,59 @@ export function oteSillage(m) {
   s.me.material.dispose();
   SIL.delete(m);
 }
+
+// ---------- la trace de pas ----------
+/* La semelle est un astre : une ombre de la même forme glisse dessus, la couvre, une couronne s'allume autour, puis l'ombre s'en va.
+   Mêmes règles que les autres traces, tenues par traces.js. */
+export const TRACE = {
+  leg: PEINTURE.leg,
+  o: 5,
+  fait: ({ carre, paroi, mat, SEMELLE, FIN: VIT, K, HAUT }) => ({
+    sol: [
+      carre(),
+      mat(
+        `attribute vec3 aP; varying vec2 vP; varying vec3 vA; varying float vG; void main() { vP = (uv - 0.5) * ${(0.5 / K).toFixed(4)}; vA = aP; vG = instanceMatrix[3].x + instanceMatrix[3].z; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+        `varying vec2 vP; varying vec3 vA; varying float vG; ${SEMELLE} ${BRUIT}
+void main() {
+  vec2 p = vec2(vP.x * vA.y, vP.y); float u = vA.x, an = atan(p.x, p.y);
+  float dec = 0.2 * (1.0 - smoothstep(0.0, 0.18, u)) - 0.05 * smoothstep(0.72, 1.0, u); // l'ombre arrive par l'avant et repart par l'arrière
+  float d = semelle(p), o = semelle(p - vec2(dec * 0.25, dec)), plein = 1.0 - smoothstep(0.0, 0.03, abs(dec));
+  float astre = 1.0 - smoothstep(-0.001, 0.0015, d), ombre = 1.0 - smoothstep(-0.0015, 0.001, o), e = max(d, 0.0);
+  vec2 q = vec2(cos(an), sin(an)); float ray = f2(q * 4.0 + vec2(vG * 3.0, u * 1.6)) * 0.6 + f2(q * 11.0 - vec2(u * 2.2, vG)) * 0.6;
+  float cor = (exp(-e * 190.0) * 1.3 + exp(-e * mix(120.0, 34.0, clamp(ray * ray * 1.5, 0.0, 1.0))) * 0.8 * ray) * (1.0 - astre) * (0.35 + 0.65 * plein) * smoothstep(0.125, 0.07, e);
+  // le dernier rayon, juste avant que tout soit couvert
+  float g = length(p + vec2(0.012, 0.128)), ecl = smoothstep(0.1, 0.16, u) * (1.0 - smoothstep(0.18, 0.32, u)) * (exp(-g * 90.0) * 2.4 + exp(-g * 34.0) * 0.4) * smoothstep(0.1, 0.03, g);
+  float jour = astre * (1.0 - ombre), nuit = astre * ombre;
+  vec2 c = p * 130.0, k = floor(c); float et = step(0.86, h2(k + floor(vG * 9.0))) * smoothstep(0.3, 0.0, length(fract(c) - 0.5)) * (0.6 + 0.4 * sin(u * 30.0 + h2(k) * 40.0)) * nuit;
+  vec3 col = mix(vec3(1.0, 0.4, 0.09), vec3(1.0, 0.9, 0.7), clamp(exp(-e * 90.0), 0.0, 1.0)) * cor * 1.5 + vec3(1.0, 0.9, 0.68) * (jour * 1.6 + ecl) + mix(vec3(0.7, 0.8, 1.0), vec3(1.0, 0.8, 0.5), h2(k + 5.0)) * et;
+  float a = clamp(max(max(nuit * 0.95, jour), max(cor, ecl)), 0.0, 1.0) * vA.z * ${VIT};
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(col / max(max(max(nuit * 0.95, jour), max(cor, ecl)), 0.35), a); ${FIN}
+}`,
+      ),
+    ],
+    vol: [
+      paroi(),
+      mat(
+        `attribute vec3 aP; varying vec2 vU; varying vec3 vA; varying vec2 vS; varying float vG;
+void main() {
+  vU = uv; vA = aP; vG = instanceMatrix[3].x + instanceMatrix[3].z; vS = position.xz; float h = uv.y, m = smoothstep(0.1, 0.36, aP.x), g = vG * 5.0;
+  // des filets de couronne, qui s'écartent du pied au lieu de se refermer
+  vec3 p = position; p.x *= aP.y; p.xz *= 1.0 + 0.3 * h * h * m; p.x += 0.012 * h * sin(aP.x * 9.0 + p.z * 30.0 + g);
+  p.y = ${(HAUT * 0.75).toFixed(3)} * m * h * (0.55 + 0.45 * sin(uv.x * 18.85 + g) * sin(uv.x * 43.98 + g * 2.0 + aP.x * 5.0));
+  gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0);
+}`,
+        `varying vec2 vU; varying vec3 vA; varying vec2 vS; varying float vG; ${BRUIT}
+void main() {
+  float u = vA.x, n = f2(vec2(vS.x * 90.0 + vS.y * 60.0 + vG, vU.y * 1.5 - u * 4.0));
+  float a = pow(1.0 - vU.y, 1.6) * smoothstep(0.38, 0.72, n) * smoothstep(0.1, 0.24, u) * vA.z * ${VIT} * 0.85;
+  if (a < 0.008) discard;
+  gl_FragColor = vec4(mix(vec3(1.0, 0.86, 0.6), vec3(1.0, 0.36, 0.08), smoothstep(0.0, 0.6, vU.y)) * 1.3, a); ${FIN}
+}`,
+      ),
+    ],
+  }),
+};
 
 // ---------- la fin du match ----------
 /* Quand celui qui le porte signe le kill of the game : les lumières s'éteignent, il ne reste que lui, et l'astre se cache derrière sa tête.

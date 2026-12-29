@@ -4,7 +4,7 @@
    tout dépend de l'avancement du geste. Repère de l'arme, en mètres : la main droite à l'origine, l'avant vers -z. */
 import * as THREE from 'three';
 import { ENSEIGNE } from './exclusives.js';
-import { rapproche } from './recharges.js';
+import { fond, rapproche, tire } from './recharges.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)),
   sm = (t) => ((t = cl(t)), t * t * (3 - 2 * t)),
@@ -143,7 +143,7 @@ const corpsO = memo(() => {
   return g.rotateX(-Math.PI / 2);
 });
 // grue de papier, d'un seul tenant : ailes levées, cou, queue ; l'avant vers -z. Écrasée en hauteur, elle bat des ailes
-const grue = memo(() => {
+export const grue = memo(() => {
   const T = [], f = (...P) => { for (let i = 1; i < P.length - 1; i++) T.push(...P[0], ...P[i], ...P[i + 1]); }; // prettier-ignore
   for (const s of [-1, 1]) {
     f([0, 0.02, -0.3], [s * 1, 0.62, 0.02], [0, 0.02, 0.3]);
@@ -185,7 +185,7 @@ const OS = ['head', 'chest', 'pelvis', 'faL', 'faR', 'uaL', 'uaR', 'thL', 'thR',
 // repères de la recharge à chargeur, comme dans legendes.js
 const base = (d) => {
   const maison = V(0, ...d.mag0), M0 = V(...d.magB).add(maison).add(V(-0.056, -0.018, 0)), b = [M0.x, M0.y, M0.z]; // prettier-ignore
-  return { maison, M0, b, en: (x, y, z) => [b[0] + x, b[1] + y, b[2] + z] };
+  return { maison, M0, b, en: (x, y, z) => [b[0] + x, b[1] + y, b[2] + z - (d.magB[2] > 0 ? 0.3 * y : 0)] };
 };
 // l'ancien chargeur s'en va (copie), v de 0 à 1
 const jette = (c, d, v, dx, dy, dz, rx, ry, rz) => {
@@ -216,7 +216,8 @@ export const STYLES = {
         serre = sm(part(u, 0, 0.09)) * (1 - sm(part(u, 0.87, 0.99))),
         puits = sm(part(u, 0.06, 0.12)) * (1 - sm(part(u, 0.44, 0.52))),
         coin = sm(part(u, 0.68, 0.74)) * (1 - sm(part(u, 0.81, 0.87)));
-      return { p, o: u < 0.05 || u > 0.46 ? 1 : 1 - 0.7 * cloche(u, 0.05, 0.12, 0.3, 0.46), mag: maison.clone().add(V(0, -0.125 * y, 0.02 * y)), voir: u < 0.05 || u > 0.24, me: u < 0.1 ? 1 : Math.max(0.05, sort(part(u, 0.25, 0.36))), choc: 0.9 * bosse(u, 0.04, 0.14) + 1.3 * bosse(u, 0.385, 0.5) + 0.8 * bosse(u, vide ? 0.575 : 9, vide ? 0.68 : 10), tire: Math.max(vide ? sm(part(u, 0.54, 0.58)) * (1 - sm(part(u, 0.585, 0.605))) : 0, 0.32 * sm(part(u, 0.7, 0.74)) * (1 - sm(part(u, 0.79, 0.82)))), ouvert: vide && u < 0.56 ? 1 : 0, tour: 0, roule: 0, ...rapproche(serre, puits, coin, bosse(u, 0.03, 0.14)) }; // prettier-ignore
+      const T = fond(0.54, 0.58), N_ = (q) => 0.32 * sm(part(q, 0.7, 0.74)) * (1 - sm(part(q, 0.79, 0.82))); // prettier-ignore
+      return { p, tenu: [{ s: 'mag', a: 0.36, b: 0.45, fond: 0.41 }, ...(vide ? [tire('gliss', 0.54, 0.58, d, T)] : []), tire('bout', 0.7, 0.82, d, N_)], o: u < 0.05 || u > 0.46 ? 1 : 1 - 0.7 * cloche(u, 0.05, 0.12, 0.3, 0.46), mag: maison.clone().add(V(0, -0.125 * y, 0.02 * y)), voir: u < 0.05 || u > 0.24, me: u < 0.1 ? 1 : Math.max(0.05, sort(part(u, 0.25, 0.36))), choc: 0.9 * bosse(u, 0.04, 0.14) + 1.3 * bosse(u, 0.385, 0.5) + 0.8 * bosse(u, vide ? 0.575 : 9, vide ? 0.68 : 10), tire: Math.max(vide && u > 0.54 ? T(u) * (1 - sm(part(u, 0.585, 0.605))) : 0, N_(u)), ouvert: vide && u < 0.58 ? 1 : 0, tour: 0, roule: 0, ...rapproche(serre, puits, coin, bosse(u, 0.03, 0.14)) }; // prettier-ignore
     },
     effets({ I, C, u, v, insp, nage, d, rl, n }) {
       if (u < 0 && insp >= 0) {
@@ -246,16 +247,6 @@ export const STYLES = {
       }
     },
     duree: 5.2,
-    vue: [[0, 0.13, -0.16, 0.36, 0, 0, 0], [0.05, 0.15, -0.2, 0.33, -8, -8, 6], [0.15, 0.08, -0.1, 0.48, 66, 18, -16], [0.28, 0.05, -0.055, 0.56, 82, 8, -4], [0.45, 0.04, -0.045, 0.57, 88, 5, 2], [0.58, 0.05, -0.06, 0.55, 80, 9, -2], [0.66, 0.03, -0.1, 0.48, 30, 34, 6], [0.75, -0.08, -0.09, 0.47, -62, 18, 22], [0.87, -0.09, -0.08, 0.47, -72, 11, 9], [0.94, 0.07, -0.17, 0.36, -6, 14, -10], [1, 0.13, -0.16, 0.36, 0, 0, 0]], // prettier-ignore
-    leve: [0.16, 0.24, 0.87, 0.94, 0.64],
-    // la main lance le jeu, dirige l'anneau de cartes du bout des doigts, puis referme le poing
-    main(r, u, { av, boit, talon }) {
-      r.nage = cloche(u, 0.17, 0.32, 0.56, 0.64);
-      r.haut = 0.02 * r.nage;
-      r.lib = cloche(u, 0.16, 0.22, 0.54, 0.6);
-      r.choc = 1.2 * coup(u, 0.635, 0.12);
-      return { O: cloche(u, 0.59, 0.635, 0.66, 0.7), K: [[0, ...av], [0.12, ...av], [0.18, -0.1, -0.16, 0.02], [0.26, -0.13, -0.23, 0.06], [0.36, -0.14, -0.2, 0], [0.46, -0.13, -0.24, 0.05], [0.55, -0.15, -0.18, 0.02], [0.635, ...boit], [0.67, ...boit], [0.76, ...talon], [0.88, ...talon], [0.95, ...av], [1, ...av]] }; // prettier-ignore
-    },
     // un as de plus flotte à gauche de l'arme à chaque stade
     orne: {
       monte(D, { inst }) { D.I = inst(carte(), matCarte(), 4); }, // prettier-ignore
@@ -302,10 +293,6 @@ export const STYLES = {
         }
       },
     },
-    bras: {
-      e: 'float tq=floor((y+uT*0.)*26.)/26.;e=uZ.x-(d+(tq-y)*.6)+(hz(vec3(floor(vec2(an*1.6,y*26.)),cote+4.))-.5)*.2;e0=-1.;',
-      k: 'vec2 gq=vec2(an*2.6+y*58.,an*2.6-y*58.);vec2 eq=abs(fract(gq)-.5);float lq=smoothstep(.42,.46,max(eq.x,eq.y));float cq=abs(fract(y*9.)-.5),bq=smoothstep(.455,.47,cq)*(1.-smoothstep(.485,.49,cq))+smoothstep(.43,.435,cq)*(1.-smoothstep(.44,.445,cq));K=mix(vec3(.62,.01,.03),vec3(1.,.78,.62),lq*.75);K=mix(K,vec3(1.,.6,.18),bq);L=vec3(1.,.66,.25);mzR=mix(.22,.16,bq);mzM=bq*.7;mzE=vec3(1.,.6,.2)*bq*.25+K*.06;',
-    },
   },
 
   // ==================== Orage ====================
@@ -328,7 +315,7 @@ export const STYLES = {
         k = 1 - sm(part(u, 0.36, 0.5));
       const mr = [-0.3 * k, 0, -2.5 * k], B = V(...d.magB), at = p.clone().sub(M0).add(maison); // prettier-ignore
       if (tient) at.add(B).sub(B.clone().applyEuler(new THREE.Euler(...mr)));
-      return { p, o: cloche(u, 0.63, 0.69, 0.78, 0.86), mag: tient ? at : null, mr: tient ? mr : null, voir: u < 0.04 || u > 0.29, me: u < 0.2 ? 1 : 0.1 + 0.9 * sort(part(u, 0.29, 0.33)), choc: 0.6 * bosse(u, 0.02, 0.12) + 1.1 * bosse(u, 0.285, 0.4) + 1.3 * bosse(u, 0.56, 0.7) + 0.4 * bosse(u, 0.69, 0.78), tire: 0, ouvert: vide && u < 0.7 ? 1 : 0, tour: 0, roule: -0.55 * bosse(u, 0, 0.2) }; // prettier-ignore
+      return { p, tenu: [{ s: 'mag', a: 0.3, b: 0.62, fond: 0.585 }], o: cloche(u, 0.63, 0.69, 0.78, 0.86), mag: tient ? at : null, mr: tient ? mr : null, voir: u < 0.04 || u > 0.29, me: u < 0.2 ? 1 : 0.1 + 0.9 * sort(part(u, 0.29, 0.33)), choc: 0.6 * bosse(u, 0.02, 0.12) + 1.1 * bosse(u, 0.285, 0.4) + 1.3 * bosse(u, 0.56, 0.7) + 0.4 * bosse(u, 0.69, 0.78), tire: 0, ouvert: vide && u < 0.7 ? 1 : 0, tour: 0, roule: -0.55 * bosse(u, 0, 0.2) }; // prettier-ignore
     },
     effets({ I, C, u, insp, nage, d, rl, n }) {
       for (let i = 0; i < n; i++) rien(I, i);
@@ -368,18 +355,7 @@ export const STYLES = {
       }
     },
     duree: 5.4,
-    vue: [[0, 0.13, -0.16, 0.36, 0, 0, 0], [0.05, 0.15, -0.21, 0.33, -6, -10, 6], [0.16, 0.08, -0.12, 0.48, 58, 26, -16], [0.29, 0.03, -0.055, 0.58, 82, 12, -4], [0.45, 0.02, -0.04, 0.59, 88, 6, 0], [0.6, 0.03, -0.055, 0.57, 80, 12, -4], [0.68, 0.03, -0.1, 0.48, 26, 38, 6], [0.77, -0.08, -0.08, 0.48, -64, 18, 22], [0.88, -0.09, -0.08, 0.48, -74, 11, 9], [0.95, 0.07, -0.17, 0.36, -6, 14, -10], [1, 0.13, -0.16, 0.36, 0, 0, 0]], // prettier-ignore
-    leve: [0.16, 0.24, 0.87, 0.94, 0.62],
-    // la main s'ouvre vers le ciel ; quand la foudre tombe, elle se referme
-    main(r, u, { av, boit, talon }) {
-      r.nage = cloche(u, 0.2, 0.34, 0.56, 0.66);
-      r.roule = PI2 * sm(part(u, 0.3, 0.6)) * 1;
-      r.haut = 0.04 * r.nage + 0.006 * Math.sin(u * 60) * r.nage;
-      r.lib = cloche(u, 0.14, 0.2, 0.56, 0.62);
-      r.choc = 1.3 * coup(u, 0.44, 0.1) + 0.8 * coup(u, 0.65, 0.12);
-      return { O: cloche(u, 0.61, 0.65, 0.68, 0.72), K: [[0, ...av], [0.12, ...av], [0.22, -0.13, -0.18, -0.14], [0.34, -0.15, -0.2, -0.16], [0.44, -0.14, -0.23, -0.12], [0.55, -0.15, -0.2, -0.1], [0.65, ...boit], [0.69, ...boit], [0.77, ...talon], [0.88, ...talon], [0.95, ...av], [1, ...av]] }; // prettier-ignore
-    },
-    // un petit nuage noir accompagne l'arme ; plus elle s'éveille, plus il grossit et plus il foudroie
+    // un petit nuage noir se tient bas, contre le flanc de l'arme : la vue à gauche reste dégagée, et il disparaît en visée ; plus elle s'éveille, plus il grossit et plus il foudroie
     orne: {
       monte(D, { G, inst }) {
         D.N = inst(perle(), (D.mn = new THREE.MeshStandardMaterial({ color: '#4b4768', roughness: 1, emissive: '#6a5cd0', emissiveIntensity: 0.06 })), 9);
@@ -387,14 +363,14 @@ export const STYLES = {
         for (let i = 0; i < 21; i++) D.I.setColorAt(i, new THREE.Color(i % 2 ? '#ffffff' : '#c3b4ff'));
       },
       vit(D, { k, t, stade, agite, d, vise }) {
-        const s = Math.floor(t * 13), feu = h1(s) < 0.06 + 0.06 * stade + 0.15 * agite, P = V(-0.12 - 0.012 * Math.sin(t * 0.8), 0.105 + 0.008 * Math.sin(t * 1.3), -0.17), R = (0.02 + 0.006 * stade) * k * (stade > 0 ? 1 : 0.7); // prettier-ignore
+        const s = Math.floor(t * 13), feu = h1(s) < 0.06 + 0.06 * stade + 0.15 * agite, P = V(-0.074 - 0.005 * Math.sin(t * 0.8), -0.012 + 0.005 * Math.sin(t * 1.3), -0.035), R = (0.011 + 0.0022 * stade) * k * (stade > 0 ? 1 : 0.7) * cl(1 - 1.6 * vise); // prettier-ignore
         [[0, 0, 0, 1], [-0.9, -0.15, 0.2, 0.78], [0.95, -0.12, 0, 0.8], [-0.35, 0.55, 0.1, 0.82], [0.5, 0.5, -0.2, 0.74], [-1.6, -0.25, 0, 0.5], [1.65, -0.22, 0.1, 0.52], [0.2, -0.1, 0.7, 0.72], [-0.3, -0.05, -0.7, 0.7]].forEach(([x, y, z, q], i) => mets(D.N, i, V(P.x + z * R, P.y + y * R, P.z + x * R), R * q * (1 + 0.06 * Math.sin(t * 2 + i * 2)))); // prettier-ignore
         D.N.instanceMatrix.needsUpdate = true;
-        D.mn.emissiveIntensity = feu ? 1.5 : 0.06;
-        if (feu && !vise) eclair(D.I, 0, 6, V(P.x, P.y - R * 0.6, P.z), V(P.x + 0.075, d.my, P.z - 0.05 + 0.1 * h1(s * 3)), 0.04, 0.0035 * k, s);
+        D.mn.emissiveIntensity = feu ? 0.7 : 0.06;
+        if (feu && !vise) eclair(D.I, 0, 6, V(P.x, P.y - R * 0.6, P.z), V(P.x + 0.055, 0.02, P.z - 0.02 - 0.1 * h1(s * 3)), 0.03, 0.0028 * k, s);
         else for (let i = 0; i < 6; i++) rien(D.I, i);
         // arcs entre les électrodes
-        for (let j = 0; j < 3; j++) { const on = h1(s * 2 + j * 7) < 0.25 + 0.2 * stade, y = [0.064, 0.064, 0.031], x = [-0.0155, 0.0155, 0], b = (j + 1) % 3, z = -0.47 - 0.11 * h1(s + j); if (on) eclair(D.I, 6 + j * 5, 5, V(x[j], y[j], z), V(x[b], y[b], z), 0.02, 0.0022 * k, s + j * 5); else for (let i = 0; i < 5; i++) rien(D.I, 6 + j * 5 + i); } // prettier-ignore
+        for (let j = 0; j < 3; j++) { const on = h1(s * 2 + j * 7) < 0.25 + 0.2 * stade, y = [0.064, 0.064, 0.031], x = [-0.0155, 0.0155, 0], b = (j + 1) % 3, z = -0.47 - 0.11 * h1(s + j); if (on && vise < 0.5) eclair(D.I, 6 + j * 5, 5, V(x[j], y[j], z), V(x[b], y[b], z), 0.02, 0.0022 * k, s + j * 5); else for (let i = 0; i < 5; i++) rien(D.I, 6 + j * 5 + i); } // prettier-ignore
       },
     },
     /* La foudre tombe sur lui, il se charbonne, des braises violettes courent dans les fissures, puis il part en cendres. */
@@ -421,10 +397,6 @@ export const STYLES = {
           else { const y = Math.max(g.y + 0.012, g.p.y + 0.35 * e - 1.5 * q * q * (0.5 + 0.5 * h1(i))), bas = y <= g.y + 0.013; mets(f.I, i, V(g.p.x + g.v.x * 0.26 * e, y, g.p.z + g.v.z * 0.26 * e), [0.085 * g.s * reste, 0.012, 0.06 * g.s * reste], bas ? 0 : g.a + q * 5, g.a, bas ? 0 : q * 4); } // prettier-ignore
         }
       },
-    },
-    bras: {
-      e: 'float bq=bz(vec3(ro*2.4,y*6.-uT*.3))*.6+bz(vec3(ro*6.,y*15.-uT*.6))*.4;e=uZ.x-d+(bq-.5)*.3;e0=e;',
-      k: 'float n1=bz(vB*13.+vec3(0.,-uT*.35,uT*.2)),n2=bz(vB*34.+vec3(0.,-uT*.7,0.));float nq=n1*.62+n2*.38;K=mix(vec3(.004,.004,.014),vec3(.045,.04,.12),smoothstep(.34,.68,nq));K=mix(K,vec3(.26,.24,.42),smoothstep(.62,.85,nq)*.7);float tq=uT*1.9+cote,fq=step(.45,hz(vec3(floor(tq),cote,2.)))*(exp(-fract(tq)*8.)+.6*step(.22,fract(tq))*exp(-(fract(tq)-.22)*13.));float rq=(1.-smoothstep(0.,.02,abs(bz(vB*vec3(30.,13.,30.)+floor(tq)*3.7)-.5)))*smoothstep(.45,.6,bz(vB*9.+floor(tq)*2.));L=vec3(.72,.62,1.);mzR=.55;mzM=0.;mzE=vec3(.5,.42,1.)*fq*smoothstep(.35,.8,nq)*.8+vec3(.9,.86,1.)*rq*(.1+2.4*fq);',
     },
   },
 
@@ -481,17 +453,6 @@ export const STYLES = {
       }
     },
     duree: 5.4,
-    vue: [[0, 0.13, -0.16, 0.36, 0, 0, 0], [0.05, 0.15, -0.21, 0.33, -6, -10, 6], [0.16, 0.08, -0.1, 0.5, 64, 22, -18], [0.28, 0.04, -0.05, 0.57, 82, 8, 4], [0.36, 0.05, -0.06, 0.55, 78, 14, -8], [0.44, 0.03, -0.045, 0.57, 86, 4, 6], [0.56, 0.05, -0.065, 0.55, 76, 12, -6], [0.66, 0.03, -0.1, 0.48, 28, 36, 6], [0.76, -0.08, -0.09, 0.48, -64, 18, 22], [0.88, -0.09, -0.08, 0.48, -74, 12, 9], [0.95, 0.07, -0.17, 0.36, -6, 14, -10], [1, 0.13, -0.16, 0.36, 0, 0, 0]], // prettier-ignore
-    leve: [0.16, 0.24, 0.87, 0.94, 0.62],
-    // la main approche des mâchoires, elles claquent, elle se retire ; puis une caresse, et elles se calment
-    main(r, u, { av, boit, talon, d }) {
-      r.nage = cloche(u, 0.17, 0.36, 0.58, 0.68);
-      r.ecl = 0;
-      r.haut = 0.02 * r.nage * (1 + Math.sin(u * 20));
-      r.lib = cloche(u, 0.32, 0.36, 0.42, 0.48);
-      r.choc = 1.2 * coup(u, 0.335, 0.1) + 0.8 * coup(u, 0.64, 0.1);
-      return { O: cloche(u, 0.5, 0.55, 0.66, 0.7), K: [[0, ...av], [0.13, ...av], [0.24, -0.08, d.my - 0.14, -0.34], [0.31, -0.05, d.my - 0.09, -0.44], [0.345, -0.12, d.my - 0.24, -0.26], [0.44, -0.13, d.my - 0.26, -0.18], [0.52, -0.06, d.my - 0.13, -0.24], [0.6, -0.07, d.my - 0.12, -0.12], [0.65, ...boit], [0.68, ...boit], [0.77, ...talon], [0.88, ...talon], [0.95, ...av], [1, ...av]] }; // prettier-ignore
-    },
     // des vrilles, des feuilles et des fleurs poussent le long du flanc gauche
     orne: {
       monte(D, { inst }) {
@@ -558,10 +519,6 @@ export const STYLES = {
         }
       },
     },
-    bras: {
-      e: 'float bq=bz(vec3(ro*2.2,y*4.+cote*3.)),sq=sin(an*1.+y*30.+cote)*.5+.5;e=uZ.x-d+(bq-.5)*.16+pow(sq,3.)*.13-.05;e0=e;vec3 pq=vec3(an*2.2,y*22.,cote);float fq=length((fract(pq.xy)-.5)*vec2(1.,1.6)+.25*(hz(floor(pq))-.5));e=max(e,(.3-fq)*.03-step(e,-.1)-step(hz(floor(pq)+2.),.5));',
-      k: 'vec3 pq=vec3(an*2.2,y*22.,cote);vec2 cq=fract(pq.xy)-.5;float iq=hz(floor(pq)+5.),aq=iq*6.28;vec2 rq=vec2(cos(aq)*cq.x+sin(aq)*cq.y,-sin(aq)*cq.x+cos(aq)*cq.y);float nq=1.-smoothstep(.012,.03,abs(rq.y)),vq=1.-smoothstep(.03,.07,abs(fract(rq.x*6.-abs(rq.y)*5.)-.5));K=mix(vec3(.02,.22,.06),vec3(.25,.62,.07),iq);K=mix(K,vec3(.55,.9,.3),max(nq,vq*.45)*.7);float tq=smoothstep(.1,.02,length(cq))*step(.72,iq);K=mix(K,vec3(1.,.12,.4),tq);L=vec3(.7,1.,.3);mzR=.28;mzM=0.;mzE=vec3(.5,1.,.2)*nq*(.12+.5*pow(max(0.,sin(y*16.-uT*2.4)),8.))+vec3(1.,.2,.5)*tq*.5;',
-    },
   },
 
   // ==================== Corbeau ====================
@@ -590,16 +547,6 @@ export const STYLES = {
       }
     },
     duree: 5.4,
-    vue: [[0, 0.13, -0.16, 0.36, 0, 0, 0], [0.05, 0.15, -0.21, 0.33, -6, -10, 6], [0.17, 0.07, -0.1, 0.52, 66, 22, -20], [0.29, 0.03, -0.05, 0.6, 84, 8, -4], [0.45, 0.02, -0.04, 0.61, 90, 4, 4], [0.58, 0.04, -0.055, 0.58, 80, 10, -4], [0.67, 0.02, -0.1, 0.5, 26, 36, 6], [0.76, -0.08, -0.08, 0.5, -64, 16, 24], [0.88, -0.09, -0.08, 0.5, -74, 12, 9], [0.95, 0.07, -0.17, 0.36, -6, 14, -10], [1, 0.13, -0.16, 0.36, 0, 0, 0]], // prettier-ignore
-    leve: [0.17, 0.25, 0.87, 0.94, 0.63],
-    // la main tend le poing, l'oiseau vient s'y poser puis repart
-    main(r, u, { av, boit, talon }) {
-      r.nage = cloche(u, 0.17, 0.34, 0.56, 0.68);
-      r.haut = 0.03 * r.nage;
-      r.lib = cloche(u, 0.14, 0.2, 0.56, 0.62);
-      r.choc = 0.5 * coup(u, 0.3, 0.1) + 1 * coup(u, 0.65, 0.12);
-      return { O: cloche(u, 0.61, 0.65, 0.68, 0.72), K: [[0, ...av], [0.12, ...av], [0.22, -0.12, -0.17, -0.2], [0.34, -0.14, -0.2, -0.22], [0.5, -0.14, -0.19, -0.2], [0.57, -0.15, -0.17, -0.14], [0.65, ...boit], [0.69, ...boit], [0.77, ...talon], [0.88, ...talon], [0.95, ...av], [1, ...av]] }; // prettier-ignore
-    },
     // un corbeau perché sur le canon ; il regarde autour de lui, bat des ailes au tir et vole autour de l'arme pendant l'inspection
     orne: {
       monte(D, { G }) {
@@ -615,10 +562,10 @@ export const STYLES = {
         D.I = { instanceMatrix: {} }; // rien d'instancié ici
         D.libre = () => { oeil.dispose(); bec.geometry.dispose(); bec.material.dispose(); }; // prettier-ignore
       },
-      vit(D, { k, t, dt, stade, agite, nage, choc }) {
+      vit(D, { k, t, dt, stade, agite, nage, choc, vise }) {
         D.v = (D.v || 0) + ((nage > 0.05 || choc || D.pop > 0 ? 1 : 0) - (D.v || 0)) * (1 - Math.exp(-(nage > 0.05 || choc ? 14 : 3) * dt));
         const vol = D.v, per = V(-0.05, 0.1, -0.27), a = t * 2.6, R = 0.2, // prettier-ignore
-          S = (0.032 + 0.005 * stade) * k;
+          S = (0.032 + 0.005 * stade) * k * cl(1 - 1.6 * vise); // perché sur le canon, il s'efface dès qu'on vise
         D.n = (D.n || 0) + ((nage > 0.05 ? 1 : 0) - (D.n || 0)) * (1 - Math.exp(-4 * dt));
         const P = per.clone().add(V(0, 0.03 * vol + 0.001 * Math.sin(t * 2), 0)).lerp(V(Math.cos(a) * R, 0.06 + Math.sin(a) * R * 0.8, -0.16 + 0.16 * Math.sin(a * 0.7)), D.n), // prettier-ignore
           bat = Math.sin(t * 17); // prettier-ignore
@@ -662,10 +609,6 @@ export const STYLES = {
         rien(f.I, 45);
       },
     },
-    bras: {
-      e: 'float lq=floor(y*24.),cq=fract(an*2.2+mod(lq,2.)*.5)-.5;float yq=(lq+.5+2.2*cq*cq)/24.-.75+(x<0.?.05:0.);e=uZ.x-yq+(hz(vec3(floor(an*2.2+mod(lq,2.)*.5),lq,cote))-.5)*.2;e0=-1.;',
-      k: 'float rq=y*24.,lq=floor(rq),cq=fract(an*2.2+mod(lq,2.)*.5)-.5,eq=fract(rq)-(.5-1.9*cq*cq);float bq=1.-smoothstep(0.,.09,abs(eq)),sq=1.-smoothstep(.01,.04,abs(cq));float f=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));vec3 ir=vec3(.32,.26,.55)+vec3(.32,.26,.38)*cos(6.2832*(vec3(1.,1.,.9)*(f*1.2+hz(vec3(lq,floor(an*2.2+mod(lq,2.)*.5),3.))*.35+uT*.03)+vec3(.1,.55,.25)));K=vec3(.012,.013,.024)+.05*sq;L=vec3(.55,.4,1.);mzR=.3;mzM=.35;mzE=ir*ir*(.08+.8*pow(max(f,0.),1.5))+ir*bq*.22;',
-    },
   },
 
   // ==================== Origami : la collection ====================
@@ -693,7 +636,7 @@ export const STYLES = {
         k = 1 - sm(part(u, 0.38, 0.5));
       const mr = [0, 0, -0.9 * k], B = V(...d.magB), at = p.clone().sub(M0).add(maison); // prettier-ignore
       if (tient) at.add(B).sub(B.clone().applyEuler(new THREE.Euler(...mr)));
-      return { p, o: m.short ? sm(part(u, 0.64, 0.78)) : 0, mag: tient ? at : null, mr: tient ? mr : null, voir: u < 0.05 || u > 0.3, me: u < 0.2 ? 1 : 0.1 + 0.9 * sort(part(u, 0.3, 0.42)), choc: 0.5 * bosse(u, 0.03, 0.12) + 1.1 * bosse(u, 0.56, 0.7), tire: 0, ouvert: vide && u < 0.72 ? 1 : 0, tour: 0, roule: 0.35 * bosse(u, 0, 0.18) }; // prettier-ignore
+      return { p, tenu: [{ s: 'mag', a: 0.31, b: 0.62, fond: 0.585 }], o: m.short ? sm(part(u, 0.64, 0.78)) : 0, mag: tient ? at : null, mr: tient ? mr : null, voir: u < 0.05 || u > 0.3, me: u < 0.2 ? 1 : 0.1 + 0.9 * sort(part(u, 0.3, 0.42)), choc: 0.5 * bosse(u, 0.03, 0.12) + 1.1 * bosse(u, 0.56, 0.7), tire: 0, ouvert: vide && u < 0.72 ? 1 : 0, tour: 0, roule: 0.35 * bosse(u, 0, 0.18) }; // prettier-ignore
     },
     effets({ I, C, u, v, insp, nage, d, rl, n }) {
       if (u < 0) {
@@ -736,16 +679,6 @@ export const STYLES = {
       }
     },
     duree: 5.4,
-    vue: [[0, 0.13, -0.16, 0.36, 0, 0, 0], [0.05, 0.15, -0.21, 0.33, -6, -10, 6], [0.16, 0.08, -0.1, 0.5, 64, 22, -18], [0.29, 0.03, -0.05, 0.58, 84, 8, -4], [0.45, 0.02, -0.04, 0.6, 90, 4, 2], [0.58, 0.04, -0.055, 0.57, 80, 10, -4], [0.67, 0.02, -0.1, 0.49, 26, 36, 6], [0.76, -0.08, -0.08, 0.49, -64, 16, 22], [0.88, -0.09, -0.08, 0.49, -74, 12, 9], [0.95, 0.07, -0.17, 0.36, -6, 14, -10], [1, 0.13, -0.16, 0.36, 0, 0, 0]], // prettier-ignore
-    leve: [0.16, 0.24, 0.87, 0.94, 0.63],
-    // les deux mains s'ouvrent, l'arme bat des ailes et s'élève, un tour, puis elle revient se poser
-    main(r, u, { av, boit, talon }) {
-      r.nage = cloche(u, 0.17, 0.34, 0.56, 0.68);
-      r.haut = 0.05 * r.nage + 0.014 * Math.sin(u * 62) * r.nage;
-      r.lib = cloche(u, 0.14, 0.2, 0.56, 0.62);
-      r.choc = 1.1 * coup(u, 0.645, 0.12);
-      return { O: cloche(u, 0.6, 0.645, 0.68, 0.72), K: [[0, ...av], [0.12, ...av], [0.22, -0.13, -0.2, -0.14], [0.34, -0.15, -0.24, -0.1], [0.46, -0.13, -0.22, -0.12], [0.56, -0.15, -0.2, -0.08], [0.645, ...boit], [0.69, ...boit], [0.77, ...talon], [0.88, ...talon], [0.95, ...av], [1, ...av]] }; // prettier-ignore
-    },
     // une grue par stade vole autour de l'arme
     orne: {
       monte(D, { inst }) {
@@ -794,11 +727,8 @@ export const STYLES = {
         }
       },
     },
-    bras: {
-      e: 'vec2 tq=vec2(an*2.4,y*24.);tq.x+=tq.y*.5;vec2 iq=floor(tq),fq=fract(tq);float hq=step(1.,fq.x+fq.y),yq=((iq.y+.5+(hq-.5)*.35)/24.)-.75+(x<0.?.05:0.);e=uZ.x-yq+(hz(vec3(iq*2.+hq,cote))-.5)*.2;e0=-1.;',
-      k: 'vec2 tq=vec2(an*2.4,y*24.);tq.x+=tq.y*.5;vec2 iq=floor(tq),fq=fract(tq);float hq=step(1.,fq.x+fq.y),nq=hz(vec3(iq*2.+hq,cote+3.)),bq=min(min(min(fq.x,fq.y),min(1.-fq.x,1.-fq.y)),abs(fq.x+fq.y-1.)*.7);K=nq<.66?vec3(.95,.88,.75):nq<.86?vec3(.74,.045,.025):nq<.94?vec3(.02,.04,.17):vec3(.88,.5,.05);K*=.76+.34*hz(vec3(iq*2.+hq,cote+9.));K*=1.-.45*(1.-smoothstep(0.,.05,bq));L=vec3(.9,.2,.1);mzR=.8;mzM=0.;mzE=K*.08;bord*=.2;',
-    },
   },
 };
 export const OSF = OS;
-export { cacheArmes };
+export { cacheArmes, eclair, mets, tend };
+export const FORMES = { plume, irise, petale, matVif, carte, matCarte, grue, matPapier };

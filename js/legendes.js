@@ -4,6 +4,7 @@
    Repère de l'arme, en mètres : l'origine est la main droite, l'avant est vers -z. */
 import * as THREE from 'three';
 import { STYLES } from './styles.js';
+import { fond, tire } from './recharges.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)),
   sm = (t) => ((t = cl(t)), t * t * (3 - 2 * t)),
@@ -28,23 +29,23 @@ export function geste(style, m, u, vide, { G0, trajet, bosse, ceint }) {
       dorure: [[0, ...G0], [0.12, -0.085, 0.0, 0.165], [0.2, -0.085, 0.0, 0.165], [0.31, -0.14, 0.06, -0.02], [0.42, -0.1, -0.15, 0.0], [0.74, -0.08, -0.15, -0.12], [0.9, ...G0], [1.01, ...G0]],
     }[style]; // prettier-ignore
     const p = trajet(L, u);
-    return { p, o: sm(part(u, 0.04, 0.12)) * (1 - sm(part(u, 0.78, 0.88))) * 0.7, mag: null, voir: false, choc: [0.42, 0.58, 0.74].reduce((a, t) => a + 0.8 * bosse(u, t - 0.02, t + 0.1), 0), rack: bosse(u, 0.89, 1), ouvert: 0, tour: 0, roule: style === 'dorure' ? PI2 * sm(part(u, 0.73, 0.89)) : 0 }; // prettier-ignore
+    return { p, o: sm(part(u, 0.04, 0.12)) * (1 - sm(part(u, 0.78, 0.88))) * 0.7, mag: null, voir: false, choc: [0.42, 0.58, 0.74].reduce((a, t) => a + 0.8 * bosse(u, t - 0.02, t + 0.1), 0), rack: bosse(u, 0.89, 1), ouvert: 0, tour: 0, roule: style === 'dorure' ? PI2 * sm(part(u, 0.73, 0.89)) : 0, poing: 0 }; // prettier-ignore
   }
   const maison = V(0, ...d.mag0),
     M0 = V(...d.magB).add(maison).add(V(-0.056, -0.018, 0)),
     b = [M0.x, M0.y, M0.z],
-    en = (x, y, z) => [b[0] + x, b[1] + y, b[2] + z],
+    en = (x, y, z) => [b[0] + x, b[1] + y, b[2] + z - (court ? 0.3 * y : 0)],
     H = court ? null : [-0.085, 0.042, 0.012];
   if (style === 'prisme') {
     const p = trajet([[0, ...G0], [0.1, ...en(-0.09, -0.02, -0.02)], [0.28, ...en(-0.12, -0.1, 0)], [0.48, ...en(-0.07, -0.13, 0.01)], [0.58, ...en(-0.02, -0.045, 0)], [0.62, ...b], [0.66, ...b], [0.8, ...G0], [1.01, ...G0]], u); // prettier-ignore
     const n = part(u, 0.46, 0.57);
-    return { p, o: 0.55 * sm(part(u, 0.02, 0.1)) * (1 - sm(part(u, 0.58, 0.64))) + (court ? sm(part(u, 0.66, 0.78)) : 0), mag: maison.clone(), voir: u < 0.12 || u > 0.46, me: u < 0.2 ? 1 : 0.15 + 0.85 * sort(n) + 0.12 * Math.sin(n * Math.PI), choc: bosse(u, 0.59, 0.7), tire: 0, ouvert: vide && u < 0.73 ? 1 : 0, tour: 0, roule: 0 }; // prettier-ignore
+    return { p, tenu: [{ s: 'mag', a: 0.62, b: 0.66, fond: 0 }], o: 0.55 * sm(part(u, 0.02, 0.1)) * (1 - sm(part(u, 0.58, 0.64))) + (court ? sm(part(u, 0.66, 0.78)) : 0), mag: maison.clone(), voir: u < 0.12 || u > 0.46, me: u < 0.2 ? 1 : 0.15 + 0.85 * sort(n) + 0.12 * Math.sin(n * Math.PI), choc: bosse(u, 0.59, 0.7), tire: 0, ouvert: vide && u < 0.73 ? 1 : 0, tour: 0, roule: 0 }; // prettier-ignore
   }
   if (style === 'ultime') {
     // le chargeur est arraché, avalé dans la paume, et en ressort plein
     const p = trajet([[0, ...G0], [0.07, ...en(0, -0.02, 0)], [0.11, ...b], [0.2, ...en(-0.05, -0.15, 0)], [0.3, ...en(-0.1, -0.17, -0.01)], [0.42, ...en(-0.105, -0.155, -0.015)], [0.53, ...en(-0.02, -0.1, 0.005)], [0.6, ...b], [0.65, ...b], [0.8, ...G0], [1.01, ...G0]], u), // prettier-ignore
       tient = u > 0.11 && u < 0.6;
-    return { p, o: 0, mag: tient ? p.clone().sub(M0).add(maison) : maison.clone(), voir: u < 0.31 || u > 0.38, me: Math.max(0.03, u < 0.35 ? 1 - sm(part(u, 0.17, 0.3)) : sort(part(u, 0.38, 0.5))), choc: 0.6 * bosse(u, 0.09, 0.18) + 1.3 * bosse(u, 0.57, 0.7), tire: 0, ouvert: vide && u < 0.72 ? 1 : 0, tour: 0, roule: 0 }; // prettier-ignore
+    return { p, tenu: [{ s: 'mag', a: 0.11, b: 0.64, fond: 0.6 }], o: 0, mag: tient ? p.clone().sub(M0).add(maison) : maison.clone(), voir: u < 0.31 || u > 0.38, me: Math.max(0.03, u < 0.35 ? 1 - sm(part(u, 0.17, 0.3)) : sort(part(u, 0.38, 0.5))), choc: 0.6 * bosse(u, 0.09, 0.18) + 1.3 * bosse(u, 0.57, 0.7), tire: 0, ouvert: vide && u < 0.72 ? 1 : 0, tour: 0, roule: 0 }; // prettier-ignore
   }
   if (style === 'contretemps') {
     /* Le chargeur tombe, se fige en l'air ; la main remonte le temps d'un tour de cadran, et il revient tout seul, plein. */
@@ -53,7 +54,7 @@ export function geste(style, m, u, vide, { G0, trajet, bosse, ceint }) {
       p = trajet([[0, ...G0], [0.07, ...en(-0.03, -0.03, 0)], [0.17, ...tour(0)], [0.23, ...tour(1.57)], [0.29, ...tour(3.14)], [0.35, ...tour(4.71)], [0.41, ...tour(6.28)], [0.5, ...en(-0.05, -0.12, 0.01)], [0.6, ...b], [0.65, ...b], [0.8, ...G0], [1.01, ...G0]], u), // prettier-ignore
       y = u < 0.42 ? sort(part(u, 0.04, 0.22)) : 1 - part(u, 0.42, 0.59) ** 2.2,
       flotte = Math.sin(u * 30) * 0.004 * y;
-    return { p, o: 0.5 * sm(part(u, 0.08, 0.16)) * (1 - sm(part(u, 0.42, 0.5))), mag: maison.clone().add(V(-0.03 * y, -0.24 * y + flotte, -0.05 * y)), mr: [-0.55 * y, 0.35 * y, 0.5 * y], voir: true, choc: 0.7 * bosse(u, 0.02, 0.1) + 1.1 * bosse(u, 0.57, 0.7), tire: 0, ouvert: vide && u < 0.72 ? 1 : 0, tour: 0, roule: 0 }; // prettier-ignore
+    return { p, tenu: [{ s: 'mag', a: 0.6, b: 0.65, fond: 0 }], o: 0.5 * sm(part(u, 0.08, 0.16)) * (1 - sm(part(u, 0.42, 0.5))), mag: maison.clone().add(V(-0.03 * y, -0.24 * y + flotte, -0.05 * y)), mr: [-0.55 * y, 0.35 * y, 0.5 * y], voir: true, choc: 0.7 * bosse(u, 0.02, 0.1) + 1.1 * bosse(u, 0.57, 0.7), tire: 0, ouvert: vide && u < 0.72 ? 1 : 0, tour: 0, roule: 0 }; // prettier-ignore
   }
   if (style === 'abysse') {
     const e = part(u, 0.26, 0.6),
@@ -65,7 +66,7 @@ export function geste(style, m, u, vide, { G0, trajet, bosse, ceint }) {
   if (court) {
     const p = trajet([[0, ...G0], [0.06, G0[0] - 0.03, G0[1] - 0.05, G0[2]], [0.24, ...ceint], [0.32, ...ceint], [0.47, ...en(0, -0.09, 0.01)], [0.55, ...b], [0.6, ...b], [0.7, ...en(-0.12, -0.08, 0.05)], [0.95, ...en(-0.12, -0.08, 0.05)], [1.01, ...G0]], u), // prettier-ignore
       tient = u > 0.3 && u < 0.55;
-    return { p, o: 0, mag: tient ? p.clone().sub(M0).add(maison) : null, voir: u > 0.3, choc: 1.2 * bosse(u, 0.52, 0.64), tire: 0, ouvert: vide && u < 0.62 ? 1 : 0, tour: PI2 * (2 * sm(part(u, 0.08, 0.42)) + 2 * sm(part(u, 0.66, 0.95))), roule: 0 }; // prettier-ignore
+    return { p, tenu: [{ s: 'mag', a: 0.32, b: 0.59, fond: 0.55 }], o: 0, mag: tient ? p.clone().sub(M0).add(maison) : null, voir: u > 0.3, choc: 1.2 * bosse(u, 0.52, 0.64), tire: 0, ouvert: vide && u < 0.62 ? 1 : 0, tour: PI2 * (2 * sm(part(u, 0.08, 0.42)) + 2 * sm(part(u, 0.66, 0.95))), roule: 0 }; // prettier-ignore
   }
   const K = [[0, ...G0], [0.08, G0[0] - 0.04, G0[1] - 0.05, G0[2] + 0.05], [0.17, ...ceint], [0.22, ...ceint], [0.33, ...en(-0.1, -0.05, 0.02)], [0.37, ...en(-0.1, 0.0, 0.01)], [0.43, ...en(-0.1, -0.1, 0.02)], [0.5, ...en(-0.07, -0.06, 0.01)], [0.55, ...en(0, -0.09, 0.01)], [0.61, ...b], [0.64, ...b]]; // prettier-ignore
   if (vide) K.push([0.71, ...H], [0.77, H[0], H[1], H[2] + 0.05], [0.8, H[0] - 0.03, H[1], H[2] + 0.03]);
@@ -78,7 +79,10 @@ export function geste(style, m, u, vide, { G0, trajet, bosse, ceint }) {
       B = trajet(K, 0.5).sub(M0).add(maison);
     mag.copy(A.lerp(B, vol)).add(V(-0.02 * Math.sin(vol * Math.PI), 0.2 * 4 * vol * (1 - vol), 0));
   }
-  return { p, o: vide ? sm(part(u, 0.64, 0.71)) * (1 - sm(part(u, 0.8, 0.86))) : 0, mag, mr: vol > 0 && vol < 1 ? [-PI2 * 2 * vol, 0, 0] : null, voir: u > 0.21, choc: 1.2 * bosse(u, 0.58, 0.7) + 0.7 * bosse(u, vide ? 0.76 : 9, vide ? 0.84 : 10), tire: vide ? sm(part(u, 0.71, 0.77)) * (1 - sm(part(u, 0.785, 0.81))) : 0, ouvert: vide && u < 0.71 ? 1 : 0, tour: 0, roule: -1.5 * bosse(u, 0, 0.2) + PI2 * sm(part(u, 0.8, 0.97)) }; // prettier-ignore
+  // la poignée en T part de devant ; le levier, lui, est resté au fond avec la culasse
+  const T = d.tirette ? (q) => sm(part(q, 0.71, 0.77)) : fond(0.71, 0.77),
+    tirer = vide && u > 0.71 ? T(u) * (1 - sm(part(u, 0.785, 0.81))) : 0;
+  return { p, tenu: [{ s: 'mag', a: 0.215, b: 0.36, db: 0.04 }, { s: 'mag', a: 0.5, b: 0.64, da: 0.05 }, ...(vide ? [tire(d.tirette ? 'te' : 'levier', 0.71, 0.77, d, T)] : [])], tirette: tirer, o: vide ? sm(part(u, 0.64, 0.71)) * (1 - sm(part(u, 0.8, 0.86))) : 0, mag, mr: vol > 0 && vol < 1 ? [-PI2 * 2 * vol, 0, 0] : null, voir: u > 0.21, choc: 1.2 * bosse(u, 0.58, 0.7) + 0.7 * bosse(u, vide ? 0.76 : 9, vide ? 0.84 : 10), tire: tirer, ouvert: vide && u < 0.77 ? 1 : 0, tour: 0, roule: -1.5 * bosse(u, 0, 0.2) + PI2 * sm(part(u, 0.8, 0.97)), poing: -1.5 * bosse(u, 0, 0.2) }; // prettier-ignore
 }
 
 // ---------- effets ----------

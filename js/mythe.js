@@ -3,6 +3,7 @@
    les ornements restent hors de la ligne de mire et se replient dès qu'on vise ; les traçantes d'un adversaire gardent leur couleur d'alerte. */
 import * as THREE from 'three';
 import { DUREE } from './inspecte.js';
+import { duree } from './inspections.js';
 import { STYLES, OSF } from './styles.js';
 import { compagnon } from './secret.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
@@ -16,7 +17,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
 
 // ---------- niveaux ----------
 export const SEUILS = [0, 15, 40, 80, 150]; // éliminations avec l'arme ; un vrai joueur compte pour trois
-export const GAINS = ['Recharge et sons', 'Traçantes', 'Effet d’élimination', 'Éveil : l’arme et tes bras changent', 'Mythique : inspection'];
+export const GAINS = ['Recharge et sons', 'Traçantes', 'Effet d’élimination', 'Éveil : l’arme et tes mains changent', 'Mythique : inspection'];
 export const niveau = (n) => SEUILS.filter((s) => n >= s).length;
 export const EVEIL = 2, // éliminations dans la partie pour passer au stade suivant
   STADES = 3;
@@ -208,16 +209,16 @@ export function ornements(g, style, stade, vise, t, dt, agite = 0, nage = 0, cho
         O.updateMatrix();
         I.setMatrixAt(n++, O.matrix);
       }
-    // la méduse : elle pulse, elle flotte à gauche de l'arme ; à l'inspection, quatre autres la rejoignent et tournent autour
+    // la méduse : elle pulse, elle flotte bas, contre l'arme, sans boucher la vue à gauche ; à l'inspection, quatre autres la rejoignent et tournent autour
     D.C.forEach((q, m_) => {
       const tt = t + m_ * 1.7,
         b = Math.sin(tt * 3.1),
-        s = (D.court ? 0.02 : 0.036) * k * (m_ ? nage * (0.8 + m_ * 0.12) : stade > 0 ? 1 + 0.35 * nage : 0),
+        s = (D.court ? 0.015 : 0.022) * k * (m_ ? 1.5 : cl(1 - 1.6 * vise)) * (m_ ? nage * (0.8 + m_ * 0.12) : stade > 0 ? 1 + 0.35 * nage : 0),
         an = tt * 0.9 + (m_ * PI2) / 4,
         R = D.court ? 0.13 : 0.17,
         P = m_
           ? V(Math.cos(an) * R, 0.05 + Math.sin(an) * R * 0.8, (D.court ? 0 : -0.08) + Math.sin(an * 1.7) * (D.court ? 0.07 : 0.24))
-          : V(-(D.court ? 0.07 : 0.105) - 0.014 * Math.sin(t * 0.9), (D.court ? 0.035 : 0.05) + 0.016 * Math.sin(t * 1.3), (D.court ? -0.05 : -0.12) + 0.035 * Math.sin(t * 0.7));
+          : V(-(D.court ? 0.06 : 0.076) - 0.006 * Math.sin(t * 0.9), (D.court ? 0 : 0.002) + 0.008 * Math.sin(t * 1.3), (D.court ? -0.01 : -0.035) + 0.016 * Math.sin(t * 0.7));
       q.visible = s > 0.002;
       q.position.copy(P);
       q.scale.set(s * (1 - 0.13 * b) + 1e-5, s * (1 + 0.16 * b) + 1e-5, s * (1 - 0.13 * b) + 1e-5);
@@ -235,17 +236,32 @@ export function ornements(g, style, stade, vise, t, dt, agite = 0, nage = 0, cho
 }
 
 // ---------- inspection ----------
-export const INSP = (style) => DUREE[style || '']; // secondes
+export const INSP = (style, cle) => (!style && duree(cle)) || DUREE[style || '']; // secondes
 // écarte les pièces de l'arme, chaque matière dans sa direction
 const ECART = { skin: [0, 0.075, 0], sub: [0, -0.085, 0.02], dark: [0, 0.02, 0.13], steel: [0, 0.01, -0.16], acc: [0.085, 0.045, 0], gold: [0.1, 0.01, 0.03], rub: [0, -0.15, 0.05], lens: [0, 0.17, 0], verre: [0, 0.17, 0], oeil: [0, 0.17, 0] };
+// la matière de la poignée : elle reste dans la main, ce sont les autres pièces qui s'écartent
+const poignee = (g) => {
+  const N = {},
+    v = V();
+  g.traverse((q) => {
+    if (!q.isMesh || q.isInstancedMesh || !ECART[q.userData.slot] || (q.parent !== g && q.parent?.parent !== g)) return;
+    const P = q.geometry.attributes.position;
+    let n = 0;
+    for (let i = 0; i < P.count; i++) n += v.fromBufferAttribute(P, i).y < -0.03 && v.y > -0.12 && v.z > 0.01 && v.z < 0.09;
+    N[q.userData.slot] = (N[q.userData.slot] || 0) + n;
+  });
+  const k = Object.keys(N).sort((a, b) => N[b] - N[a])[0];
+  return N[k] ? ECART[k] : [0, 0, 0];
+};
 export function eclate(g, e, t) {
   if (!e && !g.userData.ecl) return;
   g.userData.ecl = e > 0;
+  const p = (g.userData.poignee ||= poignee(g));
   g.traverse((q) => {
     const d = q.isMesh && !q.isInstancedMesh && ECART[q.userData.slot];
     if (!d || q.parent?.parent !== g && q.parent !== g) return;
-    q.position.set(d[0], d[1], d[2]).multiplyScalar(e);
-    q.position.y += e * 0.006 * Math.sin(t * 2.4 + d[2] * 40);
+    q.position.set(d[0] - p[0], d[1] - p[1], d[2] - p[2]).multiplyScalar(e);
+    if (d !== p) q.position.y += e * 0.006 * Math.sin(t * 2.4 + d[2] * 40);
   });
 }
 

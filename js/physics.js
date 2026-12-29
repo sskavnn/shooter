@@ -404,6 +404,8 @@ export function step(dt, p, h) {
     const B = R.m.b;
     B.spine.quaternion.copy(B.pelvis.quaternion).slerp(B.chest.quaternion, 0.5);
     B.spine.position.copy(_v.set(0, 0.1, 0).applyQuaternion(B.pelvis.quaternion).add(B.pelvis.position));
+    B.dos.quaternion.copy(B.chest.quaternion).slerp(B.spine.quaternion, 0.5);
+    B.dos.position.copy(_v.set(0, 0.12, 0).applyQuaternion(B.chest.quaternion).add(B.chest.position));
     for (const r of R.rel) {
       r.c.position.copy(r.x).applyQuaternion(r.p.quaternion).add(r.p.position);
       r.c.quaternion.copy(r.p.quaternion).multiply(r.q);
