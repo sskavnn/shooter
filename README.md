@@ -8,6 +8,8 @@ Il faut un ordinateur avec clavier et souris, et une version récente de Chrome,
 
 Pour une partie en ligne : **Multijoueur → Créer un groupe → Copier le lien**, puis envoie le lien à tes amis. Tout le monde se retrouve dans le hub. Le chef du groupe choisit le mode, la carte, le format et le ralenti ; chacun se dit prêt avec **G** et le match part quand tout le groupe est prêt.
 
+Si la connexion coupe ou si la page est rechargée en plein match, la place est gardée : équipe, score et rôle de chef. Après un rechargement, le jeu retourne tout seul dans le groupe, puis **Reprendre ma place** fait rentrer dans le match. S'il n'y a plus d'adversaire, le match se met en pause et l'attend 45 secondes. **Quitter le groupe** libère la place tout de suite.
+
 Touches, viseur, tenue et direction du shootdodge se règlent dans **Options**.
 
 ## Lancer sur son ordinateur

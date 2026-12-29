@@ -6525,7 +6525,7 @@ Fx.onTink((q) => {
   canvas.addEventListener('webglcontextrestored', () => clearTimeout(lostT));
   LOB.boot();
   PROFIL.boot(); // en dernier : un lien de profil ouvre sa page
-  NET.init();
+  NET.init().then(() => LOB.reprend());
 }
 if (TEST)
   Object.assign(window, {

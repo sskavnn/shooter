@@ -95,6 +95,9 @@ export function createLobby(N, { play, $, go, bots }) {
     $('#mpin').hidden = !N.on;
     $('#mpstat').textContent = N.on ? '' : STAT[N.direct && N.status === 'off' ? 'nortc' : N.status] || '';
     $('#mpform').hidden = !ok;
+    const rep = !N.on && ok && N.reprise();
+    $('#mprep').hidden = !rep;
+    if (rep) $('#mprep').textContent = 'Reprendre le groupe ' + rep.code.toUpperCase();
     $('#mpip').hidden = !N.direct || !!N.viaSrv;
     $('#mplink').hidden = !N.direct;
     $('#mphow').textContent = N.direct
@@ -106,7 +109,7 @@ export function createLobby(N, { play, $, go, bots }) {
       const M = N.M,
         calm = M.ph === 'hub' || M.ph === 'tour',
         boss = N.ready && N.chef;
-      $('#mpgo').textContent = N.ready ? 'Reprendre' : 'Entrer dans le hub';
+      $('#mpgo').textContent = N.ready ? 'Reprendre' : N.aPlace() ? 'Reprendre ma place' : 'Entrer dans le hub';
       const me = N.players()[0],
         [ok, all] = N.ready ? N.count() : [0, 0];
       $('#mprdy').hidden = !N.canReady();
@@ -171,7 +174,18 @@ export function createLobby(N, { play, $, go, bots }) {
     bsig = s;
     teams(b, true);
   };
+  // le service est prêt : après un rechargement en plein groupe, on y retourne tout seul
+  L.reprend = () => {
+    const q = N.reprise(),
+      inv = new URLSearchParams(location.search).get('partie');
+    if (!q || N.on || N.status !== 'ok') return;
+    if (q.auto && !$('#menu').hidden && !(inv && inv.toLowerCase() !== q.code)) {
+      go('multi');
+      run(() => N.reprend());
+    } else L.refresh();
+  };
   L.boot = () => {
+    $('#mprep').onclick = () => run(() => N.reprend());
     for (const box of document.querySelectorAll('[data-bots]'))
       rangee(box, box.dataset.bots, box.dataset.bots === 'n' ? NBOTS.map((n) => [n, n || 'Aucun']) : box.dataset.bots === 'sl' ? [[1, 'Avec'], [0, 'Sans']] : NIVEAUX.map((q, i) => [i, q.n]));
     L.bots();
