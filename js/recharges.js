@@ -83,7 +83,7 @@ const G = {
     const neuf = tient ? p.clone().sub(M0.clone().sub(maison).applyEuler(u < 0.37 ? R : new THREE.Euler())) : null;
     const T = fond(0.545, 0.585),
       N_ = (q) => 0.32 * sm(part(q, a + 0.04, a + 0.09)) * (1 - sm(part(q, a + 0.13, a + 0.155)));
-    return { p, tenu: [{ s: 'mag', q: 'mag2', a: 0.135, b: 0.45, fond: 0.425 }, ...(vide ? [tire('gliss', 0.545, 0.585, d, T)] : []), tire('bout', a, a + 0.155, d, N_)], o: 1, mag: u < 0.42 ? (v > 0 ? maison.clone().add(V(0, -0.05, 0)).add(V(-0.12 * v, -0.42 * v - 0.5 * v * v, -0.95 * v)).applyEuler(R) : maison.clone().add(V(0, -sorti, 0.43 * sorti))) : null, mr: u < 0.42 ? [9 * v, 0, 5 * v] : null, mag2: neuf, mr2: tient ? [0, 0, u < 0.37 ? R.z : 0] : null, voir: true, choc: 1.1 * bosse(u, 0.27, 0.36) + 1.3 * bosse(u, 0.41, 0.52) + 0.8 * bosse(u, vide ? 0.585 : 9, vide ? 0.68 : 10), tire: Math.max(vide && u > 0.545 ? T(u) * (1 - sm(part(u, 0.59, 0.61))) : 0, N_(u)), ouvert: vide && u < 0.585 ? 1 : 0, tour: 0, roule: 0, fp: { k: serre, o: L(r0.fp.o, [0.075, -0.045, 0.36]), g: L(r0.fp.g, [g.x, g.y, g.z]), u: L(r0.fp.u, [h.x, h.y, h.z]) }, corps: { k: serre, av: -0.13, ht: mix(0.03, 0.06, profil), lac: mix(r0.corps.lac, 0.75, profil), cant: mix(r0.corps.cant, 0.25, profil) + fouet } }; // prettier-ignore
+    return { p, tenu: [{ s: 'mag', q: 'mag2', a: 0.135, b: 0.445, db: 0.04, fond: 0.425 }, ...(vide ? [tire('gliss', 0.545, 0.585, d, T)] : []), tire('bout', a, a + 0.155, d, N_)], o: 1, mag: u < 0.42 ? (v > 0 ? maison.clone().add(V(0, -0.05, 0)).add(V(-0.12 * v, -0.42 * v - 0.5 * v * v, -0.95 * v)).applyEuler(R) : maison.clone().add(V(0, -sorti, 0.43 * sorti))) : null, mr: u < 0.42 ? [9 * v, 0, 5 * v] : null, mag2: neuf, mr2: tient ? [0, 0, u < 0.37 ? R.z : 0] : null, voir: true, choc: 1.1 * bosse(u, 0.27, 0.36) + 1.3 * bosse(u, 0.41, 0.52) + 0.8 * bosse(u, vide ? 0.585 : 9, vide ? 0.68 : 10), tire: Math.max(vide && u > 0.545 ? T(u) * (1 - sm(part(u, 0.59, 0.61))) : 0, N_(u)), ouvert: vide && u < 0.585 ? 1 : 0, tour: 0, roule: 0, fp: { k: serre, o: L(r0.fp.o, [0.075, -0.045, 0.36]), g: L(r0.fp.g, [g.x, g.y, g.z]), u: L(r0.fp.u, [h.x, h.y, h.z]) }, corps: { k: serre, av: -0.13, ht: mix(0.03, 0.06, profil), lac: mix(r0.corps.lac, 0.75, profil), cant: mix(r0.corps.cant, 0.25, profil) + fouet } }; // prettier-ignore
   },
   /* M4 : bascule sèche, le chargeur vide file ; le neuf claque, puis la paume frappe l'arrêtoir sur le flanc. */
   fusil2(m, u, vide, { G0, trajet, bosse, ceint }, d) {
@@ -125,11 +125,11 @@ const G = {
       ou = (t0) => { const q = part(u, t0 - 0.05, t0), r = sm(part(u, t0, t0 + L)); return haut.clone().lerp(bas, sm(q)).lerp(fond, r); }, // prettier-ignore
       h = u < T[0] + L ? ou(T[0]) : ou(T[0]).lerp(haut, sm(k2)).lerp(ou(T[1]), u > T[1] - 0.05 ? 1 : 0),
       pris = trajet([[0, ...G0], [0.12, ...A], [0.17, ...A], [0.3, haut.x + W.x, haut.y + W.y + 0.012, haut.z + W.z], [1.01, 0, 0, 0]], u), // prettier-ignore
-      fin = trajet([[T[1] + L, fond.x + W.x, bas.y + W.y, bas.z + W.z - 0.05], [T[1] + L + 0.06, fond.x + W.x - 0.06, bas.y + W.y + 0.05, bas.z + W.z - 0.02], [0.86, ...G0], [1.01, ...G0]], Math.max(u, T[1] + L)),
+      fin = trajet([[T[1] + L, fond.x + W.x, 0.012 + W.y, bas.z + W.z - 0.02], [T[1] + L + 0.06, fond.x + W.x - 0.06, bas.y + W.y + 0.05, bas.z + W.z - 0.02], [0.95, ...G0], [1.01, ...G0]], Math.max(u, T[1] + L)),
       // le pouce avance avec la paire, mais la paume s'arrête au bord de la trappe
       mw = h.clone().add(W); // prettier-ignore
     // la main s'arrête au bord de la trappe, le pouce pousse le reste
-    const bord = (v) => V(v.x, Math.max(v.y, bas.y), Math.max(v.z, bas.z - 0.05));
+    const bord = (v) => V(v.x, Math.max(v.y, 0.012), Math.max(v.z, bas.z - 0.02));
     mw.copy(bord(h)).add(W);
     const p = u < 0.3 ? pris : u < T[1] + L ? mw : fin,
       tient = u > 0.17 && u < T[0] + L,
@@ -154,11 +154,19 @@ const bosse = (u, a, b) => sm((u - a) / ((b - a) * 0.4)) * (1 - sm((u - a - (b -
 /* Recharge, dans le repère de l'arme : la main gauche saisit le chargeur, le tire, va en prendre un autre à la ceinture,
    l'enfonce, puis arme la culasse si elle était restée ouverte. u de 0 à 1.
    G0 : le poignet au repos (prises.js) ; legende : la recharge propre à une finition légendaire, si elle en a une. */
+const FIN = {};
 const HAUT = { court: { o: [0.075, -0.05, 0.42], g: [-0.42, 0.36, 1], u: [0.5, 1, 0] }, long: { o: [0.11, -0.085, 0.36], g: [-0.42, 0.34, 1], u: [0.55, 1, 0] } };
 export function recharge(m, u, vide, G0, legende) {
   const d = m.gun[0].userData,
     brut = (q) => (legende ? legende(q, { G0, trajet, bosse, ceint }) : geste(d.cle, m, q, vide, { G0, trajet, bosse, ceint }) || simple(m, q, vide, G0, d));
-  const rl = accroche(brut(u), u, d, brut);
+  const cle = [d.cle, d.fin, vide, !!legende].join();
+  if (!FIN[cle]) {
+    // l'instant où le geste a ramené la main sur l'arme
+    let t = 0.985;
+    while (t > 0.6 && brut(t - 0.01).p.distanceTo(V(...G0)) < 0.004) t -= 0.01;
+    FIN[cle] = t;
+  }
+  const rl = accroche(brut(u), u, d, brut, FIN[cle]);
   // à l'œil, l'arme se tient un peu plus haut : la main et ce qu'elle apporte restent dans l'image
   if (!d.pump && !rl.fp?.k) rl.fp = { ...(m.short ? HAUT.court : HAUT.long), k: sm(part(u, 0.02, 0.16)) * (1 - sm(part(u, 0.82, 0.98))) };
   return rl;
@@ -176,15 +184,15 @@ function simple(m, u, vide, G0, d) {
       t0 = a + i * w,
       q = k - i,
       W = V(-0.085, -0.05, 0.045), // du poignet à la cartouche, à peu près : la saisie corrige
-      A = [-0.036, 0.026, 0.135 + 0.022 * i], // sur la crosse
-      B = [-0.012, -0.05, -0.055], // en chemin, sous l'arme
+      A = [-0.072, 0.026, 0.135 + 0.022 * i], // le long de la crosse
+      B = [-0.055, -0.045, -0.04], // en chemin, sous l'arme
       C = [0, -0.018, -0.088], // devant la trappe
       D = [0, 0.014, -0.16], // dans le tube
       ou = (t) => trajet([[0, ...A], [0.3, ...A], [0.5, ...B], [0.62, ...C], [0.7, C[0], C[1] + 0.003, C[2] - 0.004], [0.9, ...D], [1.01, ...D]], t),
       bord = (v) => V(v.x, Math.min(v.y, -0.012), Math.max(v.z, -0.112)),
       debout = (t) => 1 - sm(part(t, 0.34, 0.58)),
       F = bord(V(...D)).add(W), // la main au bord de la trappe
-      main = q < 0.3 ? trajet([[0, F.x, F.y, F.z], [0.13, F.x - 0.05, F.y - 0.03, 0.06], [0.3, A[0] + W.x, A[1] - W.z, A[2] + W.y], [0.31, 0, 0, 0]], q) : bord(ou(q)).add(W.clone().applyAxisAngle(V(1, 0, 0), (Math.PI / 2) * debout(q))),
+      main = q < 0.3 ? trajet([[0, F.x, F.y, F.z], [0.13, F.x - 0.09, F.y - 0.03, 0.05], [0.3, A[0] + W.x, A[1] - W.z, A[2] + W.y], [0.31, 0, 0, 0]], q) : bord(ou(q)).add(W.clone().applyAxisAngle(V(1, 0, 0), (Math.PI / 2) * debout(q))),
       p = u < a + 0.3 * w ? trajet([[0.02, ...G0], [a + 0.3 * w, A[0] + W.x, A[1] - W.z, A[2] + W.y], [1.01, 0, 0, 0]], Math.max(u, 0.02)) : u < 0.82 ? main : trajet([[0.82, F.x, F.y, F.z], [0.9, ...G0], [1.01, ...G0]], u);
     return { p, o: 0, tenu: [{ s: 'cart', a: t0 + 0.3 * w, b: t0 + 0.88 * w, da: 0.24 * w, db: 0.13 * w, en: (t) => bord(ou((t - t0) / w)), droit: (t) => [(Math.PI / 2) * debout((t - t0) / w), 0, 0] }], suit: true, mag: u > a && u < 0.82 && q > 0.27 && q < 0.92 ? ou(q) : null, mr: [(Math.PI / 2) * debout(q), 0, 0], voir: false, choc: u > a && u < 0.82 ? bosse(q, 0.7, 1) : 0, rack: bosse(u, 0.89, 1), ouvert: 0 }; // prettier-ignore
   }

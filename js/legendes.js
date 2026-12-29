@@ -29,7 +29,7 @@ export function geste(style, m, u, vide, { G0, trajet, bosse, ceint }) {
       dorure: [[0, ...G0], [0.12, -0.085, 0.0, 0.165], [0.2, -0.085, 0.0, 0.165], [0.31, -0.14, 0.06, -0.02], [0.42, -0.1, -0.15, 0.0], [0.74, -0.08, -0.15, -0.12], [0.9, ...G0], [1.01, ...G0]],
     }[style]; // prettier-ignore
     const p = trajet(L, u);
-    return { p, o: sm(part(u, 0.04, 0.12)) * (1 - sm(part(u, 0.78, 0.88))) * 0.7, mag: null, voir: false, choc: [0.42, 0.58, 0.74].reduce((a, t) => a + 0.8 * bosse(u, t - 0.02, t + 0.1), 0), rack: bosse(u, 0.89, 1), ouvert: 0, tour: 0, roule: style === 'dorure' ? PI2 * sm(part(u, 0.73, 0.89)) : 0 }; // prettier-ignore
+    return { p, o: sm(part(u, 0.04, 0.12)) * (1 - sm(part(u, 0.78, 0.88))) * 0.7, mag: null, voir: false, choc: [0.42, 0.58, 0.74].reduce((a, t) => a + 0.8 * bosse(u, t - 0.02, t + 0.1), 0), rack: bosse(u, 0.89, 1), ouvert: 0, tour: 0, roule: style === 'dorure' ? PI2 * sm(part(u, 0.73, 0.89)) : 0, poing: 0 }; // prettier-ignore
   }
   const maison = V(0, ...d.mag0),
     M0 = V(...d.magB).add(maison).add(V(-0.056, -0.018, 0)),
@@ -82,7 +82,7 @@ export function geste(style, m, u, vide, { G0, trajet, bosse, ceint }) {
   // la poignée en T part de devant ; le levier, lui, est resté au fond avec la culasse
   const T = d.tirette ? (q) => sm(part(q, 0.71, 0.77)) : fond(0.71, 0.77),
     tirer = vide && u > 0.71 ? T(u) * (1 - sm(part(u, 0.785, 0.81))) : 0;
-  return { p, tenu: [{ s: 'mag', a: 0.215, b: 0.36, db: 0.04 }, { s: 'mag', a: 0.5, b: 0.64, da: 0.05 }, ...(vide ? [tire(d.tirette ? 'te' : 'levier', 0.71, 0.77, d, T)] : [])], tirette: tirer, o: vide ? sm(part(u, 0.64, 0.71)) * (1 - sm(part(u, 0.8, 0.86))) : 0, mag, mr: vol > 0 && vol < 1 ? [-PI2 * 2 * vol, 0, 0] : null, voir: u > 0.21, choc: 1.2 * bosse(u, 0.58, 0.7) + 0.7 * bosse(u, vide ? 0.76 : 9, vide ? 0.84 : 10), tire: tirer, ouvert: vide && u < 0.77 ? 1 : 0, tour: 0, roule: -1.5 * bosse(u, 0, 0.2) + PI2 * sm(part(u, 0.8, 0.97)) }; // prettier-ignore
+  return { p, tenu: [{ s: 'mag', a: 0.215, b: 0.36, db: 0.04 }, { s: 'mag', a: 0.5, b: 0.64, da: 0.05 }, ...(vide ? [tire(d.tirette ? 'te' : 'levier', 0.71, 0.77, d, T)] : [])], tirette: tirer, o: vide ? sm(part(u, 0.64, 0.71)) * (1 - sm(part(u, 0.8, 0.86))) : 0, mag, mr: vol > 0 && vol < 1 ? [-PI2 * 2 * vol, 0, 0] : null, voir: u > 0.21, choc: 1.2 * bosse(u, 0.58, 0.7) + 0.7 * bosse(u, vide ? 0.76 : 9, vide ? 0.84 : 10), tire: tirer, ouvert: vide && u < 0.77 ? 1 : 0, tour: 0, roule: -1.5 * bosse(u, 0, 0.2) + PI2 * sm(part(u, 0.8, 0.97)), poing: -1.5 * bosse(u, 0, 0.2) }; // prettier-ignore
 }
 
 // ---------- effets ----------
