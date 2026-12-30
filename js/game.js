@@ -36,7 +36,7 @@ import {
   ARENE,
   ACCUEIL,
 } from './level.js';
-import { BULLE, paroi } from './bulle.js';
+import { BULLE, paroi, voute } from './bulle.js';
 import { createCams } from './cams-ring.js';
 import * as VG from './vagues.js';
 import { ESSAIS } from './essais.js';
@@ -5136,6 +5136,7 @@ function camera(dt) {
     o.y += b;
     k = Math.min(k, Math.max(0.02, ray(o, back, dist + 0.2).t - 0.2) / dist);
   }
+  if (BUL && NET.enDuel) k = Math.min(k, Math.max(0.02, voute(BUL, piv, back) - 0.6) / dist); // elle reste dans la bulle
   /* La caméra anticipe : on regarde où elle sera dans un tiers de seconde et, si un mur arrive, elle se rapproche déjà,
      en douceur, au lieu de sauter au contact. Deux moustaches de chaque côté la décalent avant que l'angle ne la touche. */
   let kA = k,
@@ -5943,6 +5944,7 @@ export function tick(dt) {
     M0 = M0p = false;
   }
   bulle();
+  W.dansBulle(!!BUL && NET.enDuel);
   camsRing();
   bulletTime(dt);
   const slow = P.bt > 0 || P.caught,
@@ -6672,7 +6674,7 @@ function tags() {
       $('#tags').append(e);
       tagE.set(b, e);
     }
-    const on = started && pal(b) && b.alive;
+    const on = started && pal(b) && b.alive && !(BUL && NET.enDuel); // de l'intérieur de la bulle, aucun nom du dehors
     if (on) {
       pr.set(b.p.x, b.p.y + b.h + 0.32, b.p.z).project(cam);
       if (e.textContent !== b.name) e.textContent = b.name;
@@ -6863,7 +6865,8 @@ function signaux() {
       SIG.delete(k);
       continue;
     }
-    repere(o.e, o.p, Math.min(1, o.t * 2));
+    // un spectateur ne montre pas l'adversaire à un duelliste
+    repere(o.e, o.p, BUL && NET.enDuel ? 0 : Math.min(1, o.t * 2));
   }
 }
 // pose un repère à l'écran ; hors du champ, il reste au bord, du bon côté
@@ -7946,6 +7949,7 @@ if (TEST)
       takeKit,
       bulle: () => BUL && { L: BUL.L, hx: BUL.hx, hz: BUL.hz, n: BUL.n },
       cams: CAMR,
+      dedans: () => W.vouteVisible(),
       rival: () => [rivN, rivD?.length],
       essaiTemps(t, rec) {
         run.best = t;

@@ -315,7 +315,7 @@ export function createHud($, { key, weapons, arme }) {
       });
       vb.replaceChildren(vbT, rang);
     }
-    txt(vbT, (v.joue ? 'Vote pour vos armes, contre ' + (v.joue === 1 ? v.b : v.a) : 'Vote pour leurs armes : ' + v.a + ' contre ' + v.b) + ' · ' + Math.ceil(v.left) + ' s');
+    txt(vbT, 'Vote pour vos armes, contre ' + v.contre + ' · ' + Math.ceil(v.left) + ' s');
     const n = T.map((_, i) => v.voix.filter((k) => k === i).length),
       max = Math.max(1, ...n);
     cartes.forEach(({ c, p }, i) => {

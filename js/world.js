@@ -693,17 +693,17 @@ function faitBulle() {
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
-        uniforms: { h: { value: new THREE.Vector2(6, 6) } },
+        uniforms: { h: { value: new THREE.Vector2(6, 6) }, plein: { value: 0 } },
         vertexShader: 'uniform vec2 h;varying vec2 p;void main(){p=position.xz*h;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
         // presque opaque vu d'en haut, clair vu d'en bas ; un carreau par mètre, un trait plus fort tous les cinq, la ligne du milieu et le tour
-        fragmentShader: `uniform vec2 h;varying vec2 p;
+        fragmentShader: `uniform vec2 h;uniform float plein;varying vec2 p;
           float li(float x,float e){float w=fwidth(x);return 1.-smoothstep(e,e+w*1.5,abs(x));}
           void main(){vec2 a=fract(p+.5)-.5,b=fract(p/5.+.5)-.5;b*=5.;
             float g=max(li(a.x,.012),li(a.y,.012))*.32,k=max(li(b.x,.03),li(b.y,.03))*.5,m=li(p.y,.07)*.9;
             float r=length(p/h),t=smoothstep(.965,.972,r);
             float l=max(max(g,k),max(m,t*.9));
             vec3 c=mix(vec3(.13,.5,.82),vec3(1.),l*(gl_FrontFacing?.62:1.));
-            gl_FragColor=vec4(c,mix(gl_FrontFacing?.84:.2,.97,l*(gl_FrontFacing?1.:.55)));
+            gl_FragColor=vec4(c,plein>.5?1.:mix(gl_FrontFacing?.84:.2,.97,l*(gl_FrontFacing?1.:.55)));
             #include <colorspace_fragment>
           }`,
       }),
@@ -712,11 +712,31 @@ function faitBulle() {
     ombre = new THREE.Mesh(disque, new THREE.ShadowMaterial({ color: '#04294f', opacity: 0.42, depthWrite: false }));
   ombre.receiveShadow = true;
   ombre.position.y = 0.012;
-  verre.renderOrder = 1;
-  ombre.renderOrder = 2;
+  // avant les autres objets transparents : sinon le verre repeint par-dessus la fumée et les balles
+  verre.renderOrder = -3;
+  ombre.renderOrder = -2;
+  /* Pour les deux duellistes, et eux seuls, la bulle est opaque : une voûte bleue, sans rien du dehors. Dessinée avec les objets pleins,
+     elle cache tout ce qui est derrière elle, effets compris. */
+  const voute = new THREE.Mesh(
+    sph,
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      fog: false,
+      vertexShader: 'varying vec3 o;void main(){o=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: `varying vec3 o;
+        void main(){vec3 e=normalize(o);float a=atan(e.x,e.z)*24./6.2831853,h=e.y*9.;
+          float u=abs(fract(a+.5)-.5)/max(fwidth(a),1e-4),v=abs(fract(h+.5)-.5)/max(fwidth(h),1e-4);
+          float l=(1.-smoothstep(.6,1.6,u))*(1.-smoothstep(.6,.85,e.y))+(1.-smoothstep(.6,1.6,v))*(1.-smoothstep(.75,.9,e.y));
+          vec3 c=mix(vec3(.13,.46,.72),vec3(.025,.14,.36),smoothstep(-.05,.75,e.y));
+          gl_FragColor=vec4(mix(c,vec3(.45,.8,.95),min(l,1.)*.22),1.);
+          #include <colorspace_fragment>
+        }`,
+    }),
+  );
+  voute.visible = false;
   peau.renderOrder = 4;
-  g.add(verre, ombre, peau);
-  bul = { g, peau, verre, ombre, tour: null, jeu: null, u: 1, a: { ...REPOS }, b: { ...REPOS } };
+  g.add(verre, ombre, peau, voute);
+  bul = { g, peau, voute, verre, ombre, tour: null, jeu: null, u: 1, a: { ...REPOS }, b: { ...REPOS } };
   forme(REPOS);
   return g;
 }
@@ -745,6 +765,7 @@ export function bulle(T) {
     bul.jeu = null;
   }
   bul.b = T ? { hx: T.hx, hz: T.hz, haut: BULLE.haut } : { ...REPOS };
+  bul.voute.scale.set(bul.b.hx + BULLE.large, BULLE.dome, bul.b.hz + BULLE.large);
   bul.u = 0;
   bul.de = null;
   if (!T) return;
@@ -752,6 +773,14 @@ export function bulle(T) {
   blocks(j, T.L.filter((b) => b.t !== 'verre').map((b) => ({ ...b, y1: b.y1 - BULLE.y, y2: b.y2 - BULLE.y })));
   bul.g.add(j);
 }
+// je suis l'un des deux duellistes : je ne vois plus le dehors ; tous les autres voient toujours à travers
+export function dansBulle(oui) {
+  if (!bul || bul.voute.visible === oui) return;
+  bul.voute.visible = oui;
+  bul.peau.visible = !oui;
+  bul.verre.material.uniforms.plein.value = oui ? 1 : 0;
+}
+export const vouteVisible = () => !!bul?.voute.visible;
 function animeBulle(dt) {
   const B_ = bul;
   if (!B_) return;
