@@ -546,10 +546,13 @@ export function warm() {
   for (let g = 1; g < 9; g++) met('g' + g, coiffe(g), () => gear(g));
   for (const lo of [1, 1.75]) for (let o = 0; o < 7; o++) met(kO(o, lo), parts(o, lo), () => torso(o, lo));
   const idle = globalThis.requestIdleCallback || ((f) => setTimeout(f, 60));
-  const next = () => {
-    const q = L.shift();
-    if (!q) return;
-    q();
+  // autant de morceaux que le temps libre de l'image en laisse : tout est prêt plus vite, avant qu'on ait choisi où jouer
+  const next = (d) => {
+    do {
+      const q = L.shift();
+      if (!q) return;
+      q();
+    } while (d?.timeRemaining?.() > 5);
     idle(next, { timeout: 400 });
   };
   idle(next, { timeout: 400 });
