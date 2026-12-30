@@ -196,7 +196,7 @@ function parts(o, lo = 1) {
     }
   }
   if (o === 5) {
-    /* La tenue secrète : couleur de nuit sous un manteau court fendu, un col haut, des épaulières en croissant. */
+    /* La tenue secrète : couleur de nuit sous un manteau court fendu, un col haut, des épaulières, une éclipse entre les omoplates. */
     // mantelet en pointe devant, plus long dans le dos
     pl(0.0125, 0.05, V_(0.012), (p) => Math.max((p.z < 0.02 ? 1.26 + X(p) * 0.42 : 1.17 + X(p) * 0.85) - p.y, X(p) - 0.166, p.z < 0 ? 0.006 + Math.max(0, p.y - 1.4) * 0.5 - X(p) : -1)); // prettier-ignore
     pl(0.0105, 0.02, [['neck', [0, -0.03, 0.006], [0, 0.075, 0.014], 0.098, 0.118]], (p) => Math.max(p.y - 1.545 - p.z * 0.35, 1.45 - p.y, p.z < 0 ? 0.05 + (p.y - 1.47) * 0.45 - X(p) : -1), 0.008, 0.007); // prettier-ignore
@@ -206,13 +206,6 @@ function parts(o, lo = 1) {
       Math.max(p.y - BAS - 0.01, 0.8 + Math.max(0, -p.z) * 0.35 - Math.max(0, p.z) * 0.22 - p.y, p.z < 0 ? 0.03 + (0.98 - p.y) * 0.35 - X(p) : 0.006 - X(p)), 0.009, 0.0095); // prettier-ignore
     for (const s of ['L', 'R']) {
       pl(0.0115, 0.02, seg('ua' + s, 0.0, 0.05, 0.073, 0.073), (p) => 1.365 + (X(p) - 0.2) * 0.3 + Math.abs(p.z) * 0.35 - p.y);
-      const R1 = s === 'L' ? 0.118 : 0.1,
-        cx = 0.212,
-        cy = s === 'L' ? 1.447 : 1.435;
-      add(11, 0.0088, 0.03, [['ua' + s, [0, -0.01, 0], [0, 0, 0], 0.13, 0.13]], (p) => {
-        const x = X(p) - cx, y = p.y - cy, a = len(x, y) - R1, c = R1 * 0.86 - len(x + R1 * 0.34, y - R1 * 0.2); // prettier-ignore
-        return smax(smax(a, c, 0.006), Math.abs(p.z) - 0.0085, 0.006);
-      }, 0.016, (p) => Math.max(0, Math.min(1, 1 + (len(X(p) - cx, p.y - cy) - R1) / 0.03))); // prettier-ignore
       pl(0.0125, 0.02, seg('sh' + s, 0, 0.12, 0.079, 0.075), (p) => Math.max(Math.abs(p.y - 0.47) - 0.05 + Math.abs(X(p) - 0.095) * 0.45, p.z + 0.012)); // genouillère
     }
   }
@@ -649,6 +642,10 @@ ${SOMMET(REST.haR.elements[13])}`);
                 for(float i=0.;i<2.;i++){vec3 pk=vB*(38.+i*34.)+vec3(i*3.,uT*.1,0.);float hh=hz(floor(pk));mzE+=mix(vec3(.8,.88,1.),uK,step(.95,hh))*step(.84,hh)*(1.-smoothstep(.05,.2,length(fract(pk)-.5)))*(.6+.4*sin(uT*1.9+hh*80.))*1.6;}
               }float li=smoothstep(.7,.76,vE)*(1.-smoothstep(.95,1.,vE)*.4);C=mix(C,uK,li);glow=max(glow,li*.55);}
             if(id==14)glow=max(glow,.8);
+            // entre les omoplates : une lune noire, sa couronne et ses filets inégaux
+            if(id==11||id==12){vec2 q=vec2(x,y-1.33);float r=length(q),dos=smoothstep(.2,.5,vN0.z)*step(.0,vB.z);if(dos>0.&&r<.125){float an=r>.001?atan(q.y,q.x):0.;
+              float fi=bz(vec3(cos(an)*3.4,sin(an)*3.4,uT*.35))*.6+bz(vec3(cos(an)*10.,sin(an)*10.,uT*.7))*.4,di=smoothstep(.043,.041,r),co=(1.-di)*exp(-max(0.,r-.042)*(95.-72.*fi))*smoothstep(.125,.085,r);
+              C=mix(C,vec3(.004,.004,.009),di*dos);cloth=max(cloth,di*dos);mzE*=1.-di*dos;mzE+=dos*(uK*co*1.1+mix(uK,vec3(1.),.6)*line(r-.0425,.0016)*1.5);}}
           }
           if(o==6&&id!=1&&id!=7){
             // la feuille entière est pliée en triangles ; quelques-uns montrent l'envers, rouge, indigo ou doré

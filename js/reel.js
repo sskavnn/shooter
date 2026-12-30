@@ -36,6 +36,25 @@ const FIGN = { dash: 'en dash', dive: 'en plongeon', wallrun: 'en course au mur'
 
 const SERIES = ['', '', 'Doublé', 'Triplé', 'Quadruplé'],
   serieN = (n) => SERIES[n] ?? n + ' éliminations de suite';
+/* Un faux kill of the game, joué par soi-même contre un mannequin, pour revoir sa fin de match depuis le menu.
+   o : d'où l'on part (x, y, z) ; yaw : vers la cible ; d : à quelle distance ; T : l'heure de l'impact ; w, kit : armes. */
+export function fauxClip({ o, yaw, d, T, w, kit, nom, sk, gs, team }) {
+  const f = { x: -Math.sin(yaw), z: -Math.cos(yaw) },
+    r = { x: Math.cos(yaw), z: -Math.sin(yaw) },
+    moi = [],
+    lui = [];
+  const img = (L, t, av, co, v, vc, y, cb, arme, pitch) =>
+    L.push({ t: T + t * 1000, a: [T + t * 1000, o.x + f.x * av + r.x * co, o.y, o.z + f.z * av + r.z * co, f.x * v + r.x * vc, 0, f.z * v + r.z * vc, y, pitch, 99, 4 | (cb ? 1 : 0), 100, arme, 1.8, 0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, y, kit, 0] });
+  for (let t = -3.35; t < 2.55; t += 1 / 30) {
+    const u = Math.min(0, t + 0.75), // il court, puis se pose pour tirer
+      va = t < -0.75 ? 1.1 : 0;
+    img(moi, t, u * 1.1, 0, va, 0, yaw, t > -1.1, w, 0);
+    const q = Math.min(t, 0) * 0.9;
+    img(lui, t, d, q, 0, t < 0 ? 0.9 : 0, yaw + Math.PI, false, 1, 0);
+  }
+  const who = { moi: { B: moi, name: nom, sk, gs, team }, lui: { B: lui, name: 'Mannequin', sk: 0, gs: [0, 0, 0, 0, 0], team: 1 - team } };
+  return { T, by: 'moi', victim: 'lui', part: 'head', w, n: 0, sc: [0, 0], win: team, who, best: { apercu: 1, s: 0, n: 1, i: 1, sur: 1, x: 0 }, shots: [{ t: T, id: 'moi', w, x: f.x, y: 0, z: f.z }] };
+}
 export function createReel(E) {
   const { $, N, Fx, S, A, Ph, ray, cam } = E,
     R = { on: false, slow: 0 },
@@ -83,7 +102,7 @@ export function createReel(E) {
 
   /* Le film suit la vue du match : par les yeux du tireur en FPS, dans son viseur en ADS, par-dessus l'épaule en TPS.
      À la lunette, on regarde dedans, comme lui. En groupe « au choix », chacun retrouve sa propre vue. */
-  const vue = () => (N.M.vu && N.M.vu !== 'libre' ? N.M.vu : E.vue());
+  const vue = () => (N.M?.vu && N.M.vu !== 'libre' ? N.M.vu : E.vue());
   const HOLD = 0.55; // vu par ses yeux, on reste un instant sur la touche avant de changer de plan
   function lookFrom(dt) {
     const was = kind,
@@ -282,7 +301,7 @@ export function createReel(E) {
     const b = c.best;
     const fini = b && b.i === b.sur; // les plans d'avant montrent le début de la série
     q('.a b').textContent = b ? (fini ? 'Kill of the game' : serieN(b.n)) : c.fin ? 'Dernière manche' : 'Manche ' + (c.sc[0] + c.sc[1]);
-    q('.a span').textContent = b ? (fini ? b.s + ' points' : b.n - b.sur + b.i + ' sur ' + b.n) : c.sc[N.team] + ' – ' + c.sc[1 - N.team];
+    q('.a span').textContent = b ? (b.apercu ? 'aperçu' : fini ? b.s + ' points' : b.n - b.sur + b.i + ' sur ' + b.n) : c.sc[N.team] + ' – ' + c.sc[1 - N.team];
     q('.by').textContent = c.who[c.by].name;
     q('.by').className = 'by ' + side(c.by);
     q('.vi').textContent = c.who[c.victim].name;
@@ -292,7 +311,7 @@ export function createReel(E) {
       d = Math.round(Math.hypot(k.x - v.x, k.y - v.y, k.z - v.z)),
       f = FIGN[(fini && b.f) || k.mode];
     q('.nom b').textContent = c.who[c.by].name;
-    q('.nom span').textContent = b ? 'Kill of the game · ' + b.s + ' points' + (b.x > 0 ? ', dont ' + b.x + ' de bonus' : '') : 'Dernière élimination du match';
+    q('.nom span').textContent = b?.apercu ? 'Kill of the game · aperçu' : b ? 'Kill of the game · ' + b.s + ' points' + (b.x > 0 ? ', dont ' + b.x + ' de bonus' : '') : 'Dernière élimination du match';
     q('.how').textContent = [fini && b.n > 1 ? serieN(b.n) : '', c.w === -2 ? 'Arme de mêlée' : c.w < 0 ? 'Coup de crosse' : WEAPONS[c.w].name, c.w >= 0 && WEAPONS[c.w].scope ? (c.v === 2 ? 'quickscope' : (c.v ?? k.scoped) ? '' : 'au jugé') : '', c.part === 'head' && c.w >= 0 ? 'en pleine tête' : '', f || '', fini && b.r ? b.r + '°' : '', d > 7 ? 'à ' + d + ' m' : '', fini && b.g > 1 ? b.g + ' figures enchaînées' : '', fini && b.hp < 80 ? b.hp + ' PV restants' : ''].filter(Boolean).join(' · ');
   }
 
@@ -481,12 +500,14 @@ export function createReel(E) {
     box.classList.add('hit');
   }
 
-  R.start = (clips) => {
+  R.start = (clips, apercu) => {
+    R.apercu = !!apercu;
     list = clips.slice();
     if (!list.length) return;
     R.on = true;
     i = -1;
-    w = age = 0;
+    w = apercu ? BAR : 0; // l'aperçu va droit au plan
+    age = 0;
     c = seg = null;
     sh = [];
     W = {};
@@ -495,7 +516,7 @@ export function createReel(E) {
     box.classList.remove('hit');
     document.body.classList.add('film');
     q('.t b').textContent = list[0].best ? 'Kill of the game' : list.length > 1 ? 'Les dernières éliminations' : 'La dernière élimination';
-    q('.t span').textContent = E.place() + ' · ' + N.resume();
+    if (!apercu) q('.t span').textContent = E.place() + ' · ' + N.resume();
     flash(0.5);
     stopMus = A.music?.((ac, to) => score(ac, to, -1));
   };

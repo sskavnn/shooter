@@ -26,6 +26,7 @@ import {
   inside,
   sideNormal,
   setWorld,
+  poseBulle,
   angleAt,
   ANGLES,
   AO,
@@ -35,7 +36,8 @@ import {
   ARENE,
   ACCUEIL,
 } from './level.js';
-import { RING } from './ring.js';
+import { BULLE, paroi } from './bulle.js';
+import { createCams } from './cams-ring.js';
 import * as VG from './vagues.js';
 import { ESSAIS } from './essais.js';
 import * as GR from './grappin.js';
@@ -92,7 +94,7 @@ import { createMenu } from './menu.js';
 import { createSceneMenu } from './scene-menu.js';
 import { createHud } from './hud.js';
 import { sillage, balaie, theme } from './secret.js';
-import { createReel } from './reel.js';
+import { fauxClip, createReel } from './reel.js';
 import { showHit, warm, lod } from './body.js';
 let S = A.S;
 const $ = (s) => document.querySelector(s),
@@ -571,6 +573,7 @@ const STASH = createStash({
   snap: snapGun,
   perso: { portrait: (cb) => snapMan(SECRET, cb), nom: () => SKINS[SECRET].n, met: () => tenue(SECRET) },
   solo: () => !NET?.on,
+  revoir: (w) => revoirFin(w),
   musique: (calme) => A.music?.((ac, to) => theme(ac, to, calme ? 0.4 : 5, 7)),
   onLv(w, a, b) {
     majLv();
@@ -645,7 +648,7 @@ let M0 = false,
   started = false,
   scoped = false;
 // Les touches arrivent ici déjà traduites : le jeu ne connaît que les noms d'origine (voir prefs.js)
-const ACT = new Set(['Space', 'Tab', 'ShiftLeft', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyF', 'KeyC', 'KeyR', 'KeyQ', 'KeyX', 'KeyZ', 'KeyT', 'KeyV', 'KeyG', 'KeyB', 'KeyY', 'KeyH', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'WheelUp', 'WheelDown']); // prettier-ignore
+const ACT = new Set(['Space', 'Tab', 'ShiftLeft', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyF', 'KeyC', 'KeyR', 'KeyQ', 'KeyX', 'KeyZ', 'KeyT', 'KeyV', 'KeyG', 'KeyB', 'KeyN', 'KeyY', 'KeyH', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'WheelUp', 'WheelDown']); // prettier-ignore
 function press(c, again) {
   if (c === 'Tab') {
     if (NET.on) tabHeld = true;
@@ -682,6 +685,13 @@ function release(c) {
   else if (c) K[c] = false;
 }
 addEventListener('keydown', (e) => {
+  // pendant le vote des armes du ring, la rangée des chiffres (ou le pavé) sert à voter
+  const v = playing && !map && /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+  if (v && NET.scrutin()) {
+    e.preventDefault();
+    if (!e.repeat && NET.vote(v[1] - 1)) S.tick?.();
+    return;
+  }
   if (e.code === 'Escape') return free_ && playing && (e.preventDefault(), pause()); // le menu, qui écoute aussi cette touche, ne doit pas y répondre
   const c = X.act(e.code);
   if (!c || (c === 'Tab' && !(started && $('#menu').hidden && (playing || !NET.on)))) return;
@@ -1658,7 +1668,7 @@ function player(dt, pd) {
       } else if (P.kit[i] != null) swap(P.kit[i]);
     }
   if (!NPC) {
-    if (!NET.live && !NET.enDuel && !enVague(VG.COMBAT) && (!!P.avecL !== voulLame() || (P.lame && !P.avecL))) takeKit(true);
+    if (!NET.live && !NET.enDuel && !enVague(VG.COMBAT) && (P.impose || !!P.avecL !== voulLame() || (P.lame && !P.avecL))) takeKit(true);
     if (P.lame && !P.avecL) ((P.lame = pm.lame = false), setGun(pm, WEAPONS[P.w]));
     if (hit.has('Digit4')) prendLame();
     if (P.avecL && hit.has('Digit3')) (hit.delete('Digit3'), swap(0, true));
@@ -5020,6 +5030,19 @@ function result(t, rows) {
 // ---------- caméra ----------
 let seen = null;
 function camera(dt) {
+  if (auxCams() && BUL) {
+    // mon corps reste au hub : ni lunette, ni vue à la première personne
+    const D = duellistes();
+    if (D) {
+      scoped = fpv.cam = false;
+      aimAmt = 0;
+      seen = null;
+      pm.root.visible = true;
+      CAMR.rend(dt, D, BUL);
+      ombres(0, 0, BULLE.y);
+      return;
+    }
+  }
   const F = watching() || P,
     st = F === P ? P.st : 'move',
     lowS = ['dive', 'land', 'lroll', 'roll', 'slide'].includes(st),
@@ -5263,7 +5286,10 @@ function camera(dt) {
   pm.root.visible = !P.out && !scoped && (fp || F !== P || cam.userData.k * dist > (pm.root.visible ? 0.5 : 0.62) || !!top);
   cam.updateMatrixWorld();
   // le cadre des ombres avance par pas fixes : leurs bords ne fourmillent pas quand la caméra tourne
-  sun.target.position.set(Math.round((F.p.x + d.x * 8) / 4) * 4, 0, Math.round((F.p.z + d.z * 8) / 4) * 4);
+  ombres(F.p.x + d.x * 8, F.p.z + d.z * 8, NET.enDuel ? BULLE.y : 0);
+}
+function ombres(x, z, y) {
+  sun.target.position.set(Math.round(x / 4) * 4, y, Math.round(z / 4) * 4);
   sun.position.copy(sun.target.position).addScaledVector(SUN, 60);
 }
 const wsg = () => (P.wn ? Math.sign(P.wn.x * Math.cos(yaw) - P.wn.z * Math.sin(yaw)) : 0);
@@ -5347,7 +5373,7 @@ function eyeFP(dt) {
     st = P.st,
     was = f.on;
   f.on =
-    started && playing && st !== 'dead' && !scoped && !watching() && ((vueM || X.view) === 'fps' || ((vueM || X.view) === 'ads' && M2 && aimAmt > 0.3 && !wpn().scope && !FPOFF.has(st)));
+    started && playing && st !== 'dead' && !scoped && !watching() && !auxCams() && ((vueM || X.view) === 'fps' || ((vueM || X.view) === 'ads' && M2 && aimAmt > 0.3 && !wpn().scope && !FPOFF.has(st)));
   if (!f.on) return (f.s = null);
   const low = ['dive', 'land', 'lroll', 'roll', 'slide'].includes(st),
     want = low ? (st === 'dive' ? 0.84 : st === 'land' || st === 'lroll' ? 0.5 : 0.8) : st === 'hang' ? HANG - 0.14 : Math.max(0.9, P.h - 0.15),
@@ -5851,6 +5877,7 @@ function pose(pd) {
     wr = mode === 'wallrun';
   /* À la première personne, le corps se tient droit derrière l'arme et la tête, où se trouve l'œil, n'est pas dessinée.
      Ce n'est que pour moi : ce qui part sur le réseau garde l'animation normale. */
+  pm.charge = P.ammo[P.w] / (wpn().mag || 1); // un certain skin montre ce qu'il reste au chargeur
   poseMan(pm, fpv.s?.on ? { ...lastS, combat: true } : lastS, pd);
   pm.b.head.scale.setScalar(fpv.on ? 0.001 : 1);
   pm.b.neck.scale.setScalar(fpv.on ? 0.001 : 1);
@@ -5932,7 +5959,7 @@ export function tick(dt) {
       NET.reelAt = 0;
       if (started && NET.clips.length) filmIn();
     }
-    if (REEL.on && (!NET.on || NET.M.ph !== 'over' || hit.has('Space'))) {
+    if (REEL.on && ((!REEL.apercu && (!NET.on || NET.M.ph !== 'over')) || hit.has('Space'))) {
       hit.clear();
       REEL.stop();
     }
@@ -5951,6 +5978,8 @@ export function tick(dt) {
     hit.clear();
     M0 = M0p = false;
   }
+  bulle();
+  camsRing();
   bulletTime(dt);
   const slow = P.bt > 0 || P.caught,
     k = P.bt > 0 ? C.slow : P.caught ? P.slowK : 1;
@@ -6308,6 +6337,7 @@ function hud(dt) {
     s = arena.n + (arena.n > 1 ? ' bots · ' : ' bot · ') + NIVEAUX[arena.dif].n + (enGroupe() && !NET.chef ? ' · choisis par le chef' : ' · ' + s);
   }
   let top = { time, sub };
+  const af = auxCams() && NET.affiche();
   if (NET.on) {
     const q = NET.hud();
     if (q.zone != null) put('#zone b', q.zone);
@@ -6315,13 +6345,16 @@ function hud(dt) {
     if (q.zone != null || !time) top = q.top;
     HUD.say($('#rdy'), q.ok);
   } else HUD.say($('#rdy'), '');
-  if (!map) W.ring(...NET.ecran(), !!NET.bordRing());
+  if (!map) W.ring(...NET.ecran());
+  HUD.vote(map ? null : NET.scrutin(), AR.TIRAGES);
+  if (af) (top = { time: af.s[0] + ' – ' + af.s[1], sub: af.noms.join(' contre ') }), (s = af.armes + ' · ' + BUL?.n), put('#zone b', 'Caméra : ' + CAMR.nom(af.noms));
   HUD.say($('#zone span'), s);
   HUD.top(top);
   tags();
   signaux();
   LOB.board(NET.on && started && (tabHeld || NET.M.ph === 'over') && $('#menu').hidden);
-  const wt = watching();
+  const wt = watching(),
+    vote = !map && NET.scrutin();
   // une consigne n'apparaît que si elle demande une action
   const T = (c, v) => '[' + X.key(c) + '] ' + v,
     st =
@@ -6329,6 +6362,10 @@ function hud(dt) {
         ? 'Protégé ' + fr(P.inv) + ' s'
         : wt
           ? 'Tu regardes ' + wt.name + ' ' + T('Mouse0', 'joueur suivant')
+          : af
+          ? T('Mouse0', 'vue suivante') + ' ' + T('KeyW', 'revenir au hub')
+          : vote
+          ? ''
           : P.caught
             ? peutContrer() ? T('KeyF', 'se libérer') : 'Casse la ligne de vue'
             : !X.hints || !up
@@ -6490,7 +6527,7 @@ const _he = V(),
   _hq = new THREE.Quaternion();
 const heard = (p, fn, up = 0) => {
   // l'oreille est sur la tête du joueur, tournée comme la caméra : un ennemi dans son dos s'entend derrière
-  const c = MOI.st === 'dead' || REEL?.on ? cam.position : _he.set(MOI.p.x, MOI.p.y + (MOI.h || 1.8) * 0.88, MOI.p.z),
+  const c = MOI.st === 'dead' || REEL?.on || auxCams() ? cam.position : _he.set(MOI.p.x, MOI.p.y + (MOI.h || 1.8) * 0.88, MOI.p.z),
     q = _hv.set(p.x - c.x, (p.y || 0) + up - c.y, p.z - c.z),
     l = q.length();
   if (l < 0.6) return A.from({ x: 0, y: 0, z: -1, d: l, occ: 0 }, fn);
@@ -6554,25 +6591,50 @@ function moveSnd(b) {
   else if (foot && (wall || (!air && v > 3.4))) heard(b.p, () => S.stepAt(d, wall || v > 7, foe));
 }
 const watching = () => (P.st === 'dead' && (NET.live ? P.out || (NET.manches() && P.t > 1.8) : NET.on && enVague(VG.COMBAT) && (P.out || P.t > 1.8)) ? NET.spectate() : null);
-/* Pendant un duel, le bord du ring arrête les deux joueurs, à toute hauteur, et garde les autres dehors. */
+/* Le terrain du ring, dans la bulle au-dessus du hub (bulle.js) : posé quand un duel commence, retiré quand il finit. */
+let BUL = null;
+function bulle() {
+  const T = map ? null : NET.terrain();
+  if (T === BUL) return;
+  BUL = T;
+  poseBulle(T?.L);
+  Ph.setBulle(T?.L);
+  W.bulle(T);
+  Fx.clearDecals();
+}
+// la paroi retient les deux duellistes ; personne d'autre n'entre
 function bordRing() {
-  const e = map ? 0 : NET.bordRing(),
-    p = P.p;
-  if (!e) return;
-  const stop = (k, v) => {
-    p[k] = v;
-    if (P.v[k] * v * e > 0) P.v[k] = 0;
-  };
-  if (e > 0) {
-    const m = RING.bord - 0.34;
-    for (const k of ['x', 'z']) if (Math.abs(p[k]) > m) stop(k, Math.sign(p[k]) * m);
-  } else {
-    const m = RING.haie + 0.34;
-    if (Math.abs(p.x) < m && Math.abs(p.z) < m) {
-      const k = Math.abs(p.x) > Math.abs(p.z) ? 'x' : 'z';
-      stop(k, (p[k] < 0 ? -1 : 1) * m);
-    }
+  if (!BUL) return;
+  const p = P.p;
+  if (!NET.enDuel) {
+    if (p.y > BULLE.y - 1 && (p.x / BUL.hx) ** 2 + (p.z / BUL.hz) ** 2 < 1.1) tp(ACCUEIL);
+    return;
   }
+  if (paroi(BUL, p, P.v) && P.gr) lacheGrappin();
+  if (p.y < BULLE.y - 1) tp(BUL.places[p.z < 0 ? 1 : 0]);
+}
+/* Les caméras du ring : pour ceux qui sont au hub pendant un duel. */
+const CAMR = createCams(cam),
+  duellistes = () => {
+    const D = NET.on && BUL && !NET.enDuel ? NET.affiche()?.ids.map((id) => bots.find((b) => b.id === id)) : null;
+    return D?.every(Boolean) ? D : null;
+  },
+  auxCams = () => CAMR.i >= 0;
+function camsRing() {
+  const D = duellistes(),
+    peut = D && P.st !== 'dead';
+  if (hit.has('KeyN')) {
+    if (peut) CAMR.suivante();
+    else if (!map && !NET.enDuel) feed('Les caméras s’allument pendant un duel du ring');
+  } else if (auxCams()) {
+    if (!peut || ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyT', 'KeyG', 'Space'].some((k) => hit.has(k))) CAMR.va(-1);
+    else if (M0p) CAMR.suivante();
+  }
+  document.body.classList.toggle('camr', auxCams());
+  if (!auxCams()) return;
+  hit.clear();
+  letGo();
+  M0p = false;
 }
 function netSpawn(at = NET.spawnAt()) {
   P.out = false;
@@ -6598,6 +6660,8 @@ function world(m) {
   if (m === map) return;
   map = m;
   setWorld(m);
+  BUL = null;
+  W.bulle(null);
   W.showMap(scene, m);
   base.visible = !m;
   Ph.setStatic(B);
@@ -6787,7 +6851,7 @@ let chanceE = null;
 const cleDe = (by) => by?.id ?? by?.bot?.id;
 function peutSurvivre(by) {
   const id = cleDe(by);
-  if (!ESSAIS.chance || NPC || !by || id == null || id === monId() || P.adr < CHANCE.adr || run.on) return false;
+  if (!ESSAIS.chance || NPC || !by || id == null || id === monId() || P.adr < CHANCE.adr || run.on || NET.enDuel) return false;
   if (!NET.on) return !!by.npc;
   if (NET.srv) return false;
   return by.npc ? !NET.live : NET.fight() && !['balle', 'cont', 'eject'].includes(NET.live ? NET.M.mode : '');
@@ -7371,16 +7435,20 @@ const NET = createNet({
   body: () => pm.yaw ?? yaw,
   respawn: () => netSpawn(),
   // le ring : mêmes règles qu'en match, puis retour à celles du hub
-  duel(p, bt) {
+  duel(k, bt) {
     Object.assign(C, DEF, NETDEF, { btOn: bt });
-    netSpawn(p);
+    bulle();
+    netSpawn(BUL.places[k]);
   },
   combat() {
     P.inv = 0;
     P.adr = C.adrStart;
   },
-  finDuel() {
+  finDuel(match) {
+    if (match) return; // le match qui commence a déjà posé ses règles, ses armes et sa carte
     Object.assign(C, DEF, { btOn: 1 });
+    takeKit(true); // on retrouve son équipement, et le hub
+    P.p.y > BULLE.y - 2 && P.st !== 'dead' && tp([(P.p.z < 0 ? -1 : 1) * 1.6, 0, ACCUEIL[2], 0]);
     if (P.st === 'dead') return;
     P.hp = 100;
     P.bt = 0;
@@ -7598,7 +7666,36 @@ const NET = createNet({
   },
 });
 /* ---------- film de fin de match ---------- */
-const filmIn = () => {
+/* Revoir sa propre fin de match depuis l'équipement : le même film, avec un mannequin, là où l'on se trouve. */
+function revoirFin(w) {
+  if (NET.on || !window.ready || enRoute || REEL.on || P.st === 'dead') return false;
+  // la direction la plus dégagée autour de soi
+  let best = null;
+  const o = { x: P.p.x, y: P.p.y, z: P.p.z };
+  for (let k = 0; k < 24; k++) {
+    const y = yaw + (k / 24) * Math.PI * 2,
+      f = fwd(y),
+      r = rgt(y),
+      l = Math.min(...[-0.5, 0, 0.5].map((s) => ray(V(o.x + r.x * s, o.y + 0.9, o.z + r.z * s), V(f.x, 0, f.z), 12).t));
+    if (!best || l > best.l + 0.5) best = { l, y };
+  }
+  if (best.l < 3) return false;
+  const kit = w ? [w, [1, 2, 3].find((i) => i !== w)] : [P.kit[1] || 1, P.kit[2] || 2];
+  X.show(false);
+  $('#menu').hidden = true;
+  A.start();
+  playing = true; // les touches répondent : Espace pour revenir
+  filmIn([fauxClip({ o, yaw: best.y, d: Math.min(8, best.l - 1), T: Math.round(performance.now()), w, kit: kit[0] * 100 + kit[1] * 10 + kit[0], nom: NET.name || 'Toi', sk: X.skin, gs: finsJeu(), team: NET.team || 0 })], true);
+  return true;
+}
+function finRevue() {
+  playing = false;
+  letGo();
+  $('#menu').hidden = false;
+  SCENE?.ouvre();
+  MENU.go('equip');
+}
+const filmIn = (clips = NET.clips, apercu) => {
     Fx.clearBeams();
     shots.length = 0;
     pm.root.visible = false;
@@ -7607,7 +7704,7 @@ const filmIn = () => {
     $('#score').hidden = $('#scope').hidden = $('#cross').hidden = $('#adsd').hidden = true;
     P.v.x = P.v.z = 0;
     scoped = false;
-    REEL.start(NET.clips);
+    REEL.start(clips, apercu);
   },
   REEL = createReel({
     $,
@@ -7654,6 +7751,7 @@ const filmIn = () => {
     },
     place: () => NET.lieu(),
     hint(suite) {
+      if (REEL.apercu) return say('{Space} revenir au menu');
       const q = NET.hud();
       return say((suite ? '{Mouse0} suivant   ' : '') + '{Space} passer') + (q.ok ? '   ' + q.ok : '');
     },
@@ -7749,6 +7847,7 @@ const filmIn = () => {
     },
     lunFov: champLun,
     back() {
+      if (REEL.apercu) finRevue();
       for (const b of bots) if (b.alive) b.m.root.visible = true;
       P.t = 0;
       hudS['#clock'] = null;
@@ -8134,6 +8233,8 @@ if (TEST)
       LOB,
       LANCES,
       takeKit,
+      bulle: () => BUL && { L: BUL.L, hx: BUL.hx, hz: BUL.hz, n: BUL.n },
+      cams: CAMR,
       rival: () => [rivN, rivD?.length],
       essaiTemps(t, rec) {
         run.best = t;

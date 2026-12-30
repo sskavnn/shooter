@@ -615,13 +615,15 @@ const S_ = {
       return { L: [...part1(c, 0.07), ...n.map((t, i) => [t, rond(c, C, 0.065, (i * Math.PI) / 2), i ? 'pince' : 'ouverte']), [0.53, c.oeil([-0.17, -0.1, 0.35], [0.4, 0.8, 0.4], [0.7, -0.3, 0.6]), 'poing'], ...part2(c, 0.6)] }; // prettier-ignore
     },
   },
-  // tenue haut, d'un flanc à l'autre, la main ouverte dessous comme pour l'offrir
+  /* La main pousse la lune : elle glisse de gauche à droite devant l'arme, l'éclipse se fait au même rythme derrière. À la totalité
+     elle s'ouvre, paume au ciel ; le poing se ferme, la lumière revient, et l'arme montre son autre flanc. */
   ultime: {
     arme: [...DEBUT, [0.15, [0.15, -0.12, 0.48], [-0.72, 0.42, 0.52], [0.48, 0.87, -0.12]], [0.27, [0.155, -0.075, 0.51], [-0.88, 0.2, 0.42], [0.22, 0.97, 0]], [0.38, [0.15, -0.06, 0.515], [-0.84, 0.36, 0.4], [0.5, 0.82, -0.26]], [0.5, [0.14, -0.055, 0.515], [-0.78, 0.46, 0.42], [-0.05, 0.6, -0.8]], [0.62, [0.12, -0.075, 0.5], [-0.66, 0.54, 0.52], [-0.52, 0.1, -0.85]], [0.7, [0.105, -0.09, 0.485], [-0.6, 0.5, 0.62], [-0.55, 0.05, -0.83]], ...QUEUE.slice(1, 3), [0.925, [0.135, -0.2, 0.37], [-0.08, 0.1, 0.99], [0, 0.99, -0.1]], [0.96, [0.13, -0.15, 0.37], [0, 0.05, 1], [0, 1, 0]], [1, ...REPOS]], // prettier-ignore
     pistes(c, r, u) {
       r.nage = creneau(u, 0.17, 0.4, 0.62, 0.74);
-      r.choc = 1.1 * coup(u, 0.945, 0.1);
-      return { L: [...part1(c, 0.07), [0.19, offre(c, -0.17, -0.2, 0.38), 'ouverte'], [0.32, offre(c, -0.13, -0.18, 0.42), 'ouverte'], [0.46, offre(c, -0.16, -0.21, 0.41), 'ouverte'], [0.6, offre(c, -0.18, -0.19, 0.4), 'ouverte'], ...(c.prise ? [[0.71, c.prise, 'prise'], [1, c.prise, 'prise']] : [[0.75, c.oeil(...BAS), 'repos'], [1, c.oeil(...BAS), 'repos']])] }; // prettier-ignore
+      r.choc = 1.3 * coup(u, 0.44, 0.12) + 1.1 * coup(u, 0.945, 0.1);
+      const pousse = (x, y) => c.oeil([x, y, 0.38], [0.25, 0.9, 0.35], [0.95, 0.05, 0.2]); // la paume vers la droite, doigts levés
+      return { L: [...part1(c, 0.07), [0.19, pousse(-0.25, -0.13), 'plat'], [0.3, pousse(-0.19, -0.145), 'plat'], [0.4, pousse(-0.1, -0.175), 'plat'], [0.47, offre(c, -0.13, -0.2, 0.4), 'ouverte'], [0.565, offre(c, -0.15, -0.175, 0.4), 'ouverte'], [0.61, c.oeil([-0.17, -0.17, 0.38], [0.4, 0.8, 0.4], [0.7, -0.3, 0.6]), 'poing'], [0.655, offre(c, -0.18, -0.2, 0.39), 'ouverte'], ...(c.prise ? [[0.71, c.prise, 'prise'], [1, c.prise, 'prise']] : [[0.75, c.oeil(...BAS), 'repos'], [1, c.oeil(...BAS), 'repos']])] }; // prettier-ignore
     },
   },
 };

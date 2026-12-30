@@ -50,6 +50,7 @@ export const ACTS = [
   ['WheelDown', 'Arme suivante'],
   ['WheelUp', 'Arme précédente'],
   ['KeyT', 'Lancer l’exercice'],
+  ['KeyN', 'Caméras du ring'],
   ['KeyG', 'Prêt, en ligne ; lancer la mallette ou son arme'],
   ['Tab', 'Réglages, scores'],
 ];
@@ -387,7 +388,8 @@ export function createPrefs({ store, $, onSkin, onCross, onBind, onOpt, onReset,
         [
           'Partie',
           [
-            ['KeyT', 'Lancer l’exercice de la zone'],
+            ['KeyT', 'Lancer l’exercice de la zone ; au hub, en groupe : la file du ring'],
+            ['KeyN', 'Pendant un duel, au hub : les caméras du ring. Clic pour changer de vue, bouger pour revenir'],
             ...(ESSAIS.grappin ? [['KeyZ', 'Grappin (essai) : tire vers le mur visé, à 24 m au plus. Sauter ou rappuyer lâche et garde l’élan ; une balle reçue le coupe']] : []),
             ...(ESSAIS.retour ? [['KeyH', 'Retour arrière (essai) : reviens où tu étais trois secondes plus tôt, contre 30 d’adrénaline. La santé ne revient pas']] : []),
             ...(ESSAIS.sacrifice ? [['KeyG', 'Arme longue encore chargée en main : la sacrifier (essai). Grand saut au fusil à pompe, ruée vers l’endroit visé avec les autres']] : []),

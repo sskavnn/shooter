@@ -12,6 +12,7 @@ import { mainVerrou } from './inspections.js';
 import { STYLES } from './styles.js';
 import { ornements, eclate, nivDe, stadeDe } from './mythe.js';
 import { vit } from './contretemps.js';
+import { vie as vieE } from './secret.js';
 import { contamine, reliefs } from './effets-mains.js';
 import { makeBody, BONES, LEN, HB } from './body.js';
 export { LEN };
@@ -4058,8 +4059,10 @@ export function poseMan(m, s, dt) {
       g.position.y += insp.haut;
     }
     const etat = { t: m.t, dt, stade: nivDe(code) > 3 ? stadeDe(code) : 0, choc: m.pt < 0.05 ? 1 : 0, u: rec_ ? 1 - s.reload : -1, pk, vise: FE ? s.fp.vise || 0 : 0, insp: insp?.ecl || 0, nage: insp?.nage || 0 };
+    u.insU = insp ? s.insp : -1;
     if (leg) vive(g, stadeDe(code) / 3, etat.choc, dt); // compte dès le premier niveau : c'est la peinture même
     if (STYLES[leg]) STYLES[leg].vit?.(g, etat);
+    else if (u.lune) vieE(g, { ...etat, iu: insp ? s.insp : -1, charge: m.charge });
     else if (u.piv) vit(g, { t: m.t, dt, stade: nivDe(code) > 3 ? stadeDe(code) : 0, choc: m.pt < 0.05 ? 1 : 0, u: rec_ ? 1 - s.reload : -1, pk, vise: FE ? s.fp.vise || 0 : 0, insp: insp?.ecl || 0 });
     else if (leg || u.ecl) eclate(g, insp?.ecl || 0, m.t);
     if (leg || u.lg) effets(g, { style: leg, u: rec_ ? 1 - s.reload : -1, v: u.bolt && bu ? bu : -1, rl: rec_ || insp, court: m.short, insp: insp ? s.insp : -1, nage: insp?.nage || 0, ecl: insp?.ecl || 0 });
