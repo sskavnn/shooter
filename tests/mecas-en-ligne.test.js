@@ -12,6 +12,10 @@ const photo = async (p, n) => process.env.PHOTOS && p.screenshot({ path: process
 const accroche = (p) =>
   p.evaluate(() => {
     G.P.grCd = 0;
+    // rien n'est dessiné pendant la recherche : des dizaines d'images d'un coup figeraient la page plusieurs secondes, et les autres la croiraient partie
+    const gl = WebGL2RenderingContext.prototype,
+      vrais = ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'].map((n) => [n, gl[n]]);
+    for (const [n] of vrais) gl[n] = () => {};
     for (let a = 0; a < 24 && !G.P.gr; a++) {
       G.yaw = (a * Math.PI) / 12;
       G.pitch = 0.15;
@@ -20,6 +24,7 @@ const accroche = (p) =>
       G.release('KeyZ');
       G.tick(1 / 60);
     }
+    for (const [n, f] of vrais) gl[n] = f;
     return !!G.P.gr;
   });
 
