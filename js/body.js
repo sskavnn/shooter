@@ -1,5 +1,6 @@
 /* Le corps : la peau visible et les vêtements (parts), et les volumes que les balles touchent (T), calés dessus.
    Ce que l'on voit est donc ce que l'on touche, dans toutes les poses. */
+import { CORPS_DA, U as DAU } from './da.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OPT, FENETRE } from './guns.js';
@@ -556,9 +557,9 @@ export function warm() {
 function paint({ shell, sub, boot = '#ffffff', accent, pat = 0, metal = 0.04, o = 0, g = 0 }) {
   const m = new THREE.MeshPhysicalMaterial({ roughness: metal > 0.5 ? 0.2 : 0.26, metalness: metal, clearcoat: 1, clearcoatRoughness: 0.17, emissive: '#000' }), // prettier-ignore
     c = (v) => ({ value: new THREE.Color(v) }),
-    U = { uF: { value: 0 }, uA: c(shell), uB: c(sub), uC: c(boot), uK: c(accent), uP: { value: pat }, uO: { value: o }, uG: { value: g }, uZ: { value: new THREE.Vector3() }, uMain: { value: 0 }, uT: TPS }; // uZ : ce que l'arme mythique a gagné sur le corps (avancée, matière)
+    U = { uF: { value: 0 }, uA: c(shell), uB: c(sub), uC: c(boot), uK: c(accent), uP: { value: pat }, uO: { value: o }, uG: { value: g }, uZ: { value: new THREE.Vector3() }, uMain: { value: 0 }, uAmi: { value: 0 }, uT: TPS }; // uZ : ce que l'arme mythique a gagné sur le corps (avancée, matière)
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U, { uOpt: OPT.c, uOptR: OPT.r });
+    Object.assign(s.uniforms, U, { da: DAU.da, uRal: DAU.uRal, uOpt: OPT.c, uOptR: OPT.r });
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
@@ -575,7 +576,7 @@ ${SOMMET(REST.haR.elements[13])}`);
       .replace(
         '#include <common>',
         `#include <common>
-        uniform float uMain;uniform vec4 uOpt;uniform vec2 uOptR;uniform vec3 uA,uB,uC,uK;uniform float uP,uO,uG,uF,uT;uniform vec3 uZ;varying float vE;varying float vI;varying vec3 vB;varying vec3 vN0;varying vec4 vM;varying float vK;
+        uniform float da,uRal,uAmi;uniform float uMain;uniform vec4 uOpt;uniform vec2 uOptR;uniform vec3 uA,uB,uC,uK;uniform float uP,uO,uG,uF,uT;uniform vec3 uZ;varying float vE;varying float vI;varying vec3 vB;varying vec3 vN0;varying vec4 vM;varying float vK;
         float mzH=0.;float glow=0.,glass=0.,cloth=0.,mz=0.,mzR=.2,mzM=0.;vec3 mzE=vec3(0.),plN=vec3(0.);
         float hz(vec3 p){p=fract(p*vec3(.1031,.103,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
         float bz(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hz(i),hz(i+vec3(1,0,0)),f.x),mix(hz(i+vec3(0,1,0)),hz(i+vec3(1,1,0)),f.x),f.y),mix(mix(hz(i+vec3(0,0,1)),hz(i+vec3(1,0,1)),f.x),mix(hz(i+vec3(0,1,1)),hz(i+vec3(1,1,1)),f.x),f.y),f.z);}
@@ -756,7 +757,7 @@ ${SOMMET(REST.haR.elements[13])}`);
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         {float f=1.-abs(dot(normalize(normal),normalize(vViewPosition)));
-         totalEmissiveRadiance+=(diffuseColor.rgb*.75+.1)*pow(max(f,0.),2.6)*mix(.5,.22,cloth)*(1.-glass*.6)+diffuseColor.rgb*.07*(1.-cloth)+uK*glow*.75+mzE;}`,
+         totalEmissiveRadiance+=(diffuseColor.rgb*.75+.1)*pow(max(f,0.),2.6)*mix(.5,.22,cloth)*(1.-glass*.6)+diffuseColor.rgb*.07*(1.-cloth)+uK*glow*.75+mzE;${CORPS_DA}}`,
       );
   };
   m.customProgramCacheKey = () => 'corps-mains3-' + m.userData.main;

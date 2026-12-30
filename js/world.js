@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ANG0, AO, ARENE, B, BARS0, COL, DECO, ECRAN, FACADES, PORTES, RUE } from './level.js';
+import { CIEL_DA, GEL_DA, U as DAU, fenetresNuit } from './da.js';
 import { BULLE } from './bulle.js';
 // ---- Frutiger Aero ----
 // carreaux de verre laqué : joints clairs, grain à peine visible
@@ -172,8 +173,9 @@ export function sign(text, { w = 4, h = 1, bg = null, fg = '#ffffff', size = 150
 function gel(o, lueur) {
   const m = new THREE.MeshStandardMaterial(o);
   m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, DAU);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 fc;varying vec4 vF;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvF=fc;'); // prettier-ignore
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vF;').replace(
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vF;' + GEL_DA.avec).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif(da>2.5)roughnessFactor=max(roughnessFactor,.42);').replace(
       '#include <color_fragment>',
       `#include <color_fragment>
         {
@@ -181,10 +183,11 @@ function gel(o, lueur) {
           vec2 e=min(vF.xy,vec2(vF.z,H)-vF.xy);
           float d=min(e.x,e.y),w=fwidth(d)+.0001,big=step(14.,max(vF.z,H));
           float rim=1.-smoothstep(.028,.028+w*1.5,d);
+          if(da>.5){${GEL_DA.corps}}else{
           diffuseColor.rgb*=mix(.9,1.,smoothstep(.0,.4,d));
           if(vF.w>0.){float h=vF.y/H;float cut=.56+.05*sin(vF.x*1.1);
             diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.),smoothstep(cut-.004,cut+.004,h)*(.1+.16*h)*(1.-big*.6));}
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.),rim*.75*(1.-big));
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.),rim*.75*(1.-big));}
         }`,
     );
     if (!lueur) return;
@@ -562,7 +565,7 @@ export function build(scene, base, ecl) {
       uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 6, uv.getY(i) / 6);
     scene.add(
-      new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: wt, vertexColors: true, roughness: 0.22, metalness: 0.05 })),
+      new THREE.Mesh(g, fenetresNuit(new THREE.MeshStandardMaterial({ map: wt, vertexColors: true, roughness: 0.22, metalness: 0.05 }))),
     );
     scene.add(
       new THREE.Mesh(merged(green), new THREE.MeshStandardMaterial({ color: '#7fd02f', vertexColors: true, roughness: 0.7 })),
@@ -917,12 +920,13 @@ export function makeSky(ecl) {
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: { s: { value: new THREE.Vector3(-0.5, 0.62, 0.46).normalize() }, ...ecl?.U },
+      uniforms: { s: { value: new THREE.Vector3(-0.5, 0.62, 0.46).normalize() }, ...DAU, ...ecl?.U },
       vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', // prettier-ignore
       fragmentShader: `varying vec3 d;uniform vec3 s;
         ${ecl ? ecl.glsl : 'float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}'}
         float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y);}
         float fb(vec2 p){float a=.5,r=0.;for(int i=0;i<5;i++){r+=a*ns(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return r;}
+        ${CIEL_DA}
         void main(){
           vec3 e=normalize(d);float h=e.y;
           vec3 c=mix(vec3(.72,.92,1.),vec3(.2,.63,.97),smoothstep(0.,.3,h));
@@ -930,7 +934,8 @@ export function makeSky(ecl) {
           if(h>0.){vec2 p=e.xz/(h+.16)*1.15;float n=fb(p*1.5+3.);float m=smoothstep(.5,.68,n)*smoothstep(.0,.1,h);
             float lit=smoothstep(.45,.8,fb(p*1.5+3.+vec2(-.14,.12)));c=mix(c,mix(vec3(1.),vec3(.74,.88,.98),lit*.75),m*.95);}
           else c=mix(vec3(.72,.92,1.),vec3(.1,.5,.82),smoothstep(0.,-.25,h));
-          float k_=max(dot(e,s),0.);${ecl ? 'c+=vec3(.55,.7,.8)*pow(k_,14.)*.5*(1.-nuit);if(nuit<.06)c+=(vec3(2.2)*smoothstep(.9982,.9992,k_)+vec3(.8)*pow(k_,220.))*(1.-smoothstep(0.,.06,nuit));c=eclipse(c,e,s);' : 'c+=vec3(.55,.7,.8)*pow(k_,14.)*.5+vec3(2.2)*smoothstep(.9982,.9992,k_)+vec3(.8)*pow(k_,220.);'}
+          if(da>.5)c=cielDA(c,e);
+          float k_=da>.5?0.:max(dot(e,s),0.);${ecl ? 'c+=vec3(.55,.7,.8)*pow(k_,14.)*.5*(1.-nuit);if(nuit<.06&&da<.5)c+=(vec3(2.2)*smoothstep(.9982,.9992,k_)+vec3(.8)*pow(k_,220.))*(1.-smoothstep(0.,.06,nuit));c=eclipse(c,e,s);' : 'c+=vec3(.55,.7,.8)*pow(k_,14.)*.5+vec3(2.2)*smoothstep(.9982,.9992,k_)+vec3(.8)*pow(k_,220.);'}
           gl_FragColor=vec4(c,1.);}`,
     }),
   );

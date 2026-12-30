@@ -68,6 +68,7 @@ import {
 } from './man.js';
 import * as W from './world.js';
 import * as Ph from './physics.js';
+import { DA, DAS, LUM, U as DAU, eclat as eclatDA } from './da.js';
 import * as Fx from './fx.js';
 import * as A from './audio.js';
 import { createNet, MELEE, LANCE } from './net.js';
@@ -147,13 +148,15 @@ rd.shadowMap.enabled = true;
 rd.shadowMap.type = THREE.PCFShadowMap; // adouci par sun.shadow.radius
 rd.toneMapping = THREE.NeutralToneMapping; // garde les couleurs franches
 rd.toneMappingExposure = 1.0;
-{
-  const pm = new THREE.PMREMGenerator(rd);
-  const env = new THREE.Scene();
+const reflets = (() => {
+  const pm = new THREE.PMREMGenerator(rd),
+    env = new THREE.Scene(),
+    faits = [];
   env.add(W.makeSky()); // les laques reflètent notre ciel
-  scene.environment = pm.fromScene(env, 0, 0.1, 1000).texture;
-  scene.environmentIntensity = 0.7;
-}
+  return () => (faits[DA.n] ||= pm.fromScene(env, 0, 0.1, 1000).texture);
+})();
+scene.environment = reflets();
+scene.environmentIntensity = 0.7;
 const hemi = new THREE.HemisphereLight('#f4fbff', '#d6f2dc', 1.35);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff6e2', 2.6),
@@ -185,8 +188,28 @@ function resize() {
   cam.aspect = w / h;
   cam.updateProjectionMatrix();
   comp?.dispose?.();
-  comp = Fx.makeComposer(rd, scene, cam, w * pr, h * pr, quality ? 4 : 2); // bords lissés à toutes les qualités
+  comp = Fx.makeComposer(rd, scene, cam, w * pr, h * pr, quality ? 4 : 2, quality === 2);
+  if (comp.style) comp.style.sun = sun; // bords lissés à toutes les qualités
   comp.bloom.enabled = quality === 2 && X.bloom;
+}
+/* Change la direction artistique, tout de suite et sans recharger (voir da.js). */
+function setDA(n, garde = true) {
+  DA.n = n = DAS[n] ? n : 0;
+  const L = LUM[n];
+  DAU.da.value = n;
+  DAU.uS.value.copy(L.dir);
+  SUN.copy(L.dir);
+  scene.environment = reflets();
+  JOUR.sun.set(L.sun);
+  JOUR.ciel.set(L.ciel);
+  JOUR.sol.set(L.sol);
+  JOUR.fog.set(L.fog);
+  ECLIPSE.n = null; // lumières à refaire
+  if (scene.fog) Object.assign(scene.fog, { near: L.near, far: L.far });
+  for (const [i, a] of DAS.entries()) document.body.classList.toggle('da-' + a.id, i === n);
+  if (garde) store.set('da', n);
+  resize();
+  document.querySelectorAll('[data-da]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.da === n));
 }
 const setQ = (q, auto) => {
   quality = q;
@@ -4503,7 +4526,8 @@ function hitNet(b, s, part, e) {
 // force de l'impact qui emporte le corps à la mort, selon l'arme
 const RAGK = { pistolet: 0.9, lame: 1.2, fusil: 1, pompe: 1.35, sniper: 1.6 };
 // élimination : la vue se resserre d'un coup puis revient, avec un léger roulis ; la visée ne bouge pas
-function feelKill(head) {
+function feelKill(head, p) {
+  if (p) eclatDA({ x: p.x, y: p.y + 1.1, z: p.z }, head);
   punch = Math.max(punch, head ? 3.4 : 2.2);
   camRollV += (Math.random() < 0.5 ? -1 : 1) * (head ? 0.55 : 0.35);
 }
@@ -4528,7 +4552,7 @@ function hitBot(b, s, part, e) {
   b.alive = false;
   mark('kill');
   S.kill(legDe(pm, P.w), STASH.combo().n + 1);
-  feelKill(part === 'head');
+  feelKill(part === 'head', b.p);
   Ph.ragdoll(b.m, { x: b.v.x * 0.6, y: 0, z: b.v.z * 0.6 }, s.d, part, RAGK[s.wid] ?? 1);
   if (!s.melee) finit(b, pm, P.w);
   if (!P.lame) STASH.eveille(P.w, 0);
@@ -4815,7 +4839,7 @@ function mortDeBot(b, by, tete) {
   if (by === monId()) {
     mark('kill');
     S.kill(legDe(pm, P.w), STASH.combo().n + 1);
-    feelKill(tete);
+    feelKill(tete, b.p);
     reward(b.name, tete, b.style);
     sauve(b);
     arena.k++;
@@ -6473,12 +6497,13 @@ function eclipseHub(dt) {
   U.k.value = 1.15 * sm((u - 0.35) / 0.55);
   if (D.n === n) return;
   D.n = n;
-  sun.intensity = mix(2.6, 1.25, n);
+  const L = LUM[DA.n];
+  sun.intensity = mix(L.i, 1.25, n);
   sun.color.lerpColors(JOUR.sun, NUIT.sun, n);
-  hemi.intensity = mix(1.35, 0.85, n);
+  hemi.intensity = mix(L.h, 0.85, n);
   hemi.color.lerpColors(JOUR.ciel, NUIT.ciel, n);
   hemi.groundColor.lerpColors(JOUR.sol, NUIT.sol, n);
-  scene.environmentIntensity = mix(0.7, 0.34, n);
+  scene.environmentIntensity = mix(L.env, 0.34, n);
   scene.fog.color.lerpColors(JOUR.fog, NUIT.fog, n);
 }
 export function render(dt) {
@@ -6510,7 +6535,13 @@ export function render(dt) {
     const zk = btPopK * mix(0.25, 1, Math.min(1, X.cine ?? 1));
     comp.grade.zoom.value = btPop < 0.6 ? zk * cl(btPop / 0.07, 0, 1) * (1 - cl((btPop - 0.12) / 0.46, 0, 1)) ** 1.4 : 0;
     comp.grade.pop.value = btPop < 0.3 ? 0.6 * zk * cl(btPop / 0.05, 0, 1) * (1 - cl((btPop - 0.05) / 0.22, 0, 1)) : 0;
-    comp.grade.bt.value = slowAmt;
+    comp.grade.bt.value = slowAmt * [1, 0.3, 0, 0.45][DA.n]; // chaque direction a son propre ralenti
+    if (comp.style) {
+      comp.style.enabled = true;
+      if (DA.n === 2) for (const m of [pm, ...bots.map((b) => b.m)]) if (m?.A?.userData.U) m.A.userData.U.uAmi.value = m === pm || bots.some((b) => b.m === m && pal(b)) ? 1 : 0;
+      comp.style.bt = slowAmt;
+      comp.style.avance(dt);
+    }
     comp.grade.ca.value = caughtAmt;
     comp.grade.hurt.value = film ? 0 : Math.max(hurtA, P.hp < 35 && P.st !== 'dead' && started ? 0.3 + 0.1 * Math.sin(now * 6) : 0); // presque mort : les bords rougissent
     /* Au-delà de 90 images par seconde, les ombres sont redessinées une image sur deux : l'œil ne le voit pas,
@@ -7746,7 +7777,7 @@ const NET = createNet({
   killed(b, head) {
     mark('kill');
     S.kill(legDe(pm, P.w), STASH.combo().n + 1);
-    feelKill(head);
+    feelKill(head, b?.p);
     if (P.lame) P.daC = 0; // une élimination rend le dash
     if (uneBalle() && P.st !== 'dead') BALLE.gagne(P);
     reward(b?.name || 'Adversaire', head, b?.style, NET.live); // un duel au hub ne compte pas comme un match
@@ -8136,6 +8167,18 @@ async function boot() {
     await Promise.race([document.fonts.load('700 100px "Istok Web"'), new Promise((r) => setTimeout(r, 2500))]);
   } catch {}
   W.build(scene, base, CIEL);
+  {
+    const q = QS.get('da'),
+      n = q == null ? store.get('da', 0) : Math.max(0, DAS.findIndex((a, i) => a.id === q || String(i) === q));
+    setDA(n, q == null);
+    document.querySelectorAll('[data-da]').forEach((b) => (b.onclick = () => setDA(+b.dataset.da)));
+    addEventListener('keydown', (e) => {
+      if (e.code !== 'F2' || e.repeat) return;
+      e.preventDefault();
+      setDA((DA.n + 1) % DAS.length);
+      toast(DAS[DA.n].n, DAS[DA.n].d);
+    });
+  }
   SCENE = createSceneMenu({ rd, env: scene.environment, skins: SKINS, calme: () => calmeV.matches, moi: monTour, amis: () => (NET.on ? NET.players().filter((p) => !p.me && p.ok).map(tourAmi) : []) });
   SCENE.va(MENU.s);
   // Rien n'est dessiné tant que les programmes du menu et du jeu ne sont pas faits : la page reste vivante pendant ce temps.
@@ -8322,6 +8365,8 @@ if (TEST)
       },
       tp,
       setQ,
+      setDA,
+      eclatDA,
       X,
       press,
       release,
