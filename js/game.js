@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LAME, PARADE, NOMS as LAMES, DUREE as LINSP, CLACS, geste as gesteLame, axes as axesLame, vie as vieLame, trainee, vitrine, chezAutre } from './lame.js';
-import { C, COVER, DEF, NETDEF, TUNE, WEAPONS, arme as armeDe, PRESETS, POMPE_HEAD, ZONE, NBOTS, NIVEAUX, falloff, gerbe, kitOk } from './config.js';
+import { C, COVER, DEF, NETDEF, CONTRE, LANCER, TUNE, WEAPONS, arme as armeDe, PRESETS, POMPE_HEAD, ZONE, NBOTS, NIVEAUX, falloff, gerbe, kitOk } from './config.js';
 import { createCerveaux } from './bots.js';
 import { createCarnet } from './carnet.js';
 import {
@@ -61,7 +61,12 @@ import * as W from './world.js';
 import * as Ph from './physics.js';
 import * as Fx from './fx.js';
 import * as A from './audio.js';
-import { createNet, MELEE } from './net.js';
+import { createNet, MELEE, LANCE } from './net.js';
+import { createLancer, elan as elanArme } from './lancer.js';
+import * as AR from './armes.js';
+import { createZone } from './zone.js';
+import { PROIE, repere as repereProie } from './proie.js';
+import * as TP from './temps.js';
 import { createPorte } from './porte.js';
 import { createLobby } from './lobby.js';
 import { createPrefs, sensRow, SKINS } from './prefs.js';
@@ -207,6 +212,7 @@ const neuf = () => ({
   wait: [],
   melT: 9,
   melCd: 0,
+  caT: 9, // secondes depuis que je suis pris dans un ralenti (voir CONTRE)
   parT: 9, // parade à la lame (voir PARADE)
   sonT: 0, // sonné par la parade d'un autre : temps qui reste
   chT: 0,
@@ -234,16 +240,18 @@ function wear() {
     P.lw = P.kit[1];
   }
   P.m = pm = makeMan(scene, { accent: '#19c3e6', ...SKINS[X.skin] });
-  pm.fins = STASH.fins();
+  pm.fins = finsJeu();
   pm.lame = !!P.lame;
   metLame();
   majLv();
   setTimeout(() => WEAPONS.forEach((_, i) => legDe(pm, i))); // sons des légendaires chargés d'avance
-  setKit(pm, P.kit, P.lw);
+  setKit(pm, porte(), P.lw);
   setGun(pm, WEAPONS[P.w]);
 }
 // équipement choisi dans les options : tout de suite hors combat, sinon au prochain retour en jeu
 function takeKit(now) {
+  const T = NET.armes();
+  if (T || P.impose) return impose(T, now);
   const L = voulLame(),
     k = kitVoulu(L);
   metLame();
@@ -251,6 +259,7 @@ function takeKit(now) {
   if (!now && (NET.live || NET.enDuel || enVague(VG.COMBAT)) && P.st !== 'dead') return feed(enVague() ? 'Nouvel équipement à la prochaine pause' : 'Nouvel équipement au prochain retour en jeu');
   P.kit = k;
   P.avecL = L;
+  P.sans = [];
   if (!k.includes(P.lw)) P.lw = k[1];
   if ((P.lame && !L) || !k.includes(P.w)) {
     P.lame = pm.lame = false;
@@ -259,6 +268,30 @@ function takeKit(now) {
   }
   setKit(pm, k, P.lw);
   setGun(pm, WEAPONS[P.w]);
+}
+/* Armes imposées : la manche donne l'équipement. Les finitions restent, mais tout le monde a le modèle de base :
+   mêmes balles, même cadence. T : le tirage (armes.js), ou rien quand le mode est fini et qu'on retrouve son équipement. */
+function impose(T, now) {
+  if (!now && P.st !== 'dead') return feed('Nouvel équipement après ce match');
+  const avant = P.impose;
+  P.impose = T;
+  P.avecL = T ? T.lame : voulLame();
+  P.kit = T ? AR.kitDe(T) : kitVoulu(P.avecL);
+  P.sans = [];
+  P.w = T ? T.long : P.kit[1];
+  P.lw = P.kit[1] || 1;
+  P.lame = pm.lame = !!T && !T.pist;
+  P.rel = P.chT = P.hgW = 0;
+  metLame();
+  pm.fins = finsJeu();
+  setKit(pm, P.kit, P.lw);
+  setGun(pm, WEAPONS[P.w]);
+  if (!T !== !avant) NET.setSkin(); // les autres voient aussi le modèle de base
+}
+// finitions portées ; le dernier nombre donne les modèles choisis
+function finsJeu() {
+  const F = STASH.fins();
+  return P.impose ? F.map((v, i) => (i === WEAPONS.length ? 0 : v)) : F;
 }
 /* Arme de mêlée : choisie dans l'équipement, elle prend la deuxième place d'arme longue ; le pistolet reste.
    En match, on n'en change qu'au retour en jeu, comme pour les autres armes. */
@@ -535,15 +568,15 @@ const STASH = createStash({
     else if (nivDe(b) > 3) feed(n + ' s’éveille · ' + stadeDe(b) + ' sur ' + STADES, 'good');
   },
   onEquip() {
-    if (pm.fins?.[4] !== STASH.fins()[4]) silOk = false; // autre modèle : la silhouette de l'affichage change
+    if (pm.fins?.[4] !== finsJeu()[4]) silOk = false; // autre modèle : la silhouette de l'affichage change
     const av = WEAPONS.map((_, w) => wpnA(w));
-    pm.fins = STASH.fins();
+    pm.fins = finsJeu();
     // autre modèle, autre chargeur : plein dans le hub, jamais plus qu'il n'en restait en match
     P.ammo = P.ammo.map((n, w) => (av[w] === wpnA(w) ? n : map ? Math.min(n, wpnA(w).mag) : wpnA(w).mag));
     majLv();
     WEAPONS.forEach((_, i) => legDe(pm, i));
     metLame();
-    setKit(pm, P.kit, P.lw);
+    setKit(pm, porte(), P.lw);
     setGun(pm, WEAPONS[P.w]);
     NET.setSkin();
   },
@@ -617,8 +650,12 @@ function press(c, again) {
     else M2 = X.aimToggle ? !M2 : true;
   } else if (c === 'WheelDown' || c === 'WheelUp') {
     if (!again) {
-      const i = ((P.lame ? 2 : P.kit.indexOf(P.w)) + (c === 'WheelDown' ? 1 : 2)) % 3;
-      P.avecL && i === 2 ? swap(0, true) : swap(P.kit[i]);
+      // l'emplacement suivant qui tient encore une arme
+      for (let k = 1, i = P.lame ? 2 : P.kit.indexOf(P.w); k < 3; k++) {
+        i = (i + (c === 'WheelDown' ? 1 : 2)) % 3;
+        if (P.avecL && i === 2) return swap(0, true);
+        if (dispo(P.kit[i])) return swap(P.kit[i]);
+      }
     }
   } else {
     if (!again) hit.add(c);
@@ -958,16 +995,19 @@ function bulletTime(dt) {
     b.caught = 0;
     if (!b.net) b.bt = Math.max(0, b.bt - dt);
   }
-  const ph = head(P);
+  const ph = head(P),
+    libre = (b) => b.libre && b.libre === NET?.moi; // il s'est libéré de ce ralenti
+  if (P.bt <= 0) for (const b of all) if (libre(b)) b.libre = null;
   if (P.bt > 0) {
     for (const b of live)
-      if (los(ph, head(b))) {
+      if (libre(b)) continue;
+      else if (los(ph, head(b))) {
         b.caught = 1;
         b.btH = BT_HOLD;
         L.push(ph, head(b));
       } else if ((b.btH -= dt) > 0) b.caught = 1;
     for (const b of live)
-      if (!b.caught) {
+      if (!b.caught && !libre(b)) {
         const s = live.find((o) => o.caught === 1 && o !== b && los(head(o), head(b)));
         if (s) {
           b.caught = 2;
@@ -980,25 +1020,28 @@ function bulletTime(dt) {
       const o = pals.find((q) => q.bt > 0 && los(head(q), head(b)));
       if (o) b.caught = 2;
     }
+  // libéré par un contre : ce ralenti-là ne me reprend plus, même par un détour
+  if (P.libre && !(P.libre.alive && P.libre.bt > 0)) P.libre = null;
   let by = null;
-  if (P.bt <= 0) by = live.find((b) => b.bt > 0 && los(head(b), ph));
+  if (P.bt <= 0) by = live.find((b) => b.bt > 0 && b !== P.libre && los(head(b), ph));
   if (by) L.push(head(by), ph);
   else if (P.bt <= 0 && NET.on)
     for (const b of live)
-      if (b.bt > 0 && !by) {
+      if (b.bt > 0 && !by && b !== P.libre) {
         const r = pals.find((o) => los(head(b), head(o)) && los(head(o), ph));
         if (r) L.push(head((by = b)), head(r), head(r), ph);
       }
   if (by) {
     P.btBy = by;
     P.btH = BT_HOLD;
-  } else if (P.bt <= 0 && P.btBy?.alive && P.btBy.bt > 0 && (P.btH -= dt) > 0) by = P.btBy;
+  } else if (P.bt <= 0 && P.btBy?.alive && P.btBy !== P.libre && P.btBy.bt > 0 && (P.btH -= dt) > 0) by = P.btBy;
   const was = P.caught;
   P.caught = !!by;
   if (by) {
     const w = btForce(by.p, P.p);
     P.slowK = was ? P.slowK + (w - P.slowK) * (1 - Math.exp(-5 * dt)) : w;
   }
+  P.caT = !P.caught ? 9 : was ? P.caT + dt : 0;
   if (P.caught && !was) {
     btPop = 0;
     btPopK = 0.5;
@@ -1010,6 +1053,24 @@ function bulletTime(dt) {
   links.geometry.setDrawRange(0, Math.min(32, L.length));
   a.needsUpdate = true;
   links.material.color.set(by ? '#a878ff' : '#ff6a3c');
+}
+// le contre est possible en ce moment
+const peutContrer = () => P.caught && P.caT < CONTRE.fenetre && P.adr >= CONTRE.cout;
+function contre() {
+  const b = P.btBy;
+  P.adr -= CONTRE.cout;
+  P.libre = b;
+  P.caught = false;
+  P.caT = 9;
+  P.btH = 0;
+  btPop = 0;
+  btPopK = 0.8;
+  punch = -4;
+  S.pare();
+  Fx.burst(V(P.p.x, P.p.y + P.h * 0.6, P.p.z), 16, '#c9a6ff', 4, { s: 0.022 });
+  toast('Libéré', b?.name ? 'Le ralenti de ' + b.name + ' ne te tient plus' : '');
+  toastT = 1.1;
+  if (b) NET.libre(b.id);
 }
 // un bot de l'arène n'a droit au ralenti que si le réglage le permet
 const btOk = () => C.btOn && (!NPC || arena.sl);
@@ -1570,6 +1631,7 @@ function player(dt, pd) {
   if (hit.has('KeyF')) {
     P.barBt = false;
     if (P.bt > 0) cutSlow();
+    else if (!NPC && peutContrer()) contre();
     else if (btOk() && P.adr >= C.costManual) {
       goSlow(C.btManual, C.costManual);
       P.combat = 0.2;
@@ -3082,7 +3144,7 @@ let gerR = 60,
 // une décharge de pompe dans un mur : trois impacts suffisent à l'oreille
 const wallSnd = (e, d) => wallN++ < 3 && heard(e, () => S.wall(d));
 function swap(i, lam = false) {
-  if ((i === P.w && lam === !!P.lame) || (P.lame && P.parT < PARADE.duree)) return; // garde levée ou ouverte : on finit d'abord
+  if ((!lam && (P.sans?.includes(i) || (P.impose && (!P.kit.includes(i) || (!i && !P.impose.pist))))) || (i === P.w && lam === !!P.lame) || (P.lame && P.parT < PARADE.duree)) return; // garde levée ou ouverte : on finit d'abord
   if (!NPC && porteMal() && (i || lam)) return feed('Mallette en main : pistolet seulement');
   if (lam) M2 = false;
   if (i === P.w) {
@@ -3108,9 +3170,84 @@ function swap(i, lam = false) {
   P.cd = T + (P.wait[i] || 0);
   P.chT = P.wait[i] ? P.cd : 0;
   setGun(pm, WEAPONS[i], undefined, T);
-  setKit(pm, P.kit, P.lw); // la lame rangée, c'est de nouveau le pistolet qui se voit à la cuisse
+  setKit(pm, porte(), P.lw); // la lame rangée, c'est de nouveau le pistolet qui se voit à la cuisse
   S.draw(legDe(pm, i));
 }
+/* ---------- lancer son arme vide ----------
+   P.sans : armes longues lancées, qu'on n'a plus. Le reste du jeu garde P.kit, l'équipement complet. */
+const LANCES = createLancer(scene),
+  dispo = (i) => P.kit.includes(i) && !P.sans?.includes(i),
+  peutLancer = () => !(NET.on && NET.M.ph === 'over') && P.w > 0 && !P.lame && P.ammo[P.w] <= 0 && !(wpn().single && P.cd < 0.05) && P.melT >= 1 && !(P.sonT > 0) && !['mantle', 'over', 'wallclimb', 'hang', 'dead', 'lroll'].includes(P.st);
+// ce que je porte vraiment
+function porte() {
+  return P.sans?.length ? P.kit.filter((i) => !P.sans.includes(i)) : P.kit;
+}
+function rends() {
+  if (P.sans?.length) {
+    P.sans = [];
+    setKit(pm, P.kit, P.lw);
+  }
+  LANCES.trie((o) => o.qui !== 'moi');
+}
+function lancerArme() {
+  const w = P.w,
+    f = fwd(yaw),
+    o = V(P.p.x + f.x * 0.35, P.p.y + P.h * 0.8, P.p.z + f.z * 0.35),
+    c = V(P.p.x, o.y, P.p.z);
+  if (ray(c, f, 0.6).t < 0.55) o.copy(c); // collé à un mur : elle part de moi, pas de l'autre côté
+  const { pt } = aimPoint(),
+    v = elanArme(o, pt.distanceTo(o) < 0.8 ? V(o.x + f.x, o.y + Math.sin(pitch), o.z + f.z) : pt);
+  P.rel = P.chT = 0;
+  (P.sans ||= []).push(w);
+  P.wait[w] = 0;
+  P.lancT = now;
+  LANCES.lance('moi', w, o, v, pm.fins?.[w] || 0, modEff(pm.fins, w), yaw);
+  NET.lancer(w, o, v);
+  P.combat = Math.max(P.combat, 1);
+  setKit(pm, porte(), P.lw);
+  swap(0, !!P.avecL); // on finit à la lame si on en porte une, sinon au pistolet
+  S.woosh();
+  S.swing();
+  camRollV += 0.6;
+  shake = Math.max(shake, 0.16);
+}
+function armesLancees(pd) {
+  LANCES.trie((o) => o.qui === 'moi' || bots.some((b) => b.id === o.qui && b.sans?.includes(o.w)) || o.m.t < 0.5);
+  LANCES.pas(pd, (o) => {
+    if (o.m.sol) return heard(o.m.p, () => S.butt());
+    if (o.qui !== 'moi') return;
+    const p = V(o.m.p.x, o.m.p.y, o.m.p.z);
+    for (const b of bots) {
+      if (!b.alive || pal(b)) continue;
+      const s = b.sph.find((s) => s[0].distanceTo(p) < s[1] + LANCER.marge);
+      if (!s) continue;
+      o.choc = b;
+      const d = V(o.m.v.x, 0, o.m.v.z).normalize();
+      o.m.v = { x: -o.m.v.x * 0.15, y: 2.2, z: -o.m.v.z * 0.15 };
+      S.butt();
+      shake = Math.max(shake, 0.25);
+      (b.npc ? hitNpc : b.net ? hitNet : hitBot)(b, { d, wp: wpn(), wid: 'crosse', dmg: LANCER.degats, gone: 0, melee: true, lancee: true, dos: false }, 'body', p);
+      return;
+    }
+  });
+  // ramasser la sienne
+  if (P.st === 'dead') return;
+  for (const o of LANCES.L.values()) {
+    const p = o.m.p;
+    if (o.qui !== 'moi' || o.m.e === 2 || now - P.lancT < 1 || Math.hypot(p.x - P.p.x, p.z - P.p.z) > LANCER.ramasse || Math.abs(p.y - P.p.y) > 1.2) continue;
+    P.sans = P.sans.filter((w) => w !== o.w);
+    LANCES.ote('moi:' + o.w);
+    setKit(pm, porte(), P.lw);
+    feed(wpnA(o.w).name + ' récupéré');
+    S.pop();
+    break;
+  }
+}
+// une arme lancée vient de me toucher (ou un bot que je fais jouer)
+const assomme = (q) => {
+  q.slowT = Math.max(q.slowT || 0, LANCER.lent);
+  q.shakeT = Math.max(q.shakeT || 0, LANCER.tremble);
+};
 function reload() {
   const w = wpn();
   if (w.lame) return;
@@ -3172,6 +3309,7 @@ function trace(o, d, max, from) {
 }
 // raccourci : l'arme de mêlée en main, prise au passage si elle ne fait pas encore partie de l'équipement
 function prendLame() {
+  if (P.impose && !P.avecL) return feed('Armes imposées : pas de lame cette manche');
   if (!P.avecL) {
     STASH.poseLame({ on: 1 });
     if ((NET.live || NET.enDuel || enVague(VG.COMBAT)) && P.st !== 'dead') return feed(enVague() ? 'Arme de mêlée à la prochaine pause' : 'Arme de mêlée au prochain retour en jeu');
@@ -3720,6 +3858,7 @@ function respawn() {
   P.hp = 100;
   P.inv = 1.5;
   P.adr = Math.max(P.adr, C.adrStart);
+  rends();
   P.ammo = pleins();
   P.wait = [];
   P.chT = 0;
@@ -3949,7 +4088,55 @@ function updDrill(dt) {
 const run = { on: false, t: 0, i: 0, bonus: 0, best: store.get('course3', 0), rec: [], split: [] },
   gates = COURSE.map((c, i) => W.gate(base, c.g, i));
 let ghost = null,
-  gData = store.get('ghost3', null);
+  gData = store.get('ghost3', null),
+  gB64 = null; // mon passage prêt à envoyer
+/* Les temps des potes : gardés dans le navigateur, avec leur fantôme une fois reçu. On peut donc courir contre eux même seul. */
+const AMIS = store.get('amis3', {}) || {};
+let choixF = store.get('rival3', null), // voir rival() dans temps.js
+  rivN, // contre qui on court : un pseudo, '' pour mon record, null pour personne
+  rivD = null, // son passage
+  rivC = '';
+const tabTemps = () => TP.tableau(AMIS, NET.name || 'Toi', run.best, NET.on ? NET.players().map((p) => p.n) : []);
+function monFantome() {
+  if (!gData) return '';
+  return (gB64 ??= TP.emballe(gData));
+}
+function tempsDe(nom, t, avant) {
+  if (!TP.note(AMIS, nom, t)) return;
+  store.set('amis3', AMIS);
+  if (avant && t < avant) feed(nom + ' passe à ' + fr(t, 2) + ' s au parcours');
+}
+function recuFantome(nom, t, g) {
+  if (AMIS[nom]?.t !== t || !TP.deballe(g)) return;
+  AMIS[nom].g = g;
+  store.set('amis3', AMIS);
+  if (zone === 'parcours') feed('Fantôme de ' + nom + ' prêt', 'good');
+}
+// contre qui, et son passage ; demandé au pote s'il est là et qu'on ne l'a pas encore
+function majRival() {
+  const T = tabTemps();
+  rivN = TP.rival(T, choixF);
+  const o = rivN ? AMIS[rivN] : null,
+    c = rivN + '/' + (o ? o.t + '/' + !!o.g : run.best);
+  if (c !== rivC) {
+    rivC = c;
+    rivD = rivN == null ? null : rivN === '' ? gData : o?.g ? TP.deballe(o.g) : null;
+  }
+  if (NET.on) NET.veutFantome(o && !o.g && (zone === 'parcours' || auDepart()) ? rivN : '', o?.t);
+  W.temps(T.slice(0, 6).map((q, i) => [i + 1 + '. ' + q.n, fr(q.t, 2) + ' s', q.moi ? 1 : q.n === rivN ? 2 : 0]));
+}
+// devant le premier portique, d'un côté ou de l'autre de la porte du hub
+const auDepart = () => !map && !run.on && Math.abs(P.p.x - COURSE[0].at[0]) < 1.6 && Math.abs(P.p.z - COURSE[0].at[2]) < 4,
+  departDit = () => sayK('{KeyT} · ') + (rivN ? 'contre ' + rivN + ', ' + fr(AMIS[rivN]?.t || 0, 2) + ' s' : rivN === '' ? 'contre ton record' : 'sans fantôme');
+function rivalSuivant() {
+  const T = tabTemps();
+  if (!T.length) return feed('Pas encore de temps : fais un premier passage');
+  store.set('rival3', (choixF = TP.suivant(T, rivN)));
+  majRival();
+  toast(rivN ? 'Contre ' + rivN : rivN === '' ? 'Contre ton record' : 'Sans fantôme', rivN ? fr(AMIS[rivN].t, 2) + ' s' + (rivD ? '' : ' · fantôme en route') : '');
+  S.pop();
+}
+let rivT = 0;
 const inBox = (b, p = P.p) => p.x > b[0] - 0.3 && p.x < b[1] + 0.3 && p.z > b[2] && p.z < b[3] && p.y >= b[4] - 0.1 && p.y < b[5];
 function resetRun() {
   run.on = false;
@@ -4021,8 +4208,11 @@ function course(dt) {
       if (rec) {
         store.set('course3', (run.best = T));
         gData = run.rec;
+        gB64 = null;
         store.set('ghost3', gData);
+        NET.monTemps();
       }
+      const riv = rivN ? AMIS[rivN] : null;
       S.win();
       result(rec ? 'Nouveau record' : 'Parcours terminé', [
         [fr(T, 2) + ' s', 'temps final'],
@@ -4030,14 +4220,17 @@ function course(dt) {
         [run.fall, 'passages par la rue, +3 s'],
         [medal(T), 'médaille'],
         [fr(run.best, 2) + ' s', 'record'],
+        ...(riv ? [[(T < riv.t ? '−' : '+') + fr(Math.abs(T - riv.t), 2) + ' s', 'sur ' + rivN]] : []),
       ]);
     }
   }
+  if (!run.on && (rivT -= dt) <= 0) ((rivT = 0.5), majRival());
   gates.forEach((g, i) => {
     g.visible = i === run.i && (run.on || i === 0);
     g.userData.m.opacity = 0.13 + Math.sin(now * 4) * 0.05;
   });
-  const gh = run.on && gData;
+  const fD = rivD,
+    gh = run.on && fD;
   if (gh) {
     if (!ghost) {
       ghost = makeMan(scene, { shell: '#58e0d0', sub: '#2aa89a', accent: '#b8fff6' });
@@ -4052,11 +4245,11 @@ function course(dt) {
       setGun(ghost, WEAPONS[0]);
     }
     let k = 0;
-    while (k < gData.length - 1 && gData[k + 1][0] < run.t) k++;
-    const a = gData[k],
-      b = gData[Math.min(k + 1, gData.length - 1)],
+    while (k < fD.length - 1 && fD[k + 1][0] < run.t) k++;
+    const a = fD[k],
+      b = fD[Math.min(k + 1, fD.length - 1)],
       u = cl((run.t - a[0]) / Math.max(0.01, b[0] - a[0]), 0, 1);
-    ghost.root.visible = run.t < gData.at(-1)[0];
+    ghost.root.visible = run.t < fD.at(-1)[0];
     if (ghost.root.visible)
       poseMan(
         ghost,
@@ -4184,7 +4377,9 @@ function touche(b, s, part, e, d, oneTap) {
   P.adr = Math.min(100, P.adr + C.adrHit);
   num(
     e,
-    s.melee
+    s.lancee
+      ? 'Sonné ' + Math.round(d)
+      : s.melee
       ? s.dos
         ? 'Dans le dos'
         : String(Math.round(d))
@@ -4201,6 +4396,7 @@ function touche(b, s, part, e, d, oneTap) {
   mark(part === 'head' ? 'head' : 'hit');
   part === 'head' ? S.head() : S.hit();
 }
+const codeCoup = (s) => (s.lancee ? LANCE : s.melee ? MELEE : WEAPONS.indexOf(s.wp));
 function hitNet(b, s, part, e) {
   if (b.alive && b.prot && NET.fight()) {
     Fx.burst(e, 5, '#9fe8df', 2);
@@ -4228,9 +4424,9 @@ function hitNet(b, s, part, e) {
     return;
   }
   // il a la garde levée face à moi : on attend sa réponse avant d'annoncer la touche
-  if (s.melee && b.lam?.par >= 0 && b.lam.par < PARADE.fenetre && deFace(b.p, b.yaw, P.p)) b.doute = { t: 0.3, f: () => touche(b, s, part, e, d, oneTap) };
+  if (s.melee && !s.lancee && b.lam?.par >= 0 && b.lam.par < PARADE.fenetre && deFace(b.p, b.yaw, P.p)) b.doute = { t: 0.3, f: () => touche(b, s, part, e, d, oneTap) };
   else touche(b, s, part, e, d, oneTap);
-  NET.hit(b.id, d, part, s.melee ? MELEE : WEAPONS.indexOf(s.wp), s.d);
+  NET.hit(b.id, d, part, codeCoup(s), s.d);
 }
 // force de l'impact qui emporte le corps à la mort, selon l'arme
 const RAGK = { pistolet: 0.9, lame: 1.2, fusil: 1, pompe: 1.35, sniper: 1.6 };
@@ -4506,16 +4702,19 @@ function hitNpc(b, s, part, e) {
   b.style = styleNow();
   stats.hit++;
   touche(b, s, part, e, d, oneTap);
-  if (b.net) NET.hit(b.id, d, part, s.melee ? MELEE : WEAPONS.indexOf(s.wp), s.d);
-  else blesse(b, d, part, s.d, monId(), s.wid);
+  if (b.net) NET.hit(b.id, d, part, codeCoup(s), s.d);
+  else {
+    if (s.lancee) assomme(b);
+    blesse(b, d, part, s.d, monId(), s.wid);
+  }
 }
 function blesse(b, d, part, dir, by, wid) {
   if (!b.alive || b.inv > 0) return;
   const z = ZONE[part];
   b.hp -= d;
   b.hurtT = b.flow = 0;
-  if (z.slow) b.slowT = z.slow * 0.7;
-  if (z.shake) b.shakeT = z.shake;
+  if (z.slow) b.slowT = Math.max(b.slowT || 0, z.slow * 0.7);
+  if (z.shake) b.shakeT = Math.max(b.shakeT || 0, z.shake);
   if (part === 'head') {
     b.shakeT = 0.45;
     b.slowT = Math.max(b.slowT || 0, 0.35);
@@ -4690,6 +4889,7 @@ function vagues(dt) {
       if (P.st !== 'dead') {
         takeKit(true);
         P.hp = 100;
+        rends();
         P.ammo = pleins();
         P.rel = P.chT = 0;
         P.wait = [];
@@ -5652,9 +5852,12 @@ function note(dt) {
 export function tick(dt) {
   now += dt;
   note(dt);
-  if (NET.on && hit.has('KeyG')) NET.toggleOk();
+  if (NET.on && hit.has('KeyG') && !(playing && peutLancer())) NET.toggleOk();
   NET.step();
   mallette();
+  zoneArmes();
+  proieVue(dt);
+  if (hit.has('KeyG') && !NET.frozen && peutLancer()) (hit.delete('KeyG'), lancerArme());
   vagues(dt);
   if (REEL) {
     // film de fin de match : la partie s'arrête derrière, le reste de la page suit le film
@@ -5858,6 +6061,7 @@ export function tick(dt) {
         b.tr.update(b.m.b.haL.position, b.m.b.haR.position, b.alive && !orne(b.m) && SWIFT.has(b.st) && Math.hypot(b.v.x, b.v.z) > 5, dt);
       }
   }
+  armesLancees(pd);
   bullets(pd, P.bt > 0 && !P.caught ? dt * C.btBullet : pd); // au ralenti, mes balles gardent plus de vitesse que le reste
   if (!map) {
     updTargets(pd);
@@ -5894,6 +6098,7 @@ export function tick(dt) {
           }[z.id],
         );
       if (z.id === 'hub') {
+        rends();
         P.adr = 100;
         P.ammo = pleins();
         P.wait = [];
@@ -5902,7 +6107,8 @@ export function tick(dt) {
     } else zone = z.id;
   }
   if (hit.has('KeyT') && P.st !== 'dead') {
-    if (NET.enDuel || (zone === 'hub' && NET.on)) NET.veutRing();
+    if (!NET.enDuel && auDepart()) rivalSuivant();
+    else if (NET.enDuel || (zone === 'hub' && NET.on)) NET.veutRing();
     else if (zone === 'stand') P.p.z > RUE.z2 ? startDrill() : goRue();
     else if (visit) visitSpot();
     else if (zone === 'parcours') {
@@ -5944,11 +6150,12 @@ function hud(dt) {
   $('#scope').hidden = !scoped;
   $('#scope').classList.toggle('acog', acog(pm));
   HUD.vit({ hp: P.hp, adr: P.adr, on: C.btOn, flow: P.flow > 0.02 ? P.flow : 0, dt });
-  HUD.arm({ kit: P.kit, w: P.w, ammo: P.ammo, rel: P.rel, dt, dash: P.lame ? P.daC / LAME.charge : null, lame: P.avecL ? 'lame' + (pm.lameN || 0) : '', on: up });
+  HUD.arm({ sans: P.sans, kit: P.impose && !P.impose.pist ? [null] : P.kit, w: P.w, ammo: P.ammo, rel: P.rel, dt, dash: P.lame ? P.daC / LAME.charge : null, lame: P.avecL ? 'lame' + (pm.lameN || 0) : '', on: up });
   HUD.ret({
     on: up,
-    btU: P.bt / (P.btD || 1),
+    btU: P.caught && peutContrer() ? 1 - P.caT / CONTRE.fenetre : P.bt / (P.btD || 1),
     caught: P.caught,
+    contre: peutContrer(),
     yaw,
     dt,
   });
@@ -6020,9 +6227,9 @@ function hud(dt) {
     else if (P.p.z < RUE.z2) s += rue.best ? ' · record ' + fr(rue.best, 2) + ' s' : '';
     else if (((s = sayK('{KeyT} · série de 30 s')), drill.on)) (time = fr(Math.max(0, drill.t)) + ' s'), (sub = drill.pts + ' points');
     else if (drill.best) s += ' · record ' + drill.best;
-  } else if (zone === 'parcours') {
+  } else if (zone === 'parcours' || auDepart()) {
     if (run.on) (time = fr(run.t, 2)), (sub = run.best ? 'record ' + fr(run.best, 2) + ' s' : 'secondes');
-    s = run.on ? sayK(COURSE[run.i]?.tip || '') : s + (run.best ? ' · record ' + fr(run.best, 2) + ' s' : '');
+    s = run.on ? sayK(COURSE[run.i]?.tip || '') : (auDepart() ? departDit() : s) + (run.best ? ' · record ' + fr(run.best, 2) + ' s' : '');
   } else if (vagHud()) [time, sub, s] = vagHud();
   else if (zone === 'arene' && arena.n) {
     (time = arena.k + ' – ' + arena.lost), (sub = 'toi – bots');
@@ -6032,7 +6239,7 @@ function hud(dt) {
   if (NET.on) {
     const q = NET.hud();
     if (q.zone != null) put('#zone b', q.zone);
-    if (!VQ.map) s = [q.sub, map || q.zone != null ? '' : z ? sayK(z.prompt) : NET.ringDit()].filter(Boolean).join(' · ');
+    if (!VQ.map) s = [q.sub, map || q.zone != null ? '' : auDepart() ? departDit() : z ? sayK(z.prompt) : NET.ringDit()].filter(Boolean).join(' · ');
     if (q.zone != null || !time) top = q.top;
     HUD.say($('#rdy'), q.ok);
   } else HUD.say($('#rdy'), '');
@@ -6051,7 +6258,7 @@ function hud(dt) {
         : wt
           ? 'Tu regardes ' + wt.name + ' ' + T('Mouse0', 'joueur suivant')
           : P.caught
-            ? 'Casse la ligne de vue'
+            ? peutContrer() ? T('KeyF', 'se libérer') : 'Casse la ligne de vue'
             : !X.hints || !up
               ? ''
               : !P.g && P.st === 'move' && P.v.y < -8.5
@@ -6068,7 +6275,9 @@ function hud(dt) {
                       ? T('KeyE', 'par-dessus') + ' ' + T('KeyC', 'montée rapide')
                       : P.st === 'mantle' && P.lift?.fast
                         ? T('KeyV', 'roulade')
-                        : '';
+                        : !wpn().single && peutLancer()
+                          ? T('KeyG', 'lancer l’arme vide')
+                          : '';
   HUD.say($('#state'), st);
   $('#state').className = 'hud' + (P.caught ? ' bad' : '');
   const L = seq,
@@ -6107,6 +6316,8 @@ export function render(dt) {
   slowAmt += ((film ? REEL.slow * 0.75 : P.bt > 0 ? 1 : 0) - slowAmt) * (1 - Math.exp(-9 * dt));
   caughtAmt += ((P.caught && !film ? 1 : 0) - caughtAmt) * (1 - Math.exp(-9 * dt));
   dessineMal(dt);
+  dessineZone();
+  dessineProie();
   if (!film) hud(dt);
   if (SCENE && !film && !$('#menu').hidden) {
     TPS.value = (performance.now() / 1000) % 3600;
@@ -6185,7 +6396,7 @@ setInterval(() => {
 }, 200);
 
 // ---------- multijoueur ----------
-const pal = (b) => b.net && !b.npc && (NET.live ? b.team === NET.team : b.id !== NET.adv); // au hub, personne ne se blesse, sauf les deux du ring
+const pal = (b) => b.net && !b.npc && (NET.live ? NET.ami(b.id) : b.id !== NET.adv); // au hub, personne ne se blesse, sauf les deux du ring
 // d'où vient un son, vu de la caméra, et s'il y a un mur entre les deux
 const _he = V(),
   _hv = V(),
@@ -6257,7 +6468,7 @@ function moveSnd(b) {
   else if (fell) heard(b.p, () => S.landAt(d, foe));
   else if (foot && (wall || (!air && v > 3.4))) heard(b.p, () => S.stepAt(d, wall || v > 7, foe));
 }
-const watching = () => (P.st === 'dead' && (NET.live ? P.out || (NET.M.mode === 'elim' && P.t > 1.8) : NET.on && enVague(VG.COMBAT) && (P.out || P.t > 1.8)) ? NET.spectate() : null);
+const watching = () => (P.st === 'dead' && (NET.live ? P.out || (NET.manches() && P.t > 1.8) : NET.on && enVague(VG.COMBAT) && (P.out || P.t > 1.8)) ? NET.spectate() : null);
 /* Pendant un duel, le bord du ring arrête les deux joueurs, à toute hauteur, et garde les autres dehors. */
 function bordRing() {
   const e = map ? 0 : NET.bordRing(),
@@ -6287,6 +6498,7 @@ function netSpawn(at = NET.spawnAt()) {
   P.bt = 0;
   P.caught = false;
   P.adr = C.adrStart;
+  rends();
   P.hurtT = 9;
   P.combat = 0;
   P.ammo = pleins();
@@ -6307,6 +6519,8 @@ function world(m) {
   Fx.clearDecals();
   Pas.vide();
   shots.length = 0;
+  rends();
+  LANCES.vide();
   for (const q of new Set(bots.filter((b) => !b.net).map((b) => b.zone))) delBots(q);
   drill.on = run.on = rue.on = false;
   if (ghost) ghost.root.visible = false;
@@ -6366,7 +6580,7 @@ const SIG = new Map();
 let sigAt = -9;
 function signaler() {
   if (!NET.on || NET.srv || now - sigAt < 0.6) return;
-  if (NET.live && NET.solo()) return toast('Chacun pour soi', 'Pas d’équipe à prévenir');
+  if (NET.live && NET.solo() && (NET.M.mode !== 'proie' || NET.M.pr === NET.moi)) return toast('Chacun pour soi', 'Pas d’équipe à prévenir');
   const { d, pt, h } = aimPoint(),
     c = cam.position;
   let b = h.who || null;
@@ -6442,6 +6656,70 @@ function repere(e, p, vis) {
   e.style.transform = `translate(${(((x + 1) / 2) * innerWidth).toFixed(1)}px,${(((1 - y) / 2) * innerHeight).toFixed(1)}px)`;
   const s = Math.round(l) + ' m';
   if (e.children[2].textContent !== s) e.children[2].textContent = s;
+}
+/* ---------- Armes imposées et La Proie ----------
+   Les règles sont chez le meneur (net.js, armes.js, proie.js). Ici, ce qu'on en voit. */
+const ZONE_V = createZone(scene);
+let zoneE = null,
+  zoneD = 0, // 0 : rien, 1 : annoncée, 2 : ouverte
+  proieE = null,
+  proieO = {},
+  proieH = '';
+const marque = (c, nom) => {
+  const e = document.createElement('i');
+  e.append(document.createElement('s'), document.createElement('b'), document.createElement('span'));
+  e.className = c;
+  e.children[1].textContent = nom;
+  $('#sigs').append(e);
+  return e;
+};
+function zoneArmes() {
+  const z = NET.on && NET.live && NET.M.ph === 'play' ? NET.M.zo : null,
+    d = !z ? 0 : NET.zoneDans() > 0 ? 1 : 2;
+  if (d !== zoneD) {
+    zoneD = d;
+    if (d === 1) (feed('Une zone s’ouvre bientôt'), S.signal(false));
+    if (d === 2) (toast('Zone ouverte', 'Seuls dedans ' + AR.ZN.tenir + ' s, la manche est à vous'), S.gate());
+  }
+}
+function dessineZone() {
+  const z = zoneD && !REEL?.on ? NET.M.zo : null;
+  if (!z) {
+    ZONE_V.cache();
+    if (zoneE) zoneE.hidden = true;
+    return;
+  }
+  const c = ZONE_V.montre(z, NET.team, zoneD > 1, now);
+  zoneE ||= marque('mal', 'Zone');
+  zoneE.hidden = P.st !== 'dead' && AR.dedans(z, P.p);
+  zoneE.style.setProperty('--k', c);
+  if (!zoneE.hidden) repere(zoneE, V(z.p.x, z.p.y + 1.9, z.p.z), 1);
+}
+// la Proie : annonce de chaque changement, et repère pour ceux qui la chassent
+function proieVue(dt) {
+  const M = NET.on && NET.live && NET.M.mode === 'proie' && NET.M.ph === 'play' ? NET.M : null,
+    h = M?.pr || '';
+  if (h !== proieH) {
+    proieH = h;
+    proieO = {};
+    if (h && h !== NET.moi) (toast('La Proie : ' + NET.nom(h), 'Élimine-la pour prendre sa place'), S.signal(true));
+  }
+  const b = h && h !== NET.moi ? bots.find((q) => q.id === h) : null,
+    p = h === NET.moi ? (P.st !== 'dead' ? P.p : null) : b?.alive && b.s ? b.p : null;
+  if (!p) return void (proieO = {});
+  const fixe = proieO.fixe;
+  proieO.ici = repereProie(proieO, dt, p);
+  if (h === NET.moi && proieO.fixe && !fixe) (toast('Bouge', 'Les chasseurs voient où tu es'), S.fail());
+}
+function dessineProie() {
+  const p = proieH && proieH !== NET.moi && !REEL?.on ? proieO.ici : null;
+  if (!p) {
+    if (proieE) proieE.hidden = true;
+    return;
+  }
+  proieE ||= marque('foe', 'La Proie');
+  proieE.hidden = false;
+  repere(proieE, V(p.x, p.y + 2.2, p.z), 1);
 }
 /* ---------- la Mallette ----------
    Le meneur du match tient les règles (net.js, mallette.js). Ici : l'objet, son repère, et ce que le porteur peut faire. */
@@ -6684,7 +6962,7 @@ const NET = createNet({
   ui: () => LOB?.refresh(),
   key: (c) => X.key(c),
   skin: () => X.skin,
-  fins: () => STASH.fins(),
+  fins: () => finsJeu(),
   scoped: () => scoped,
   swung(b) {
     b.melT = 0.001;
@@ -6749,7 +7027,9 @@ const NET = createNet({
   vagueK: () => VQ.n,
   blesse(id, d, part, dir, by, w) {
     const b = bots.find((q) => q.npc && !q.net && q.id === id);
-    if (b) blesse(b, d, part, dir, by, WEAPONS[w]?.id);
+    if (!b) return;
+    if (w === LANCE) assomme(b);
+    blesse(b, d, part, dir, by, WEAPONS[w]?.id);
   },
   finale: (v, by, w) => { const o = v === NET.moi ? P : bots.find((q) => q.id === v), k = by === NET.moi ? pm : bots.find((q) => q.id === by)?.m; if (o && k) finit(o === P ? { m: pm, get alive() { return P.st !== 'dead'; } } : o, k, w); }, // prettier-ignore
   lv: () => STASH.lv(),
@@ -6793,10 +7073,15 @@ const NET = createNet({
   // position refusée par le serveur
   replace: (p) => tp([...p, yaw]),
   // hp : vie qu'il me reste d'après le serveur, qui a le dernier mot
-  damaged(d, part, r, dir, hp, mel) {
+  damaged(d, part, r, dir, hp, w) {
     if (hp != null) P.inv = 0;
     if (P.st === 'dead' || P.inv > 0) return;
-    if (mel && pare(r?.bot)) return;
+    if (w === MELEE && pare(r?.bot)) return;
+    if (w === LANCE) {
+      assomme(P);
+      toast('Sonné', (r?.name || 'Un joueur') + ' t’a lancé son arme');
+      toastT = 1;
+    }
     const z = ZONE[part];
     if (z.slow) P.slowT = z.slow * 0.7;
     if (z.shake) P.shakeT = z.shake;
@@ -6805,6 +7090,37 @@ const NET = createNet({
     if (part === 'head' && P.st !== 'dead') headKnock(dir);
   },
   parade,
+  // un autre joueur lance son arme
+  lancee(b, w, o, v) {
+    if (!b?.alive || !(w > 0)) return;
+    LANCES.lance(b.id, w, o, v, b.m.fins?.[w] || 0, modEff(b.m.fins, w), b.yaw);
+    heard(b.p, S.woosh, 1.2);
+  },
+  // b s'est libéré du ralenti de « id »
+  liberee(b, id) {
+    if (!b?.alive) return;
+    const e = b.m.b.chest.position.clone();
+    Fx.burst(e, 16, '#c9a6ff', 4, { s: 0.022 });
+    heard(b.p, S.pare, 1.2);
+    b.libre = id;
+    if (id === NET.moi) num(e, 'Libéré', 'crit');
+  },
+  // je deviens la Proie, ou je ne le suis plus
+  proie(v) {
+    const base = { ...DEF, ...(map ? NETDEF : null) };
+    for (const k in PROIE.force) C[k] = v ? PROIE.force[k] : base[k];
+    if (!v) return;
+    toast('Tu es la Proie', 'Tous les autres te chassent');
+    S.gate();
+    if (P.st === 'dead') return;
+    P.hp = P.adr = 100;
+    P.inv = Math.max(P.inv, PROIE.protege);
+  },
+  // temps du parcours et fantômes
+  temps: () => TP.temps(run.best),
+  fantome: monFantome,
+  tempsDe,
+  recuFantome,
   // par a paré le coup de « id » ; moi : c'est à moi de sonner la cible
   paree(par, id, moi) {
     if (par?.alive) {
@@ -7351,6 +7667,15 @@ if (TEST)
       },
       NET,
       LOB,
+      LANCES,
+      takeKit,
+      rival: () => [rivN, rivD?.length],
+      essaiTemps(t, rec) {
+        run.best = t;
+        gData = rec;
+        gB64 = null;
+        NET.monTemps();
+      },
     },
   });
 boot();
