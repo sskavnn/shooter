@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { WEAPONS } from '../js/config.js';
 import { FINISH, RARITY } from '../js/guns.js';
 import { LOT } from '../js/nouveautes.js';
+import { LOT2 } from '../js/nouveautes-2.js';
 import { CHOIX, modNom } from '../js/reelles.js';
 import { STYLES } from '../js/styles.js';
 import { IXL } from '../js/sonsleg.js';
@@ -13,7 +14,9 @@ test('chaque finition a un nom à elle et une rareté connue', () => {
   const noms = FINISH.map((f) => f.n);
   assert.equal(new Set(noms).size, noms.length, 'deux finitions portent le même nom');
   for (const f of FINISH) assert.ok(RARITY[f.r], f.n);
-  assert.deepEqual(FINISH.slice(-LOT.length), LOT, 'le lot reste à la fin : les numéros enregistrés chez les joueurs en dépendent');
+  const a = FINISH.indexOf(LOT[0]);
+  assert.equal(a, 40, 'les numéros enregistrés chez les joueurs dépendent de cet ordre');
+  assert.deepEqual(FINISH.slice(a, a + LOT.length + LOT2.length), [...LOT, ...LOT2]);
 });
 
 test('une finition réservée annonce son modèle, les autres rien', () => {
@@ -39,4 +42,12 @@ test('les légendaires du lot ont leurs gestes et leurs sept sons', () => {
     assert.ok(STYLES[f.leg], f.n);
     for (const s of ['tir', 'out', 'vol', 'in', 'fin', 'sort', 'elim']) assert.ok(IXL[f.leg + '_' + s], f.n + ' : ' + s);
   }
+});
+
+test('chaque modèle a au moins une commune, une rare et une épique à lui seul', () => {
+  CHOIX.forEach((L, k) =>
+    L.forEach((_, m) => {
+      for (const r of [1, 2, 3]) assert.ok(FINISH.some((f) => f.arme === k && f.sur?.[k] === m && f.r === r), modNom(k, m) + ' : rien en ' + RARITY[r].n);
+    }),
+  );
 });

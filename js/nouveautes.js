@@ -5,18 +5,19 @@
    vif : la peinture suit les éliminations de la partie (uV, de 0 à 1, voir « vive » dans guns.js) ; la valeur ici sert aux vignettes.
    Tout est dessiné ici, rien n'est repris d'un autre jeu. */
 import { VUE, biais, pose, croix, mot, eclat, fleur } from './peintures.js';
-const PI2 = Math.PI * 2,
+export const PI2 = Math.PI * 2;
+const
   rng = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647,
   MAT = [0.72, 0, 0],
   SATIN = [0.42, 0.04, 0],
   LAQUE = [0.16, 0.04, 0],
   OR = [0.2, 1, 0],
   court = (P) => P.id === 'pistolet';
-const ligne = (P, L, c, t, w) => P.trait((x) => L.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))), c, t, w);
-const rect = (P, f, y, w, h, c, t) => P.forme((x) => x.rect(f, y, w, h), c, t);
+export const ligne = (P, L, c, t, w) => P.trait((x) => L.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))), c, t, w);
+export const rect = (P, f, y, w, h, c, t) => P.forme((x) => x.rect(f, y, w, h), c, t);
 // pointillés, sur les deux toiles
-const couture = (P, L, c = '#f0a040', w = 0.13) => { for (const x of [P.x, P.m]) x.setLineDash([0.55, 0.32]); ligne(P, L, c, [0.6, 0.05, 0], w); for (const x of [P.x, P.m]) x.setLineDash([]); }; // prettier-ignore
-const semis = (P, pas, graine, fn) => { const r = rng(graine); for (let f = P.f0; f < P.f1; f += pas) for (let y = P.y0; y < P.y1; y += pas) fn(f + (0.15 + 0.7 * r()) * pas, y + (0.15 + 0.7 * r()) * pas, r); }; // prettier-ignore
+export const couture = (P, L, c = '#f0a040', w = 0.13) => { for (const x of [P.x, P.m]) x.setLineDash([0.55, 0.32]); ligne(P, L, c, [0.6, 0.05, 0], w); for (const x of [P.x, P.m]) x.setLineDash([]); }; // prettier-ignore
+export const semis = (P, pas, graine, fn) => { const r = rng(graine); for (let f = P.f0; f < P.f1; f += pas) for (let y = P.y0; y < P.y1; y += pas) fn(f + (0.15 + 0.7 * r()) * pas, y + (0.15 + 0.7 * r()) * pas, r); }; // prettier-ignore
 
 // ==================== communes ====================
 const pasteque = (P) => {
