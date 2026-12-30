@@ -4,6 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { DA, LUM, StylePass } from './da.js';
 import { groundAt } from './level.js';
 const N = 520,
   D = 420,
@@ -737,11 +738,30 @@ THREE.ShaderChunk.opaque_fragment = THREE.ShaderChunk.opaque_fragment.replace(
   'gl_FragColor = vec4( outgoingLight, diffuseColor.a );',
   'gl_FragColor = vec4( min( max( outgoingLight, vec3( 0. ) ), vec3( 2.6 ) ), diffuseColor.a );',
 );
-export function makeComposer(rd, scene, cam, w, h, samples = 4) {
-  const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples }),
-    c = new EffectComposer(rd, rt);
+/* Seule la scène est dessinée avec les bords lissés (lu) ; les étapes suivantes couvrent tout l'écran et n'en ont pas besoin. */
+export function makeComposer(rd, scene, cam, w, h, samples = 4, beau = true) {
+  w = Math.max(1, Math.floor(w));
+  h = Math.max(1, Math.floor(h));
+  const o = { type: THREE.HalfFloatType },
+    lu = new THREE.WebGLRenderTarget(w, h, { ...o, samples }),
+    ecrit = new THREE.WebGLRenderTarget(w, h, { ...o, depthBuffer: false }),
+    c = new EffectComposer(rd, ecrit),
+    trois = DA.n ? new THREE.WebGLRenderTarget(w, h, { ...o, depthBuffer: false }) : null;
+  if (DA.n) lu.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
+  c.renderTarget2.dispose();
+  c.renderTarget2 = c.readBuffer = lu;
+  const dessine = c.render.bind(c);
+  c.render = (dt) => {
+    c.writeBuffer = ecrit;
+    c.readBuffer = lu;
+    dessine(dt);
+    c.writeBuffer = ecrit;
+    c.readBuffer = lu;
+  };
+  c.apresStyle = () => ((c.readBuffer = ecrit), (c.writeBuffer = trois));
   c.addPass(new RenderPass(scene, cam));
-  const b = new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.3, 0.5, 1.5);
+  if (DA.n) c.addPass((c.style = new StylePass(c, scene, cam, w, h, beau)));
+  const b = new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), ...LUM[DA.n].bloom);
   /* Un seul pixel invalide, étalé par le flou du halo, éteignait tout l'écran. Une matière sans éclairage peut encore en produire :
      le halo et l'image finale les remplacent par du noir, un pixel au lieu de l'écran. */
   b.materialHighPassFilter.fragmentShader = b.materialHighPassFilter.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = sain( texture2D( tDiffuse, vUv ) );').replace('void main() {', SAIN + 'void main() {');
@@ -754,7 +774,9 @@ export function makeComposer(rd, scene, cam, w, h, samples = 4) {
   const free = c.dispose.bind(c);
   c.dispose = () => {
     for (const p of c.passes) p.dispose?.();
-    rt.dispose();
+    lu.depthTexture?.dispose();
+    lu.dispose();
+    trois?.dispose();
     free();
   };
   c.grade = g.uniforms;

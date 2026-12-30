@@ -231,6 +231,7 @@ export function createSceneMenu({ rd, env, skins, moi, amis, calme }) {
     const p = comp.passes[0],
       a = [p.scene, p.camera],
       q = comp.grade;
+    if (comp.style) comp.style.enabled = false;
     p.scene = sc;
     p.camera = cam;
     q.zoom.value = q.pop.value = q.bt.value = q.ca.value = q.hurt.value = 0;
