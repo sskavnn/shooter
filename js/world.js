@@ -1,7 +1,7 @@
 // Décor : boîtes fusionnées par matière, quadrillage au mètre, panneaux, ciel, cibles.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ANG0, AO, ARENE, B, BARS0, COL, DECO, ECRAN, FACADES, PORTES } from './level.js';
+import { ANG0, AO, ARENE, B, BARS0, COL, DECO, ECRAN, FACADES, PORTES, RUE } from './level.js';
 // ---- Frutiger Aero ----
 // carreaux de verre laqué : joints clairs, grain à peine visible
 const grid = (() => {
@@ -628,8 +628,6 @@ export function build(scene, base) {
     base.add(m);
     return m;
   };
-  const A = '#1f7fe0',
-    T = '#17a9c9';
   put(sign('ARRIVÉE', { w: 5, h: 1.3 }), 0, 0.02, -15.2, 0, true);
   put(sign('ATELIER', { w: 5, h: 1.3 }), 31.4, 0.02, -15.6, -Math.PI / 2, true);
   for (const q of PORTES) {
@@ -646,11 +644,11 @@ export function build(scene, base) {
   at('Grimper', '2, 4,6 et 8,6 m', 40, 3.4, -39.97);
   at('Salto mural', 'recule en sautant contre', 50.4, 2.6, -44.17);
   at('Vitre', 'sprinte dedans, ou plonge', 54.17, 2.8, -39.4, -Math.PI / 2);
-  for (const d of [10, 20, 35, 50]) put(sign(d + ' m', { w: 2.4, h: 0.9, size: 220 }), 18 + d, 0.02, -12, -Math.PI / 2, true);
-  const line = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 24), new THREE.MeshBasicMaterial({ color: A }));
-  line.rotation.x = -Math.PI / 2;
-  line.position.set(16.2, 0.015, 0);
-  base.add(line);
+  // stand : la rue et les distances des couloirs
+  const zr = (RUE.z1 + RUE.z2) / 2;
+  put(sign('La rue', { w: 5, h: 1.1, size: 240 }), RUE.x1 - 0.32, 4.35, zr + 0.3, -Math.PI / 2);
+  put(sign('Arrivée', { w: 5, h: 1.1, size: 240 }), RUE.x2 - 0.32, 4.35, zr + 0.3, -Math.PI / 2);
+  for (const d of [10, 20, 35, 50]) put(sign(d + ' m', { w: 2, h: 0.8, size: 260, fg: '#0f4f9c' }), 17.3 + d, 0.05, 12, -Math.PI / 2, true);
 }
 /* Le ring : un écran de score, lu des deux côtés, et quatre voiles de lumière tant qu'un duel est en cours. */
 let ecr = null,
@@ -751,7 +749,7 @@ export function makeSky() {
     }),
   );
 }
-export function gate(scene, b) {
+export function gate(scene, b, n = 0) {
   // portique d'un point de passage
   const [x1, x2, z1, z2, y1, y2] = b,
     alongX = x2 - x1 < z2 - z1,
@@ -777,6 +775,29 @@ export function gate(scene, b) {
   g.add(e);
   g.position.set((x1 + x2) / 2, y1 + h / 2 + 0.02, (z1 + z2) / 2);
   g.userData.m = m;
+  if (n) {
+    // numéro d'étape, lisible des deux côtés
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const x = c.getContext('2d');
+    x.fillStyle = '#17a9c9';
+    x.beginPath();
+    x.roundRect(3, 3, 122, 122, 26);
+    x.fill();
+    x.lineWidth = 5;
+    x.strokeStyle = x.fillStyle = '#ffffff';
+    x.stroke();
+    x.font = '800 92px "Istok Web", "Segoe UI", sans-serif';
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillText(n, 64, 70);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    const q = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, toneMapped: false }));
+    q.scale.setScalar(1.3);
+    q.position.y = h / 2 + 0.85;
+    g.add(q);
+  }
   scene.add(g);
   return g;
 }
@@ -795,8 +816,8 @@ const bodyG = (() => {
 export function target(scene, x, y, z, o = {}) {
   // silhouette d'acier basculante, tournée vers -x
   const g = new THREE.Group(),
-    m = new THREE.MeshStandardMaterial({ color: '#f6fcff', roughness: 0.18, metalness: 0.05 }),
-    r = new THREE.MeshStandardMaterial({ color: '#ff5a26', roughness: 0.2 }),
+    m = new THREE.MeshStandardMaterial({ color: o.ami ? '#7ccf2a' : '#f6fcff', roughness: 0.18, metalness: 0.05 }),
+    r = new THREE.MeshStandardMaterial({ color: o.ami ? '#4fae1e' : '#ff5a26', roughness: 0.2 }),
     k = new THREE.MeshStandardMaterial({ color: '#1c6fb8', roughness: 0.3, metalness: 0.3 });
   for (const [G, M] of [
     [bodyG, m],
