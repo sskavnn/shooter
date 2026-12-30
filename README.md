@@ -72,6 +72,7 @@ Dans **Settings → Pages**, choisis **Deploy from a branch**, branche `main`, d
 | `js/level.js` | map d'entraînement et collisions |
 | `js/maps.js` | les sept cartes de match (dont trois à étages) et leurs versions cloisonnées |
 | `js/guns.js` | modèles et finitions des armes |
+| `js/nouveautes.js`, `js/styles-lot.js` | lot de 24 finitions de décembre 2026 : peintures, puis gestes et effets des trois légendaires |
 | `js/stash.js` | pièces, caisses et inventaire |
 | `js/body.js` | forme du personnage et zones touchées, calées dessus |
 | `js/main-forme.js` | forme des mains de la figurine |
@@ -106,4 +107,4 @@ Un pistolet à la cuisse et deux armes longues au choix, visibles sur le personn
 
 ## Pièces et caisses
 
-Chaque élimination rapporte des pièces, plus en ligne, dans la tête, en pleine figure ou en série. 150 pièces ouvrent une caisse : une finition d'arme, purement visuelle. Rien ne s'achète avec de l'argent, et tout est gardé dans le navigateur.
+Chaque élimination rapporte des pièces, plus en ligne, dans la tête, en pleine figure ou en série. 150 pièces ouvrent une caisse : une finition d'arme, purement visuelle. Certaines n'existent que sur un seul modèle d'arme : son nom est écrit en jaune sur leur carte. Rien ne s'achète avec de l'argent, et tout est gardé dans le navigateur.

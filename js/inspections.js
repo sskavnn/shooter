@@ -530,6 +530,38 @@ const S_ = {
       return { L: [...part1(c, c.prise ? 0.055 : 0.08), ...(c.prise ? [[0.11, bas(1), 'plat']] : []), [0.2, P(-0.17, -0.17, 0.36), 'poing'], [0.3, P(-0.18, -0.13, 0.39), 'poing'], [0.33, P(-0.18, -0.145, 0.385), 'poing'], [0.5, P(-0.17, -0.135, 0.39), 'poing'], [0.54, P(-0.18, -0.11, 0.39), 'ouverte'], ...fin] }; // prettier-ignore
     },
   },
+  // la paume bat l'acier : deux coups de marteau sur le flanc, le métal répond, un dernier pour finir
+  forge: {
+    arme: [...DEBUT, [0.16, [0.155, -0.12, 0.47], [-0.78, 0.36, 0.5], [0.42, 0.9, -0.08]], [0.3, [0.15, -0.09, 0.49], [-0.84, 0.28, 0.45], [0.5, 0.85, -0.12]], [0.35, [0.17, -0.105, 0.49], [-0.84, 0.24, 0.47], [0.38, 0.92, 0]], [0.42, [0.15, -0.09, 0.49], [-0.85, 0.28, 0.44], [0.5, 0.85, -0.12]], [0.47, [0.17, -0.105, 0.49], [-0.84, 0.24, 0.47], [0.36, 0.93, 0]], [0.58, [0.15, -0.085, 0.49], [-0.86, 0.3, 0.42], [0.46, 0.87, -0.12]], [0.655, [0.17, -0.115, 0.49], [-0.8, 0.28, 0.53], [0.34, 0.94, 0]], ...QUEUE], // prettier-ignore
+    pistes(c, r, u) {
+      r.nage = creneau(u, 0.3, 0.42, 0.58, 0.68);
+      r.choc = 1.3 * coup(u, 0.33, 0.09) + 1.3 * coup(u, 0.45, 0.09) + 1.2 * coup(u, 0.645, 0.12);
+      const F = (c.court ? FLANCP : FLANC).doigts;
+      return { L: [...part1(c, 0.08), [0.2, claque(c, 0.13), 'ouverte'], [0.29, claque(c, 0.15), 'plat'], [0.33, claque(c), F], [0.35, claque(c, 0.008), 'plat'], [0.405, claque(c, 0.14), 'plat'], [0.45, claque(c), F], [0.47, claque(c, 0.008), 'plat'], [0.55, claque(c, 0.13), 'ouverte'], ...part2(c, 0.645)] }; // prettier-ignore
+    },
+  },
+  // la paume ouverte comme une planche d'envol : l'essaim en sort, tourne, revient
+  ruche: {
+    arme: [...DEBUT, [0.17, [0.17, -0.11, 0.48], [-0.8, 0.32, 0.5], [0.4, 0.9, -0.08]], [0.3, [0.17, -0.085, 0.5], [-0.88, 0.22, 0.42], [0.24, 0.97, 0]], [0.42, [0.165, -0.095, 0.5], [-0.84, 0.34, 0.42], [0.5, 0.84, -0.2]], [0.55, [0.17, -0.085, 0.5], [-0.88, 0.24, 0.42], [0.26, 0.96, 0]], [0.655, [0.18, -0.11, 0.49], [-0.8, 0.3, 0.52], [0.34, 0.94, 0]], ...QUEUE], // prettier-ignore
+    pistes(c, r, u) {
+      r.nage = creneau(u, 0.17, 0.34, 0.56, 0.68);
+      r.choc = 1 * coup(u, 0.645, 0.12);
+      return { L: [...part1(c, 0.08), [0.2, offre(c, -0.17, -0.2, 0.38), 'ouverte'], [0.33, offre(c, -0.15, -0.17, 0.41), 'ouverte'], [0.45, offre(c, -0.18, -0.19, 0.4), 'ouverte'], [0.55, offre(c, -0.17, -0.17, 0.39), 'ouverte'], ...part2(c, 0.645)] }; // prettier-ignore
+    },
+  },
+  // les doigts serrés sur un pinceau invisible : trois traits dans l'air, l'encre suit
+  encre: {
+    arme: [...DEBUT, [0.17, [0.17, -0.11, 0.48], [-0.78, 0.36, 0.5], [0.42, 0.9, -0.08]], [0.3, [0.175, -0.09, 0.5], [-0.87, 0.24, 0.43], [0.28, 0.96, 0]], [0.42, [0.17, -0.08, 0.5], [-0.84, 0.34, 0.42], [0.48, 0.85, -0.2]], [0.55, [0.17, -0.09, 0.5], [-0.87, 0.24, 0.42], [0.26, 0.96, 0]], [0.61, [0.165, -0.1, 0.48], [-0.82, 0.32, 0.46], [0.38, 0.92, 0]], [0.66, [0.18, -0.115, 0.5], [-0.78, 0.3, 0.54], [0.3, 0.94, 0]], ...QUEUE], // prettier-ignore
+    pistes(c, r, u) {
+      r.nage = creneau(u, 0.2, 0.34, 0.56, 0.68);
+      r.choc = 0.9 * coup(u, 0.65, 0.12);
+      const P = (x, y, z) => c.oeil([x, y, z], [0.5, 0.6, 0.6], [0.6, -0.5, 0.6]),
+        bas = (k) => c.glisse(c.prise, [-0.05 * k, -0.08 * k, 0.02 * k]),
+        fin = part2(c, 0.65);
+      if (c.prise) fin.splice(2, 2, [0.685, claque(c, 0.08), 'plat'], [0.735, bas(0.8), 'plat'], [0.785, c.prise, 'prise']);
+      return { L: [...part1(c, c.prise ? 0.055 : 0.08), ...(c.prise ? [[0.11, bas(1), 'plat']] : []), [0.2, P(-0.2, -0.12, 0.37), 'pince'], [0.26, P(-0.2, -0.07, 0.38), 'pince'], [0.32, P(-0.13, -0.16, 0.37), 'pince'], [0.38, P(-0.21, -0.17, 0.37), 'pince'], [0.44, P(-0.14, -0.08, 0.38), 'pince'], [0.5, P(-0.2, -0.15, 0.37), 'pince'], [0.55, P(-0.18, -0.11, 0.38), 'ouverte'], ...fin] }; // prettier-ignore
+    },
+  },
   // portée à deux mains, elle bat des ailes et plane : elle monte, penche d'un côté puis de l'autre, et se repose
   papier: {
     arme: [...DEBUT, [0.16, [0.14, -0.13, 0.47], [-0.72, 0.22, 0.65], [0.3, 0.95, 0]], [0.26, [0.12, -0.05, 0.5], [-0.76, 0.12, 0.64], [0.5, 0.86, 0.2]], [0.34, [0.13, -0.09, 0.49], [-0.74, 0.2, 0.64], [0.1, 0.98, -0.2]], [0.43, [0.1, -0.035, 0.5], [-0.78, 0.06, 0.62], [-0.25, 0.94, -0.3]], [0.52, [0.13, -0.09, 0.49], [-0.74, 0.18, 0.64], [0.3, 0.95, 0.1]], [0.59, [0.13, -0.05, 0.49], [-0.74, 0.1, 0.66], [0.4, 0.9, 0.2]], [0.645, [0.135, -0.13, 0.46], [-0.66, 0.24, 0.72], [0.1, 0.98, -0.2]], ...QUEUE], // prettier-ignore
@@ -622,6 +654,16 @@ const ecart = (E, u) => {
   if (!E || u <= E[0][0] || u >= E.at(-1)[0]) return null;
   const T = (E.t ||= E.map((k) => k[0]));
   return v3(lisse(T, tr(T, u), u, (i) => E[i].slice(1))).multiplyScalar(0.001);
+};
+/* Les trois finitions de décembre finissent sur les mêmes gestes que d'autres, déjà mesurées sur le même modèle : la fin de leurs
+   inspections (claque sur le flanc, verrou) reprend ces écarts-là. Le début est joué loin de l'arme. */
+const PAREIL = { forge: (b) => (b.startsWith('sniper') ? 'papier' : 'prisme'), ruche: () => 'vorace', encre: () => 'corbeau' },
+  _E = {};
+const ecartsDe = (style, base) => {
+  const k = style + '|' + base,
+    p = PAREIL[style];
+  if (ECARTS[k] || !p) return ECARTS[k] || {};
+  return (_E[k] ||= Object.fromEntries(Object.entries(ECARTS[p(base) + '|' + base] || {}).map(([S, L]) => [S, L.filter(([u]) => u > 0.59)]).filter(([, L]) => L.length > 1)));
 };
 export const angleTour = (style, cle, u) => geste(style, cle).tour?.(u) || 0;
 export function vuePropre(style, cle, u) {
@@ -736,7 +778,7 @@ export function gestePropre(style, cle, u, { G0, d, PR }) {
       w = mainVerrou(base, part(u, a, b), creneau(u, a - 0.055, a + 0.012, b - 0.015, b + 0.05), c.poignee, PR.R.main);
     if (w) ((r.rd = w), (r.dd = w.dd));
   }
-  const E = ECARTS[`${S_[style] ? style : ''}|${base}`] || {},
+  const E = ecartsDe(S_[style] ? style : '', base),
     eL = ecart(E.L, u),
     eR = ecart(E.R, u);
   if (eL) L.p.add(eL);

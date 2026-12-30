@@ -1,7 +1,7 @@
 // Mannequin animé sans aucun clip : chaque état calcule une pose (bassin, buste, pieds, mains),
 // puis la cinématique inverse place coudes et genoux. Les transitions gardent l'élan par inertialisation.
 import * as THREE from 'three';
-import { makeGun, paintGun, FINISH, modDe } from './guns.js';
+import { makeGun, paintGun, vive, FINISH, modDe } from './guns.js';
 import { geste, effets, tourne } from './legendes.js';
 import { creeMain } from './mains.js';
 import { geste as gesteLame, vie as vieLame, anime as animeLame, PORTEES, CALMES, GARDES_T } from './lame.js';
@@ -4037,6 +4037,7 @@ export function poseMan(m, s, dt) {
       g.position.y += insp.haut;
     }
     const etat = { t: m.t, dt, stade: nivDe(code) > 3 ? stadeDe(code) : 0, choc: m.pt < 0.05 ? 1 : 0, u: rec_ ? 1 - s.reload : -1, pk, vise: FE ? s.fp.vise || 0 : 0, insp: insp?.ecl || 0, nage: insp?.nage || 0 };
+    if (leg) vive(g, stadeDe(code) / 3, etat.choc, dt); // compte dès le premier niveau : c'est la peinture même
     if (STYLES[leg]) STYLES[leg].vit?.(g, etat);
     else if (u.piv) vit(g, { t: m.t, dt, stade: nivDe(code) > 3 ? stadeDe(code) : 0, choc: m.pt < 0.05 ? 1 : 0, u: rec_ ? 1 - s.reload : -1, pk, vise: FE ? s.fp.vise || 0 : 0, insp: insp?.ecl || 0 });
     else if (leg || u.ecl) eclate(g, insp?.ecl || 0, m.t);
