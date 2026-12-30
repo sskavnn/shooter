@@ -42,7 +42,7 @@ const bande = (s) => {
   e.append(el('span', '', s.dit), ' ', s.nom);
   return e;
 };
-export function createStash({ store, $, S, feed, onEquip, onKit, onMel, snap, onLv, musique, perso, solo = () => false }) {
+export function createStash({ store, $, S, feed, onEquip, onKit, onMel, snap, onLv, musique, perso, solo = () => false, revoir = () => false }) {
   // certaines finitions n'existent que pour une arme
   const va = (w, f) => FINISH[f].arme == null || FINISH[f].arme === w,
     tirage = (r) => { const f = POOL[r - 1][Math.floor(Math.random() * POOL[r - 1].length)]; return { w: FINISH[f].arme ?? Math.floor(Math.random() * NW), f }; }, // prettier-ignore
@@ -530,6 +530,13 @@ export function createStash({ store, $, S, feed, onEquip, onKit, onMel, snap, on
       const u = el('ol');
       GAINS.forEach((t, i) => u.append(el('li', i < v ? 'ok' : '', t)));
       lvl.append(u);
+      if (FINISH[Z.fins()[tabW]].secret) {
+        const b = el('button', '', 'Voir ma fin de match'),
+          p = el('p', '', 'Elle se joue à la fin d’un match en ligne, quand le kill of the game est à toi.');
+        b.disabled = !solo();
+        b.onclick = () => revoir(tabW) === false && (p.textContent = 'Pas assez de place ici : reviens au hub, puis réessaie.');
+        lvl.append(p, b);
+      }
     }
   };
   // l'onglet Mêlée : les quatre modèles, puis les finitions

@@ -142,7 +142,7 @@ function monte(g, style) {
     I = ST ? new THREE.InstancedMesh(ST.forme(), ST.matiere(), nb) : new THREE.InstancedMesh(FORMES()[style], matieres()[style], N);
   if (ST?.teinte) for (let i = 0; i < nb; i++) I.setColorAt(i, new THREE.Color(ST.teinte(i)));
   if (style === 'prisme') for (let i = 0; i < N; i++) I.setColorAt(i, new THREE.Color(['#ff4fc3', '#35d6ff', '#7a5cff', '#ffffff', '#2f8bff', '#ff8ae0'][i % 6]));
-  if (style === 'ultime') for (let i = 0; i < N; i++) I.setColorAt(i, new THREE.Color(i ? (i % 3 ? '#ffc079' : '#fff1d6') : '#000000')); // le premier est le puits, noir
+  if (style === 'ultime') for (let i = 0; i < N; i++) I.setColorAt(i, new THREE.Color(i ? (i % 3 ? '#ffc079' : '#fff1d6') : '#1c2036')); // le premier est la lune
   I.frustumCulled = false;
   I.userData.keep = true;
   I.visible = false; // rien à montrer tant que l'arme ne recharge pas

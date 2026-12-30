@@ -7,8 +7,10 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   mix = (a, b, k) => a + (b - a) * k,
   sm = (t) => ((t = cl(t)), t * t * (3 - 2 * t)),
   part = (u, a, b) => cl((u - a) / (b - a)),
+  cloche = (u, a, b, c, d) => sm(part(u, a, b)) * (1 - sm(part(u, c, d))),
   sort = (t) => 1 - (1 - cl(t)) ** 3,
-  PI2 = Math.PI * 2;
+  PI2 = Math.PI * 2,
+  rng = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
 export const NOM = new TextDecoder().decode(Uint8Array.from(atob('w4ljbGlwc2U='), (c) => c.charCodeAt(0)));
 
 // ---------- le dessin commun ----------
@@ -20,7 +22,7 @@ float f2(vec2 p) { return n2(p) * 0.55 + n2(p * 2.1 + 7.3) * 0.3 + n2(p * 4.3 + 
 /* p : en rayons de l'astre ; off : écart de la lune (0 : cachée en plein) ; ecl : éclat au bord, k : force de la couronne. */
 const ASTRE = `
 vec3 astre(vec2 p, float off, float ecl, float k, float t, out float noir) {
-  float r = length(p); vec2 m = p - vec2(off, off * 0.14); float rm = length(m), a = atan(p.y, p.x);
+  float r = length(p); vec2 m = p - vec2(off, off * 0.14); float rm = length(m), a = r > 1e-4 ? atan(p.y, p.x) : 0.0;
   float lune = 1.0 - smoothstep(0.995, 1.015, rm), soleil = (1.0 - smoothstep(0.97, 1.0, r)) * (1.0 - lune);
   vec2 q = vec2(cos(a), sin(a));
   float ray = f2(q * 3.2 + vec2(t * 0.05, -t * 0.03) + 10.0) * 0.7 + f2(q * 9.0 + vec2(-t * 0.09, t * 0.07)) * 0.5;
@@ -30,7 +32,10 @@ vec3 astre(vec2 p, float off, float ecl, float k, float t, out float noir) {
   // protubérances : de petites langues rouges au ras du bord
   float pr = smoothstep(0.56, 0.86, n2(vec2(a * 5.0, t * 0.12))) * exp(-d * 22.0) * smoothstep(0.96, 1.0, r) * (1.0 - lune);
   vec3 c = mix(vec3(1.0, 0.56, 0.2), vec3(1.0, 0.95, 0.86), clamp(exp(-d * 4.0) * 1.1, 0.0, 1.0)) * cor + vec3(1.0, 0.24, 0.12) * pr * 0.9 * k;
-  c += vec3(1.0, 0.94, 0.82) * soleil * 3.4 * smoothstep(0.0, 0.25, off);
+  c += vec3(1.0, 0.94, 0.82) * soleil * 3.4 * smoothstep(0.0, 0.25, abs(off));
+  // la face cachée de la lune, à peine éclairée par la terre : des mers, des cratères, un bord qui s'assombrit
+  float lr = min(rm, 1.0), mer = f2(m * 2.1 + 4.0), cra = smoothstep(0.45, 0.95, f2(m * 3.7 + m.yx * 1.3 + 20.0));
+  c += vec3(0.1, 0.13, 0.24) * lune * (0.35 + 0.9 * mer - 0.25 * cra) * (1.0 - 0.72 * lr * lr) * 0.62;
   float g = length(p - vec2(0.71, 0.7));
   c += vec3(1.0, 0.96, 0.88) * ecl * (exp(-g * 9.0) * 5.0 + exp(-g * 2.4) * 0.7 + 0.5 * exp(-abs(p.y - 0.7) * 26.0) * exp(-abs(p.x - 0.71) * 1.3));
   noir = lune;
@@ -52,13 +57,15 @@ export const PEINTURE = {
   steel: ['#ffe0ae', 0.16, 0.95, { emissive: '#ff9a3c', emissiveIntensity: 0.18 }],
   use: 0,
   lum: 2.2,
-  fx: `float fr = 1.0 - abs(dot(nv, vv)); vec3 ciel = vec3(0.0);
+  fx: `float fr = max(0.0, 1.0 - abs(dot(nv, vv))); vec3 ciel = vec3(0.0); float ht = cm.y - 2.0 + 1.3 * sin(cm.x * 0.11) + (bruit3(vec3(cm * vec2(0.16, 0.4), uT * 0.06)) - 0.5) * 3.2;
+// le ciel d'une éclipse totale : la nuit en haut, un coucher de soleil sur tout l'horizon en bas
+vec3 fond = mix(vec3(0.005, 0.006, 0.026), vec3(0.03, 0.012, 0.105), smoothstep(5.5, 0.5, ht)); fond = mix(fond, vec3(0.3, 0.03, 0.115), smoothstep(1.2, -3.2, ht)); fond = mix(fond, vec3(0.95, 0.25, 0.035), smoothstep(-2.0, -7.5, ht)); fond += vec3(1.0, 0.5, 0.12) * 0.1 * exp(-abs(ht + 5.0) * 1.1);
+float nui = smoothstep(-2.5, 1.5, ht);
 for (int i = 0; i < 3; i++) { float fi = float(i); vec2 q = cm * (0.55 + fi * 0.32) + vv.xy * (2.2 + fi * 2.6) + vec2(uT * (0.05 + fi * 0.02), fi * 9.1); vec2 c = floor(q), f = fract(q) - 0.5; float h = h21(c + fi * 17.0);
-  float s = step(0.8, h) * smoothstep(0.17 - fi * 0.03, 0.0, length(f - (vec2(h21(c + 3.1), h21(c + 7.7)) - 0.5) * 0.6)); ciel += mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.8, 0.55), h21(c + 5.0)) * s * (0.5 + 0.5 * sin(uT * (1.0 + h * 3.0) + h * 60.0)) * (1.6 - fi * 0.4); }
-float ne = bruit3(vec3(cm * 0.13 + vv.xy * 1.4, uT * 0.07)); ciel += vec3(0.11, 0.07, 0.22) * pow(max(ne - 0.35, 0.0), 2.0) * 1.3;
+  float s = step(0.8, h) * smoothstep(0.17 - fi * 0.03, 0.0, length(f - (vec2(h21(c + 3.1), h21(c + 7.7)) - 0.5) * 0.6)); ciel += mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.8, 0.55), h21(c + 5.0)) * s * nui * (0.5 + 0.5 * sin(uT * (1.0 + h * 3.0) + h * 60.0)) * (1.6 - fi * 0.4); }
 float fl = bruit3(vec3(cm * vec2(0.4, 0.55) - vec2(uT * 0.5, 0.0), uT * 0.8));
-leE += ciel + mix(vec3(1.0, 0.5, 0.14), vec3(1.0, 0.93, 0.8), pow(fr, 6.0)) * pow(fr, 4.6) * (0.35 + 1.4 * fl) * 1.15;
-leE += vec3(1.0, 0.72, 0.36) * leG * (0.55 + 0.45 * sin(uT * 1.4 - cm.x * 0.16)) * 1.5; leG = 0.0; diffuseColor.rgb = vec3(0.003, 0.003, 0.006); leR = 0.5; leM = 0.0;`,
+leE += fond * 1.15 + ciel + mix(vec3(1.0, 0.42, 0.1), vec3(1.0, 0.9, 0.72), pow(fr, 6.0)) * pow(fr, 4.6) * (0.3 + 1.1 * fl);
+leE += vec3(1.0, 0.68, 0.3) * leG * (0.6 + 0.4 * sin(uT * 1.4 - cm.x * 0.16)) * 1.25; diffuseColor.rgb = mix(fond * 0.4, vec3(0.9, 0.55, 0.2), leG * 0.5); leR = mix(0.42, 0.25, leG); leM = leG * 0.7; leG = 0.0;`,
   draw(P) {
     P.fond('#000000', [0.5, 0, 0]);
     // la course d'un astre, gravée : des arcs, des phases, et un disque plein qui en avale un autre
@@ -66,8 +73,23 @@ leE += vec3(1.0, 0.72, 0.36) * leG * (0.55 + 0.45 * sin(uT * 1.4 - cm.x * 0.16))
       court = P.id === 'pistolet',
       cx = court ? 9 : 3,
       cy = court ? 5 : 4.6;
-    for (const [r, w] of [[court ? 1.05 : 1.5, 0.11], [court ? 1.5 : 2.2, 0.05], [court ? 2.4 : 3.6, 0.05], [court ? 4 : 6.4, 0.04], [court ? 6 : 10.4, 0.035]]) P.trait((x) => x.arc(cx, cy, r, 0, 7), '#ffcf8a', L, w); // prettier-ignore
-    P.trait((x) => (x.moveTo(P.f0, cy), x.lineTo(P.f1, cy)), '#ffcf8a', L, 0.05);
+    // les filets de la couronne : ils partent du cadran et balaient toute l'arme, inégaux, serrés le long de l'axe
+    const al = rng(29);
+    for (let i = 0; i < 74; i++) {
+      const a = (i / 74) * PI2 + (al() - 0.5) * 0.05,
+        ax = Math.abs(Math.cos(a)) ** 3,
+        l = (court ? 2.2 : 4) * (0.6 + al() * 0.9) * (1 + 3.4 * ax * al()),
+        r0 = court ? 1.6 : 2.35,
+        w = 0.035 + 0.05 * al();
+      P.forme((x) => {
+        const c = Math.cos(a), q = Math.sin(a), cb = 0.16 * (al() - 0.5) * l; // prettier-ignore
+        x.moveTo(cx + c * r0 - q * w, cy + q * r0 + c * w);
+        x.quadraticCurveTo(cx + c * (r0 + l * 0.5) - q * cb, cy + q * (r0 + l * 0.5) + c * cb, cx + c * (r0 + l), cy + q * (r0 + l));
+        x.quadraticCurveTo(cx + c * (r0 + l * 0.5) - q * (cb - w), cy + q * (r0 + l * 0.5) + c * (cb - w), cx + c * r0 + q * w, cy + q * r0 - c * w);
+        x.closePath();
+      }, '#ffcf8a', L);
+    }
+    for (const [r, w] of [[court ? 1.5 : 2.2, 0.06], [court ? 4 : 7.4, 0.05], [court ? 6 : 12.4, 0.04], [court ? 9 : 18.6, 0.035]]) P.trait((x) => x.arc(cx, cy, r, 0, 7), '#ffcf8a', L, w); // prettier-ignore
     for (let i = -6; i < 9; i++) {
       const f = cx + i * (court ? 2.3 : 6.2) + (i < 0 ? -1 : 1),
         r = court ? 0.34 : 0.55;
@@ -95,10 +117,10 @@ const matCor = () =>
         uniforms: { uT: TPS, k },
         vertexShader: `attribute vec3 aL; varying vec3 vP; uniform float uT; ${BRUIT}
 void main() { vP = position * 100.0; float f = f2(vec2(vP.z * 0.42 + uT * 1.7, vP.y * 0.5 - uT * 1.1) + vP.x); 
-  vec3 p = position + aL * (${n ? '0.0012 + 0.0045 * f' : '0.0006 + 0.0013 * f'}) + vec3(0.0, 0.0022, 0.005) * f * f * ${n ? '1.0' : '0.3'}; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
+  vec3 p = position + aL * (${n ? '0.0007 + 0.0042 * f * f' : '0.0004 + 0.0007 * f'}) + vec3(0.0, 0.0022, 0.005) * f * f * ${n ? '1.0' : '0.3'}; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
         fragmentShader: `varying vec3 vP; uniform float uT; ${BRUIT}
 void main() { float f = f2(vec2(vP.z * 0.42 + uT * 1.7, vP.y * 0.5 - uT * 1.1) + vP.x);
-  float a = ${n ? 'smoothstep(0.25, 0.75, f) * 0.62' : '0.9'}; gl_FragColor = vec4(mix(vec3(1.0, 0.3, 0.05), vec3(1.0, 0.8, 0.45), f * f * 1.4) * a * ${n ? '1.5' : '1.7'}, a); ${FIN} }`,
+  float a = ${n ? 'smoothstep(0.38, 0.8, f) * 0.6' : '0.7'}; gl_FragColor = vec4(mix(vec3(1.0, 0.3, 0.05), vec3(1.0, 0.8, 0.45), f * f * 1.4) * a * ${n ? '1.5' : '1.7'}, a); ${FIN} }`,
       });
     m.userData.keep = true;
     return m;
@@ -148,6 +170,101 @@ export function couronne(g, on) {
   }
 }
 
+// ---------- les pièces en relief ----------
+/* Un planétaire monté sur l'arme. Sur le flanc gauche, un cadran : une lune y passe devant un soleil, à mesure que le chargeur se vide.
+   Deux anneaux inclinés tournent autour du canon, celui de devant porte des rayons, l'autre une petite lune. Un croissant sur la crosse.
+   Tout est posé d'après la forme du modèle (K.flanc, K.rayon) : les onze modèles l'ont, sans cote à la main. */
+const poly = (f, y, r, n = 30) => Array.from({ length: n }, (_, i) => [f + Math.cos((i / n) * PI2) * r, y + Math.sin((i / n) * PI2) * r]);
+export function pieces(K, id, I) {
+  const court = id === 'pistolet',
+    [cx, cy, R] = court ? [9, 5, 1.32] : [3, 4.6, 2.05],
+    my = I.my * 100,
+    bout = -I.muzzle * 100,
+    vis = { pistolet: 8.1, fusil: 12, pompe: 10.4, sniper: 11.2 }[id] - my, // hauteur de la mire au-dessus du canon
+    mob = court ? 'slide' : 'fixe',
+    x = -(Math.max(...[[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]].map(([a, b]) => K.flanc(cx + a * R, cy + b * R, -1))) || 1.5);
+  K.in(mob);
+  K.ex('steel', poly(cx, cy, R), 0.5, { x: x - 0.12, bev: 0.13, holes: [poly(cx, cy, R * 0.86).reverse()] });
+  K.ex('dark', poly(cx, cy, R * 0.9), 0.24, { x: x - 0.02, bev: 0.02 });
+  K.ex('acc', poly(cx, cy, R * 0.42), 0.14, { x: x - 0.14, bev: 0.03 });
+  for (let i = 0; i < 24; i++) { const a = (i / 24) * PI2, r = R * (i % 6 ? 0.045 : 0.09); K.pin('gold', r, cx + Math.cos(a) * R * 0.93, cy + Math.sin(a) * R * 0.93, 0.1, { x: x - 0.38 }); } // prettier-ignore
+  K.in('rayons');
+  for (let i = 0; i < 16; i++) { const a = (i / 16) * PI2, c = Math.cos(a), q = Math.sin(a), r1 = R * 0.5, r2 = R * (i % 2 ? 0.66 : 0.8), w = R * 0.05; K.ex('acc', [[c * r1 - q * w, q * r1 + c * w], [c * r2, q * r2], [c * r1 + q * w, q * r1 - c * w]].reverse(), 0.1, { x: x - 0.12, bev: 0.01 }); } // prettier-ignore
+  K.in('lune');
+  K.ex('rub', poly(0, 0, R * 0.435), 0.16, { x: x - 0.3, bev: 0.06 });
+  for (const [a, b, c] of [[0.12, 0.1, 0.1], [-0.16, -0.05, 0.07], [0.02, -0.2, 0.055], [-0.08, 0.22, 0.05]]) K.pin('dark', c * R, a * R, b * R, 0.05, { x: x - 0.38 }); // prettier-ignore
+  // les anneaux, devant la main gauche
+  const f0 = court ? bout - 1 : Math.max(-I.fore * 100 + 10.5, bout - 30),
+    A = court ? [bout - 1.1] : [bout - 5.5, f0 + (bout - f0) * 0.3],
+    T = {};
+  A.forEach((f, n) => {
+    const r = Math.min(vis - (court ? 0.35 : 0.9), Math.max(court ? 2.2 : 1.7, K.rayon(f - 1, f + 1, my) + (n ? 0.75 : 0.55))),
+      e = court ? 0.13 : 0.17;
+    K.in('a' + n);
+    K.la('steel', [[-e, r - e], [-e * 1.5, r], [-e, r + e], [e, r + e], [e * 1.5, r], [e, r - e], [-e, r - e]], 0, { n: 44 }); // prettier-ignore
+    for (let i = 0; i < (n ? 12 : 16); i++) {
+      K.tourne = [(i / (n ? 12 : 16)) * PI2, 0];
+      if (n) K.bx(i % 3 ? 'gold' : 'acc', -0.1, 0.1, r + e, r + e + (i % 3 ? 0.14 : 0.34), 0.12, { bev: 0.02 });
+      else K.ex(i % 2 ? 'gold' : 'acc', [[-0.16, r + e * 0.6], [0.16, r + e * 0.6], [-0.3, r + (i % 2 ? 0.55 : 1.05) * (court ? 0.55 : 1)]], 0.2, { bev: 0.05 }); // couchés vers l'arrière, comme soufflés
+    }
+    K.tourne = null;
+    K.ball(n ? 'rub' : 'acc', court ? 0.24 : n ? 0.46 : 0.3, 0, r, 0);
+    T['a' + n] = [my, f];
+  });
+  K.in('fixe');
+  // le croissant de la crosse : au premier endroit assez plat
+  if (!court)
+    for (const [f, y] of [[-20, 2.6], [-18, 3.4], [-22, 1.6], [-16, 4.4], [-23, 3.6], [-14, 5]]) { // prettier-ignore
+      const X = [-1, 1].map((s) => [[0, 0], [1.3, 0], [-1.3, 0], [0, 1.2], [0, -1.2]].map(([a, b]) => K.flanc(f + a, y + b, s))); // prettier-ignore
+      if (X.flat().some((q) => !q || q < 0.4)) continue;
+      const C = [], q = 1.65; // prettier-ignore
+      for (let i = 0; i <= 18; i++) { const a = 0.75 + (i / 18) * (PI2 - 1.5); C.push([f + Math.cos(a) * q, y + Math.sin(a) * q]); } // prettier-ignore
+      for (let i = 0; i <= 18; i++) { const a = PI2 - 1.02 - (i / 18) * (PI2 - 2.04); C.push([f + q * 0.42 + Math.cos(a) * q * 0.8, y + Math.sin(a) * q * 0.8]); } // prettier-ignore
+      for (const s of [-1, 1]) { const d = s * (Math.max(...X[s > 0 ? 1 : 0]) + 0.08); K.ex('steel', C, 0.3, { x: d, bev: 0.08 }); K.pin('acc', 0.42, f + q * 0.52, y, 0.24, { x: d }); } // prettier-ignore
+      break;
+    }
+  I.piv = { rayons: [cy, cx], lune: [cy, cx], ...T };
+  I.cadr = R / 100;
+}
+/* e : comme pour les autres collections, avec iu (avancement de l'inspection ou -1) et charge (ce qu'il reste au chargeur, 0 à 1). */
+const passage = (u) => (u < 0.52 ? 1 - sm(part(u, 0.2, 0.44)) : -sm(part(u, 0.6, 0.73))); // la lune traverse : 1, 0 à la totalité, -1
+export function vie(g, e) {
+  const u = g.userData;
+  if (!u.lune) return;
+  const D = (u.vieE ||= { a: 0, c: 0, k: 0, o: 1, n: 0 }),
+    lent = (v) => 1 - Math.exp(-v * e.dt),
+    rem = e.u >= 0 && e.u < 1 ? Math.sin(Math.PI * cl(e.u / 0.85)) : 0,
+    H = u.slide && u.muzzle > -0.3 ? u.slide.position.z : 0;
+  D.c = Math.max(e.choc, D.c - e.dt * 5);
+  D.k += ([0.15, 0.4, 0.7, 1][e.stade | 0] * (1 - e.vise) + 0.7 * rem - D.k) * lent(7);
+  D.n += (e.nage - D.n) * lent(16);
+  D.a += e.dt * (0.6 + 0.8 * (e.stade | 0) + 20 * D.c + 9 * rem + 3 * D.n);
+  // découvert : chargeur plein ; caché : vide, ou éveil complet si on ne connaît pas le chargeur
+  const but = e.iu >= 0 ? passage(e.iu) : rem ? Math.cos(Math.PI * cl(e.u / 0.8)) : (e.charge ?? 1 - (e.stade | 0) / 3);
+  D.o += (but - D.o) * lent(e.iu >= 0 ? 30 : 9);
+  const [cy, cx] = u.piv.lune,
+    tot = 1 - Math.min(1, Math.abs(D.o) * 3.2),
+    v = 1 + 0.12 * tot + 0.1 * D.c;
+  u.lune.position.set(0, cy / 100 + 0.1 * u.cadr * D.o, H - cx / 100 - 0.4 * u.cadr * D.o);
+  u.rayons.position.set(0, cy / 100, H - cx / 100);
+  u.rayons.rotation.x = e.t * 0.25 + D.a * 0.15;
+  u.rayons.scale.set(1, v, v);
+  const n = sm(D.n),
+    calme = 1 - 0.3 * e.vise,
+    inc = 0.5 * D.k * (1 - e.vise);
+  for (let i = 0; i < 2; i++) {
+    const a = u['a' + i];
+    if (!a) break;
+    const [py, pf] = u.piv['a' + i],
+      s = i ? -1 : 1,
+      large = (u.muzzle > -0.3 ? 4.6 : 5.2) + 0.9 * i;
+    // à l'inspection, les anneaux quittent le canon, grandissent et tournent autour de toute l'arme
+    a.position.set(0, mix(py, 3.5, n) / 100, -mix(pf, u.muzzle > -0.3 ? 5 : 8, n) / 100 + (i ? 0 : 0.012 * D.c));
+    a.rotation.set(s * inc * Math.sin(D.a * 0.5 + i) + n * (e.t * 1.1 * s), inc * Math.cos(D.a * 0.42 + i * 2) + n * (0.9 + e.t * 0.8), s * D.a * (1 - 0.3 * n));
+    a.scale.setScalar(mix((1 + 0.08 * D.k + 0.12 * D.c) * calme, large * (0.8 + 0.2 * tot), n));
+  }
+}
+
 // ---------- l'astre qui suit l'arme ----------
 const quad = new THREE.PlaneGeometry(2, 2);
 const matAstre = () =>
@@ -158,11 +275,11 @@ const matAstre = () =>
     blending: THREE.CustomBlending,
     blendSrc: THREE.OneFactor,
     blendDst: THREE.OneMinusSrcAlphaFactor,
-    uniforms: { uT: TPS, recul: { value: 0 }, off: { value: 0 }, ecl: { value: 0 }, k: { value: 1 }, graine: { value: 0 } },
+    uniforms: { uT: TPS, recul: { value: 0 }, off: { value: 0 }, ecl: { value: 0 }, k: { value: 1 }, graine: { value: 0 }, nuit: { value: 0 } },
     // toujours face à l'œil, à l'échelle de l'objet
     vertexShader: 'varying vec2 p; uniform float recul; void main() { p = position.xy * 3.4; vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); float s = length(modelMatrix[0].xyz), z0 = c.z; c.z -= recul; s *= c.z / z0; c.xy *= c.z / z0; c.xy += position.xy * s; gl_Position = projectionMatrix * c; }',
-    fragmentShader: `varying vec2 p; uniform float uT, off, ecl, k, graine; ${BRUIT} ${ASTRE}
-void main() { float n; vec3 c = astre(p, off, ecl, k, uT + graine, n) * smoothstep(3.35, 1.6, length(p)); c *= mix(vec3(1.0, 0.72, 0.42), vec3(1.0), clamp(max(c.r, c.g) - 0.6, 0.0, 1.0)); gl_FragColor = vec4(c, max(n, clamp(c.r * 0.75, 0.0, 0.92))); ${FIN} gl_FragColor.rgb = max(gl_FragColor.rgb, 0.0); }`,
+    fragmentShader: `varying vec2 p; uniform float uT, off, ecl, k, graine, nuit; ${BRUIT} ${ASTRE}
+void main() { float n; vec3 c = astre(p, off, ecl, k, uT + graine, n) * smoothstep(3.35, 1.6, length(p)); c *= mix(vec3(1.0, 0.72, 0.42), vec3(1.0), clamp(max(c.r, c.g) - 0.6, 0.0, 1.0)); float o = nuit * smoothstep(3.3, 0.9, length(p)); c += vec3(0.012, 0.012, 0.05) * o; gl_FragColor = vec4(c, max(n, clamp(max(c.r * 0.75, o), 0.0, 0.92))); ${FIN} gl_FragColor.rgb = max(gl_FragColor.rgb, 0.0); }`,
   });
 const O = new THREE.Object3D(),
   NUL = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -198,15 +315,20 @@ export function compagnon(g, on, stade, vise, t, dt, grand = 0) {
   }
   const D = u.ast.userData,
     court = u.muzzle > -0.3,
-    but = [0.55, 0.72, 0.88, 1.05][cl(stade, 0, 3)] * (1 - 0.92 * vise);
+    iu = u.insU ?? -1, // avancement de l'inspection
+    montre = grand > 0.02 && iu >= 0,
+    but = [0.45, 0.55, 0.66, 0.8][cl(stade, 0, 3)] * (1 - vise);
   D.k += (but - D.k) * (1 - Math.exp(-6 * dt));
-  const s = (court ? 0.05 : 0.066) * D.k * (1 + 4.2 * grand),
+  const s = (court ? 0.05 : 0.066) * D.k * (1 + 7 * grand),
     P = V(-(court ? 0.055 : 0.09) * (1 - grand) - 0.006 * Math.sin(t * 0.9), u.my + (court ? 0.022 : 0.03) * (1 - grand) + 0.008 * Math.sin(t * 1.3), (court ? -0.01 : -0.03) * (1 - grand) - 0.06 * grand);
   D.A.position.copy(P);
+  u.ast.visible = D.k > 0.07; // en visée, rien ne reste au bord de l'œil
   D.A.scale.setScalar(Math.max(1e-4, s));
   D.A.material.uniforms.recul.value = 0.3 * grand; // à l'inspection, il se lève derrière l'arme, où qu'elle tourne
-  D.A.material.uniforms.off.value = mix(0.09 + 0.09 * Math.sin(t * 0.5 + D.ph), 0, Math.max(grand, stade / 3));
-  D.A.material.uniforms.k.value = 0.8 + 0.25 * stade + grand;
+  D.A.material.uniforms.off.value = montre ? 2.1 * passage(iu) : (D.off = (D.off ?? 1) + ([0.95, 0.6, 0.3, 0][cl(stade, 0, 3)] - (D.off ?? 1)) * (1 - Math.exp(-2.5 * dt)));
+  // le dernier rayon, juste avant la totalité et juste après
+  D.A.material.uniforms.ecl.value = montre ? sm(part(iu, 0.4, 0.435)) * (1 - sm(part(iu, 0.45, 0.52))) + sm(part(iu, 0.575, 0.6)) * (1 - sm(part(iu, 0.61, 0.67))) : 0;
+  D.A.material.uniforms.k.value = montre ? 0.45 + 1.5 * cloche(iu, 0.41, 0.46, 0.59, 0.64) : 0.6 + 0.25 * stade;
   D.A.material.uniforms.graine.value = D.ph * 9;
   const n = 5 + stade * 3;
   for (let i = 0; i < 14; i++) {
@@ -224,6 +346,109 @@ export function compagnon(g, on, stade, vise, t, dt, grand = 0) {
   }
   D.I.instanceMatrix.needsUpdate = true;
 }
+
+// ---------- l'élimination ----------
+/* L'éclipse se lève derrière lui : la lune mord le soleil, l'ombre gagne le sol, semé de petits croissants de lumière.
+   À la totalité, la couronne éclate, une onde part au ras du sol et son corps s'en va en braises vers l'astre. */
+export const T_FIN = [1, 2.3]; // le corps n'est plus là, tout est fini
+const TOT = 0.62;
+const ombreCorps = () => {
+  const a = new THREE.MeshStandardMaterial({ color: '#020206', roughness: 1, metalness: 0 }),
+    U = { k: { value: 0 }, c: { value: 0 } };
+  a.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { fK: U.k, fC: U.c, uT: TPS });
+    s.vertexShader = s.vertexShader.replace('void main() {', 'varying vec3 vL;\nvoid main() { vL = position;');
+    s.fragmentShader = s.fragmentShader.replace('void main() {', `varying vec3 vL; uniform float fK, fC, uT; ${BRUIT}\nvoid main() {`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  { float n = f2(vL.xy * 9.0 + vL.z * 7.0) * 0.55 + f2(vL.zy * 23.0 + vL.x * 11.0) * 0.45, b = n * 0.55 + (1.9 - vL.y) * 0.3 - fK * 1.35; if (fK > 0.0 && b < 0.0) discard; // de la tête aux pieds
+    float f = max(0.0, 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)))), br = fK > 0.0 ? smoothstep(0.13, 0.0, b) : 0.0;
+    totalEmissiveRadiance += mix(vec3(1.0, 0.4, 0.08), vec3(1.0, 0.88, 0.66), pow(f, 4.0)) * pow(f, 2.2) * (0.5 + 2.6 * fC) + mix(vec3(1.0, 0.28, 0.04), vec3(1.0, 0.86, 0.55), br) * br * br * 3.0; }`);
+  };
+  a.customProgramCacheKey = () => 'ombre-corps';
+  a.userData.U = U;
+  return a;
+};
+const matSol = () =>
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    premultipliedAlpha: true,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    uniforms: { uT: TPS, off: { value: 2 }, nuit: { value: 0 }, onde: { value: -1 } },
+    vertexShader: 'varying vec2 p; void main() { p = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec2 p; uniform float uT, off, nuit, onde; ${BRUIT}
+void main() {
+  float r = length(p), a = r > 1e-4 ? atan(p.y, p.x) : 0.0, b = f2(vec2(cos(a), sin(a)) * 2.4 + uT * 0.12);
+  float omb = nuit * smoothstep(3.1, 0.5, r + (b - 0.5) * 0.9);
+  // sous les arbres, pendant une éclipse, chaque trou de lumière dessine un croissant : ils s'amincissent avec elle
+  vec3 c = vec3(0.0); float lu = 0.0;
+  for (int i = 0; i < 2; i++) { vec2 q = p * (3.1 + float(i) * 1.7) + float(i) * 7.3, k = floor(q), f = fract(q) - 0.5 - (vec2(h2(k + 1.7), h2(k + 9.2)) - 0.5) * 0.36; float R = 0.2 + 0.1 * h2(k + 4.0);
+    lu += step(0.32, h2(k)) * smoothstep(R, R * 0.8, length(f)) * smoothstep(R * 0.86, R * 1.02, length(f - vec2(off, off * 0.14) * R)); }
+  lu = min(lu, 1.0) * smoothstep(3.0, 1.2, r) * smoothstep(0.0, 0.35, nuit) * step(0.02, abs(off));
+  float an = 0.0; if (onde >= 0.0) { float R = 3.6 * (1.0 - pow(1.0 - onde, 3.0)), d = r - R; an = (exp(-d * d * 90.0) + 0.45 * exp(-max(-d, 0.0) * 3.0) * step(d, 0.0) * (0.3 + b)) * pow(1.0 - onde, 1.5); }
+  float ray = onde < 0.0 ? 0.0 : pow(clamp(f2(vec2(cos(a), sin(a)) * 7.0 + 3.0) * 1.35, 0.0, 1.2), 4.0) * smoothstep(3.0, 0.4, r) * (1.0 - onde);
+  c = vec3(1.0, 0.8, 0.45) * lu * 1.2 + mix(vec3(1.0, 0.35, 0.06), vec3(1.0, 0.86, 0.58), clamp(an, 0.0, 1.0)) * (an * 1.6 + ray * 1.1);
+  float al = clamp(omb * 0.88 + an * 0.7 + ray * 0.5, 0.0, 0.96); if (al < 0.004) discard;
+  gl_FragColor = vec4(c, al); ${FIN}
+}`,
+  });
+const N_BR = 46;
+export const FINALE = {
+  monte(f) {
+    f.mat = ombreCorps();
+    f.ast = new THREE.Mesh(quad, matAstre());
+    f.ombre = new THREE.Mesh(new THREE.CircleGeometry(3.6, 48).rotateX(-Math.PI / 2), matSol());
+    for (const q of [f.ast, f.ombre]) ((q.frustumCulled = false), (q.visible = false), f.scene.add(q));
+    f.ast.renderOrder = 3;
+    f.ombre.renderOrder = 1;
+    for (let i = 0; i < N_BR; i++) f.I.setColorAt(i, new THREE.Color(i % 3 ? '#ffa24c' : '#fff0d0'));
+  },
+  libre(f) {
+    for (const q of [f.ast, f.ombre]) (q.removeFromParent(), q.material.dispose());
+    f.ombre.geometry.dispose();
+  },
+  // c : le buste, à cet instant
+  maj(f, t, c) {
+    const [t1, t2] = T_FIN,
+      p = (f.lieu ||= V(c.x, c.y, c.z)),
+      sol = (f.y0 ??= f.sol(c.x, c.z, c.y + 0.2)),
+      a = t - TOT,
+      off = a < 0 ? 2.1 * (1 - sm(part(t, 0.12, TOT))) : -2.1 * sm(part(t, 1.32, 1.9)),
+      fin = 1 - sm(part(t, 1.85, t2 - 0.05)),
+      A = f.ast,
+      U = A.material.uniforms,
+      S = f.ombre.material.uniforms;
+    f.mat.userData.U.k.value = part(t, TOT, t1);
+    f.mat.userData.U.c.value = sm(part(t, 0.1, TOT));
+    A.visible = f.ombre.visible = fin > 0.01;
+    A.position.set(p.x, sol + mix(1.2, 2.5, sm(part(t, 0.1, t1 + 0.15))), p.z);
+    A.scale.setScalar(Math.max(1e-3, 2 * sort(part(t, 0.04, 0.4)) * (1 + 0.16 * (a > 0 ? Math.exp(-a * 6) * Math.cos(a * 22) : 0)) * (0.35 + 0.65 * fin)) * (fin > 0.3 ? 1 : fin / 0.3));
+    U.recul.value = 0.55; // derrière lui, d'où qu'on regarde
+    U.off.value = off;
+    U.nuit.value = 0.8 * sm(part(t, 0.3, TOT)) * (1 - sm(part(t, 1.35, 1.8))); // la nuit tombe autour de lui, les rayons s'y détachent
+    U.ecl.value = Math.max(sm(part(t, TOT - 0.16, TOT - 0.01)) * (a < 0 ? 1 : Math.exp(-a * 5)), sm(part(t, 1.28, 1.35)) * (1 - sm(part(t, 1.42, 1.62)))) * 1.3;
+    U.k.value = a < 0 ? 0.35 : 1.2 + 1.7 * Math.exp(-a * 1.8);
+    f.ombre.position.set(p.x, sol + 0.02, p.z);
+    S.off.value = off;
+    S.nuit.value = sm(part(t, 0.08, TOT)) * (1 - sm(part(t, 1.45, 2.15)));
+    S.onde.value = a < 0 ? -1 : cl(a / 1.05);
+    // les braises quittent le corps, montent en spirale vers la couronne, puis tout s'éparpille avec le retour du jour
+    for (let i = 0; i < N_BR; i++) {
+      const h = (i * 0.618) % 1, d = TOT - 0.1 + h * 0.6, q = part(t, d, d + 0.85), w = i * 2.4 + t * 3.4, s = 0.6 + ((i * 7) % 10) / 12; // prettier-ignore
+      if (q <= 0 || q >= 1) { f.I.setMatrixAt(i, NUL); continue; } // prettier-ignore
+      const r = 0.22 + 0.75 * Math.sin(Math.PI * q) * (0.4 + 0.6 * ((i * 13) % 9) / 9);
+      O.position.set(mix(c.x, p.x, q) + Math.cos(w) * r, mix(c.y - 0.55 + 1.1 * ((i * 5) % 11) / 11, A.position.y + 0.5, sort(q)), mix(c.z, p.z, q) + Math.sin(w) * r);
+      O.rotation.set(w, i, 0);
+      O.scale.setScalar(0.021 * s * Math.sin(Math.PI * q) ** 0.5);
+      O.updateMatrix();
+      f.I.setMatrixAt(i, O.matrix);
+    }
+  },
+};
 
 // ---------- la traînée ----------
 /* Un pan de nuit accroché au dos, bordé de feu. Il ne paraît qu'en allant vite, et celui d'un adversaire seulement si on le voit lui-même. */
@@ -358,7 +583,7 @@ void main() {
         `varying vec2 vU; varying vec3 vA; varying vec2 vS; varying float vG; ${BRUIT}
 void main() {
   float u = vA.x, n = f2(vec2(vS.x * 90.0 + vS.y * 60.0 + vG, vU.y * 1.5 - u * 4.0));
-  float a = pow(1.0 - vU.y, 1.6) * smoothstep(0.38, 0.72, n) * smoothstep(0.1, 0.24, u) * vA.z * ${VIT} * 0.85;
+  float a = pow(clamp(1.0 - vU.y, 0.0, 1.0), 1.6) * smoothstep(0.38, 0.72, n) * smoothstep(0.1, 0.24, u) * vA.z * ${VIT} * 0.85;
   if (a < 0.008) discard;
   gl_FragColor = vec4(mix(vec3(1.0, 0.86, 0.6), vec3(1.0, 0.36, 0.08), smoothstep(0.0, 0.6, vU.y)) * 1.3, a); ${FIN}
 }`,
@@ -397,7 +622,7 @@ vec3 ciel(vec3 d) {
       new THREE.CircleGeometry(40, 64).rotateX(-Math.PI / 2),
       new THREE.ShaderMaterial({ uniforms: U, vertexShader: 'varying vec3 w; void main() { vec4 p = modelMatrix * vec4(position, 1.0); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }', fragmentShader: `varying vec3 w; ${COMMUN}
 void main() { vec3 v = normalize(w - cameraPosition); vec2 q = w.xz - c0.xz; float r = length(q); vec2 dir = q / max(r, 0.01);
-  float o = sin(r * 9.0 - uT * 5.0) * exp(-r * 0.55) * 0.05 + (n2(q * 1.4 + uT * 0.35) - 0.5) * 0.05; float an = onde < 0.0 ? 0.0 : exp(-pow((r - onde * 16.0) * 1.8, 2.0)) * exp(-onde * 1.6);
+  float o = sin(r * 9.0 - uT * 5.0) * exp(-r * 0.55) * 0.05 + (n2(q * 1.4 + uT * 0.35) - 0.5) * 0.05; float da = (r - onde * 16.0) * 1.8, an = onde < 0.0 ? 0.0 : exp(-da * da) * exp(-onde * 1.6);
   vec3 nn = normalize(vec3(dir.x * (o + an * 0.3) , 1.0, dir.y * (o + an * 0.3))), rf = reflect(v, nn); rf.y = abs(rf.y);
   float f = 0.22 + 0.78 * pow(1.0 - max(dot(-v, nn), 0.0), 3.0); vec3 c = min(ciel(normalize(rf)), vec3(2.2)) * f * 0.75 + vec3(1.0, 0.7, 0.36) * an * 1.7 * jour;
   c += vec3(1.0, 0.62, 0.26) * exp(-r * 2.4) * 0.05 * k * jour; float ombre = smoothstep(0.1, 0.7, r); gl_FragColor = vec4(c * ombre * smoothstep(38.0, 12.0, r), 1.0); ${FIN} }` }),
@@ -555,7 +780,7 @@ void main() { vec2 q = (gl_FragCoord.xy - 0.5 * R) / R.y; float n; vec2 p = (q -
   vec2 e = q * 60.0; float h = h2(floor(e)); c += (1.0 - n) * (1.0 - jour) * vec3(0.85, 0.9, 1.0) * step(0.965, h) * smoothstep(0.3, 0.0, length(fract(e) - 0.5)) * (0.5 + 0.5 * sin(uT * 2.0 + h * 80.0)) * k;
   // le jour qui baisse, puis la nuit
   c += (1.0 - n) * jour * mix(vec3(0.85, 0.36, 0.1), vec3(0.1, 0.24, 0.5), clamp(q.y + 0.6, 0.0, 1.0)) * (0.35 + 0.8 * exp(-length(p) * 0.35));
-  c += vec3(1.0, 0.45, 0.14) * exp(-pow((q.y + 0.42) * 7.0, 2.0)) * 0.22 * k * (0.6 + 0.4 * f2(q * 3.0 + uT * 0.05));
+  c += vec3(1.0, 0.45, 0.14) * exp(-(q.y + 0.42) * (q.y + 0.42) * 49.0) * 0.22 * k * (0.6 + 0.4 * f2(q * 3.0 + uT * 0.05));
   c *= 1.0 - 0.45 * dot(q, q); c = c / (1.0 + c * 0.55) * 1.3; gl_FragColor = vec4(pow(max(c, 0.0), vec3(0.4545)) + (h2(gl_FragCoord.xy + uT) - 0.5) / 200.0, 1.0); }`)); // prettier-ignore
     gl.linkProgram(p);
     if (gl.getProgramParameter(p, gl.LINK_STATUS)) {

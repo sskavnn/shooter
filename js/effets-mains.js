@@ -124,10 +124,24 @@ const PEAU = {
     k: `float n=bz(q*46.+vec3(0.,uT*.22,0.)),la=smoothstep(.56,.6,n)*(1.-smoothstep(.62,.7,n)),ro=smoothstep(.7,.73,bz(q*30.+vec3(4.,-uT*.1,1.)));
         K=mix(vec3(.007,.007,.012),vec3(.62,.56,.46),la*.75);K=mix(K,vec3(.62,.02,.015),ro);L=vec3(.22,.24,.34);lev=.3;mzR=.09;mzM=0.;mzE=vec3(.3,.36,.6)*pow(1.-nv,3.)*.5+vec3(.7,.02,.01)*ro*.25;mzH=.0014*smoothstep(0.,.005,e);`,
   },
+  /* L'ombre de la lune : un grand bord rond gagne la main, précédé des filets de la couronne. Derrière lui, le ciel de la totalité :
+     un couchant orange au ras du bord, violet, puis la nuit, où des étoiles se relient en constellations. */
   ultime: {
-    e: `float la=bz(q*vec3(50.,38.,50.)+vec3(0.,uT*.6,0.))*.62+bz(q*vec3(120.,80.,120.)+vec3(0.,uT*1.4,0.))*.38;e0=e=A-d+(la-.5)*.085;`,
-    k: `float f=max(1.-nv,0.),n=bz(q*60.);K=vec3(.002,.002,.005);mzR=.75;mzM=0.;vec3 pk=q*135.+vec3(0.,uT*.35,0.);float h=hz(floor(pk));
-        mzE=vec3(.85,.9,1.)*step(.9,h)*(1.-smoothstep(.06,.24,length(fract(pk)-.5)))*(.6+.6*sin(uT*2.+h*70.))+mix(vec3(1.,.42,.1),vec3(1.,.9,.7),pow(f,5.))*pow(f,3.)*1.5;L=mix(vec3(1.,.36,.06),vec3(1.,.84,.5),n)*2.2;`,
+    e: `float zc=(q.z+q.x*.75);e0=e=A-d-zc*zc*5.5+.012;
+        float fz=zc/.0062+q.y*6.*(hz(vec3(floor(zc/.0062),1.,cote))-.5),fi=floor(fz),fx=abs(fract(fz)-.5)*.0062,fh=hz(vec3(fi,3.,cote)),fl=.012+.032*fh*fh;
+        trait=step(e,0.)*smoothstep(-fl,0.,e)*(1.-smoothstep(.0002,.0011*smoothstep(-fl,0.,e)+.0004,fx))*smoothstep(.0,.03,A)*smoothstep(.27,.2,A);tete=e;if(trait>.05)e=.0004;`,
+    k: `float zc=q.z+q.x*.75,f=max(1.-nv,0.),pr=max(tete,0.),br=bz(q*vec3(46.,30.,46.)+vec3(0.,uT*.16,0.));
+        vec3 nuit=mix(vec3(.006,.007,.03),vec3(.04,.014,.13),br),cou=mix(vec3(1.,.36,.05),vec3(.42,.035,.17),smoothstep(0.,.03,pr+(br-.5)*.016));
+        K=mix(cou,nuit,smoothstep(.014,.062,pr+(br-.5)*.02));mzR=.55;mzM=0.;lev=0.;
+        // étoiles : une par case, chacune reliée à la suivante de sa rangée
+        vec2 g=vec2(zc,q.y)/.0135,ig=floor(g),fg=fract(g);vec2 s0=.22+.56*vec2(hz(vec3(ig,7.)),hz(vec3(ig,11.)));float li=0.,et=0.;
+        for(float i=-1.;i<=1.;i++){vec2 o=vec2(i,0.),c1=ig+o;vec2 a=o+.22+.56*vec2(hz(vec3(c1,7.)),hz(vec3(c1,11.)));float h=hz(vec3(c1,17.));vec2 o2=vec2(h<.5?1.:0.,h<.5?0.:1.),c2=c1+o2,b=o+o2+.22+.56*vec2(hz(vec3(c2,7.)),hz(vec3(c2,11.)));
+          vec2 pa=fg-a,ba=b-a;float sd=length(pa-ba*clamp(dot(pa,ba)/dot(ba,ba),0.,1.));li=max(li,step(.38,hz(vec3(c1,23.)))*(1.-smoothstep(.012,.05,sd)));
+          et=max(et,(1.-smoothstep(.03,.05+.1*hz(vec3(c1,5.)),length(pa)))*(.65+.35*sin(uT*2.+h*60.)));}
+        float cl_=smoothstep(.03,.06,pr);
+        mzE=K*(.55+.5*smoothstep(.03,0.,pr))+vec3(1.,.8,.5)*(li*.28+et*1.5)*cl_+mix(vec3(1.,.42,.1),vec3(1.,.9,.7),pow(f,5.))*pow(f,3.)*.9
+          +vec3(1.,.86,.6)*(1.-smoothstep(.0,.0028,abs(tete-.0012)))*1.9;
+        if(tete<0.){K=vec3(1.,.6,.25);mzE=mix(vec3(1.,.42,.08),vec3(1.,.9,.66),smoothstep(-.02,0.,tete))*1.5*trait;mz*=trait;}`,
   },
 };
 const parStyle = (f) => Object.entries(MATIERE).map(([n, i], j) => `${j ? 'else ' : ''}if(abs(uZ.y-${i}.)<.5){${f(PEAU[n])}}`).join(''); // prettier-ignore
@@ -447,16 +461,37 @@ const N = 40,
         }
       },
     },
+    /* Les phases de la lune sur les phalanges, une éclipse en médaillon au dos de la main, une couronne de rayons au poignet. */
     ultime: {
       forme: goutte,
       mat: memo(() => new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false })),
-      teinte: (i) => (i % 4 ? '#ffd9a0' : '#ffffff'),
-      vit(I, D, { t, k, calme }) {
-        // deux orbites inclinées, qui s'allongent en tournant
-        for (let i = 0; i < N; i++) {
-          const o = i % 2, a = (i / N) * PI2 * 1.5 + t * (o ? 1.9 : -1.4), q = (i / N + 0.2 * o) % 1; // prettier-ignore
-          POIGNET(_a, a, 1.45 + 0.3 * o, (o ? 0.02 : -0.018) * Math.sin(a + 0.6));
-          mets(I, i, _a, [0.0011 * (1 + q), 0.0011 * (1 + q), 0.0055].map((v) => v * k[o ? 3 : 2] * (0.5 + 0.5 * calme)), 0, -a);
+      teinte: (i) => (i < 5 || i === 10 ? '#ffc06a' : i < 10 || i === 11 ? '#0b0d1c' : i % 2 ? '#ffb050' : '#fff0cf'),
+      vit(I, D, { t, k, jointures, sd, calme }) {
+        const c = 0.45 + 0.55 * calme;
+        // de la fine faucille au pouce au disque presque caché à l'auriculaire
+        for (let d = 0; d < 5; d++) {
+          const s = 0.0068 * sm(k[1]) * c, q = 1.5 - d * 0.32; // prettier-ignore
+          _a.copy(jointures[d][0]);
+          _a.x -= sd * 0.0125;
+          mets(I, d, _a, [s * 0.22, s, s]);
+          _a.x -= sd * s * 0.12;
+          _a.y += s * 0.32 * q;
+          _a.z += s * 0.62 * q;
+          mets(I, 5 + d, _a, [s * 0.24, s * 1.02, s * 1.02]);
+        }
+        const m = sm(k[2]) * c, C = V(-sd * 0.0335, 0.012, -0.004); // prettier-ignore
+        mets(I, 10, C, [0.0022 * m, 0.0128 * m, 0.0128 * m]);
+        const w = 0.0045 * Math.sin(t * 0.7); // la lune glisse, sans jamais tout découvrir
+        mets(I, 11, _a.copy(C).add(_b.set(-sd * 0.0012 * m, w * 0.25, w * 0.5)), [0.0024 * m, 0.0116 * m, 0.0116 * m]);
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * PI2 + t * 0.12, l = (i % 2 ? 0.0036 : 0.0062) * (1 + 0.18 * Math.sin(t * 2.3 + i * 2)); // prettier-ignore
+          mets(I, 12 + i, _a.copy(C).add(_b.set(0, Math.cos(a) * (0.0142 + l), Math.sin(a) * (0.0142 + l)).multiplyScalar(m)), [0.0009 * m, l * m, 0.0011 * m], a);
+        }
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * PI2 + t * 0.35, l = (i % 2 ? 0.006 : 0.0105) * (1 + 0.15 * Math.sin(t * 2.1 + i * 1.7)) * sm(k[3]) * c; // prettier-ignore
+          POIGNET(_a, a, 1.12 + l * 14, 0.002);
+          _b.set(Math.cos(a), -0.35, Math.sin(a)).normalize();
+          mets2(I, 24 + i, _a, 0.0014 * sm(k[3]) * c, l, _b);
         }
       },
     },

@@ -725,10 +725,11 @@ export function update(dt, real, shots) {
   if (ft <= 0) light.intensity = 0;
 }
 // --- image finale : désaturation, vignette, décalage des couleurs pendant le ralenti
+const SAIN = 'vec4 sain( vec4 c ) { return vec4( c.r > 0. ? min( c.r, 64. ) : 0., c.g > 0. ? min( c.g, 64. ) : 0., c.b > 0. ? min( c.b, 64. ) : 0., 1. ); }\n';
 const Grade = {
   uniforms: { tDiffuse: { value: null }, bt: { value: 0 }, ca: { value: 0 }, hurt: { value: 0 }, zoom: { value: 0 }, pop: { value: 0 } },
   vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: `uniform sampler2D tDiffuse;uniform float bt,ca,hurt,zoom,pop;varying vec2 u;void main(){vec2 d=u-.5;float r=dot(d,d);vec2 o=d*r*(bt*.028+hurt*.02);vec3 c=vec3(texture2D(tDiffuse,u+o).r,texture2D(tDiffuse,u).g,texture2D(tDiffuse,u-o).b);if(zoom>.004){float z=zoom*smoothstep(.012,.2,r);vec3 a=c;for(int i=1;i<14;i++)a+=texture2D(tDiffuse,u-d*z*.34*(float(i)+fract(sin(dot(u,vec2(12.9,78.2)))*43758.5)-.5)/13.).rgb;c=mix(c,a/14.,smoothstep(0.,.05,z));}float l=dot(c,vec3(.3,.59,.11));vec3 w=mix(c,vec3(l)*vec3(.8,.98,1.12),bt*.55);w=mix(w,w*vec3(.9,1.04,1.14)+w*w*.08,bt);w=mix(w,vec3(l)*vec3(.95,.8,1.2),ca*.7);w*=1.-r*(.22+bt*.7+ca*.9);w=mix(w,vec3(.62,.05,.03)*(.35+l),hurt*smoothstep(.1,.5,r));w=mix(w,w*1.5+.2,pop);gl_FragColor=vec4(w,1.);}`,
+  fragmentShader: `${SAIN}uniform sampler2D tDiffuse;uniform float bt,ca,hurt,zoom,pop;varying vec2 u;void main(){vec2 d=u-.5;float r=dot(d,d);vec2 o=d*r*(bt*.028+hurt*.02);vec3 c=sain(vec4(texture2D(tDiffuse,u+o).r,texture2D(tDiffuse,u).g,texture2D(tDiffuse,u-o).b,1.)).rgb;if(zoom>.004){float z=zoom*smoothstep(.012,.2,r);vec3 a=c;for(int i=1;i<14;i++)a+=sain(texture2D(tDiffuse,u-d*z*.34*(float(i)+fract(sin(dot(u,vec2(12.9,78.2)))*43758.5)-.5)/13.)).rgb;c=mix(c,a/14.,smoothstep(0.,.05,z));}float l=dot(c,vec3(.3,.59,.11));vec3 w=mix(c,vec3(l)*vec3(.8,.98,1.12),bt*.55);w=mix(w,w*vec3(.9,1.04,1.14)+w*w*.08,bt);w=mix(w,vec3(l)*vec3(.95,.8,1.2),ca*.7);w*=1.-r*(.22+bt*.7+ca*.9);w=mix(w,vec3(.62,.05,.03)*(.35+l),hurt*smoothstep(.1,.5,r));w=mix(w,w*1.5+.2,pop);gl_FragColor=vec4(w,1.);}`,
 };
 /* Un reflet du soleil sur une surface lisse peut sortir mille fois trop lumineux : avec le halo, un seul pixel clignote
    sur tout l'écran. On plafonne donc la lumière de chaque matière, et on écarte les valeurs invalides. */
@@ -741,6 +742,9 @@ export function makeComposer(rd, scene, cam, w, h, samples = 4) {
     c = new EffectComposer(rd, rt);
   c.addPass(new RenderPass(scene, cam));
   const b = new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.3, 0.5, 1.5);
+  /* Un seul pixel invalide, étalé par le flou du halo, éteignait tout l'écran. Une matière sans éclairage peut encore en produire :
+     le halo et l'image finale les remplacent par du noir, un pixel au lieu de l'écran. */
+  b.materialHighPassFilter.fragmentShader = b.materialHighPassFilter.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = sain( texture2D( tDiffuse, vUv ) );').replace('void main() {', SAIN + 'void main() {');
   c.addPass(b);
   const g = new ShaderPass(Grade);
   c.addPass(g);
