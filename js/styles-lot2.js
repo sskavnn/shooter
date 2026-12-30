@@ -75,6 +75,7 @@ const flocon = memo(() => {
   return mergeGeometries(L);
 });
 const matGlace = memo(() => new THREE.MeshStandardMaterial({ color: '#9fdcff', roughness: 0.05, metalness: 0.2, flatShading: true, emissive: '#1a86e0', emissiveIntensity: 0.3 }));
+const matGivre = memo(() => new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.12, metalness: 0.1, flatShading: true, emissive: '#9fdcff', emissiveIntensity: 0.55 }));
 const echarde = memo(() => new THREE.OctahedronGeometry(1, 0).scale(0.42, 0.3, 1));
 const pointe = memo(() => new THREE.ConeGeometry(0.2, 1, 6, 1).translate(0, 0.5, 0));
 // un scarabée : élytres turquoise, corselet, six pattes d'or
@@ -598,11 +599,11 @@ export const stylesLot2 = ({ V, cl, sm, part, sort, mix, h1, rien, mets, corps, 
         corps: corps('blizzard', { color: '#9fdcf6', roughness: 0.08, metalness: 0.1 }, `float n = bz3(vL * 9.0) * 0.6 + bz3(vL * 30.0) * 0.4, on = smoothstep(fK * 2.6 - 0.1, fK * 2.6 - 0.4, vL.y + 0.35 * n), fr = 1.0 - smoothstep(0.0, 0.035, abs(bz3(vL * 5.0 + 3.0) - 0.5)), gi = smoothstep(0.5, 0.75, n);
         diffuseColor.rgb = mix(vec3(0.03, 0.06, 0.1), mix(mix(vec3(0.02, 0.2, 0.38), vec3(0.2, 0.7, 0.92), n), vec3(0.88, 0.96, 1.0), max(gi, fr)), on); lE = on * (vec3(0.05, 0.4, 0.7) * (0.22 + pow(bF, 2.0) * 1.1) + vec3(0.5, 0.85, 1.0) * fr * smoothstep(0.6, 1.0, fK) * 1.4) + vec3(0.6, 0.9, 1.0) * (1.0 - smoothstep(0.0, 0.06, abs(on - 0.5))) * 0.8;`),
         grain: echarde,
-        matiere: matGlace,
+        matiere: matGivre,
         _p(f, c, k) {
-          const S = sup(f.I, 'lames', pointe, matGlace, 22), y = (f.sy ??= f.sol(c.x, c.z, c.y + 0.2)); // prettier-ignore
+          const S = sup(f.I, 'lames', pointe, matGivre, 22), y = (f.sy ??= f.sol(c.x, c.z, c.y + 0.2)); // prettier-ignore
           S.instanceMatrix.needsUpdate = true;
-          for (let i = 0; i < 22; i++) { const a = i * 2.4, r = 0.32 + 0.38 * h1(i * 3), l = (0.35 + 0.75 * h1(i * 5) ** 1.5) * sort(cl(k * 1.7 - 0.7 * h1(i * 7))); O.position.set(c.x + Math.cos(a) * r, y - 0.02, c.z + Math.sin(a) * r); O.quaternion.setFromUnitVectors(V(0, 1, 0), V(Math.cos(a) * 0.5, 1, Math.sin(a) * 0.5).normalize()); O.scale.set(Math.max(1e-5, 0.55 * l), Math.max(1e-5, l), Math.max(1e-5, 0.55 * l)); O.updateMatrix(); S.setMatrixAt(i, O.matrix); } // prettier-ignore
+          for (let i = 0; i < 22; i++) { const a = i * 2.4, r = 0.32 + 0.38 * h1(i * 3), l = (0.5 + 0.85 * h1(i * 5) ** 1.5) * sort(cl(k * 1.7 - 0.7 * h1(i * 7))); O.position.set(c.x + Math.cos(a) * r, y - 0.02, c.z + Math.sin(a) * r); O.quaternion.setFromUnitVectors(V(0, 1, 0), V(Math.cos(a) * 0.5, 1, Math.sin(a) * 0.5).normalize()); O.scale.set(Math.max(1e-5, 0.55 * l), Math.max(1e-5, l), Math.max(1e-5, 0.55 * l)); O.updateMatrix(); S.setMatrixAt(i, O.matrix); } // prettier-ignore
         },
         _n(f, c, t, k) {
           const N = sup(f.I, 'neige', flocon, matGlace, 60);
@@ -621,7 +622,7 @@ export const stylesLot2 = ({ V, cl, sm, part, sort, mix, h1, rien, mets, corps, 
             const w = sol ? g.a : g.a + g.w * q; // prettier-ignore
             mets(f.I, i, p, s, sol ? 0 : w, w, sol ? 0 : w * 0.5);
           }
-          this._p(f, f.cd || c0, reste * (1 - 0.0 * q));
+          this._p(f, f.cd || c0, reste);
           this._n(f, f.cd || c0, q + 0.95, reste * (1 - 0.5 * cl(q * 0.6)));
         },
       },
