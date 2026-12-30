@@ -24,6 +24,16 @@ export const LAME = {
   long: 4.6, // sa longueur (m)
   charge: 3, // retour du dash ; tout de suite après une élimination
 };
+/* La parade, lame en main. Une seule horloge (par, en secondes) dit où en est la main, chez soi comme chez les autres :
+   0 à duree : la garde levée, puis ouverte si rien n'est venu ; 1 à 1 + riposte : parade réussie ; 2 à 2 + sonne : sonné par celle d'un autre. */
+export const PARADE = {
+  fenetre: 0.25, // un coup reçu pendant ce temps est paré
+  duree: 0.75, // fenêtre, puis 0,5 s ouvert : ni coup, ni parade, ni changement d'arme
+  riposte: 0.3, // le geste de la parade réussie ; on peut frapper tout de suite
+  sonne: 0.6, // l'attaquant paré ne peut ni frapper, ni tirer, ni esquiver
+  face: 0.17, // de face, jusqu'à 80° de part et d'autre ; jamais dans le dos
+  lent: 0.45, // vitesse de celui qui est sonné
+};
 /* ----- les quatre modèles : mêmes règles, seuls l'allure et les gestes changent -----
    En centimètres. s : le long du poing vers le pouce, t : vers les phalanges. */
 const O = [-1.4, 0.4],
@@ -326,6 +336,50 @@ const GARDES = [
     [inverse([0.33, -0.05, 0.38], [0.82, 0.57, -0.1]), inverse([0.2, -0.15, 0.46], [0.66, 0.62, 0.45]), croc([0.0, -0.23, 0.48], [-0.05, 0.4, 0.92], [-0.5, 0.1, 0.85]), croc([-0.19, -0.27, 0.41], [-0.85, 0.3, 0.45], [-0.85, 0.1, 0.5])],
     [croc([-0.2, -0.27, 0.39], [-0.85, 0.3, 0.45], [-0.85, 0.1, 0.5]), croc([-0.06, -0.24, 0.46], [-0.2, 0.42, 0.88], [-0.6, 0.1, 0.8]), inverse([0.13, -0.18, 0.47], [0.56, 0.6, 0.57]), inverse([0.31, -0.1, 0.4], [0.9, 0.42, 0])],
   ]; // prettier-ignore
+/* La parade : la lame en travers, devant le visage ; ratée, le bras retombe et s'écarte ; sonné, il part en arrière. */
+const BLOCS = [
+    inverse([-0.15, -0.045, 0.42], [0.95, 0.2, 0.18], 0.9),
+    inverse([-0.04, -0.06, 0.42], [0.84, 0.5, 0.2], 0.9),
+    pose([0.15, -0.075, 0.42], [-0.86, 0.5, 0.05], [0.1, 0.25, 0.96]),
+    pose([0.1, -0.29, 0.46], [-0.12, 0.98, 0.1], [-0.98, -0.16, 0.1]), // l'éventail, grand ouvert, sert de bouclier
+  ],
+  LACHES = [
+    inverse([0.19, -0.22, 0.42], [0.8, -0.35, 0.45], 0.5),
+    inverse([0.19, -0.22, 0.42], [0.8, -0.35, 0.45], 0.5),
+    pose([0.26, -0.25, 0.43], [0.55, -0.1, 0.8], [-0.2, -0.95, -0.1]),
+    pose([0.26, -0.25, 0.43], [0.55, -0.1, 0.8], [-0.2, -0.95, -0.1]),
+  ],
+  SONNES = [
+    inverse([0.27, -0.03, 0.38], [0.6, 0.75, 0.1], 0.3),
+    inverse([0.27, -0.03, 0.38], [0.6, 0.75, 0.1], 0.3),
+    pose([0.28, -0.06, 0.38], [0.5, 0.8, -0.1], [0.2, 0.3, 0.9]),
+    pose([0.28, -0.06, 0.38], [0.5, 0.8, -0.1], [0.2, 0.3, 0.9]),
+  ];
+function pareVie(a, m, par) {
+  const T = 't' + m;
+  let bloc = 0;
+  if (par < 1) {
+    const l = sm((par - PARADE.fenetre) / 0.14);
+    a.P = mel(BLOCS[m], LACHES[m], l);
+    a.k = sm(par / 0.07) * (1 - sm((par - PARADE.duree + 0.16) / 0.16));
+    bloc = a.k * (1 - l);
+  } else if (par < 2) {
+    // le choc : la garde recule d'un coup, puis se rouvre pour la riposte
+    const x = par - 1;
+    a.P = mel(BLOCS[m], BLOCS[m], 0);
+    a.P.o.add(V(0.015, -0.03, -0.09).multiplyScalar(Math.exp(-x * 11)));
+    a.k = bloc = 1 - sm((x - 0.08) / (PARADE.riposte - 0.08));
+  } else {
+    a.P = SONNES[m];
+    a.k = sm((par - 2) / 0.07) * (1 - sm((par - 2 - PARADE.sonne + 0.25) / 0.25));
+  }
+  a.lh = melG(a.lh, bloc ? GAVANT : GRECUL, a.k);
+  a.g = ['repos', 'ouverte', a.k];
+  a.d = [T, T, 0];
+  a.vague = null;
+  a.viv = 1.8;
+  if (m === 3) a.ouvre = mixn(a.ouvre, 1, bloc);
+}
 /* u : avancement du coup (négatif : aucun), n : lequel, da : 0 à 1, combien il est en plein dash.
    Rend la place de la main et l'orientation de l'arme : g l'avant, h le dessus. */
 export function geste(u, n, da, repos = null, m = 0, ins = null) {
@@ -521,7 +575,7 @@ const papillonInsp = (t) => {
 };
 // quand rien ne se passe, la main se délasse de temps en temps : un tour de poignet, les doigts se replacent
 const AISE = 6.4;
-export function vie(m, eq, insp, vif, run = 0, coup = -1, n = 0, da = 0) {
+export function vie(m, eq, insp, vif, run = 0, coup = -1, n = 0, da = 0, par = -1) {
   const T = 't' + m, // la prise propre à cette arme
     a = { roul: 0, orb: 0, orbK: 0, tour: 0, lam: 0, man: 0, ouvre: 0.5, libre: 0, hors: 0, ecarte: 0, pousse: 0, eclat: 0, P: null, k: 0, d: [T, T, 0], vague: null, viv: 1, g: ['repos', 'ouverte', 0], lh: G0 },
     s = cl(eq / SORTIE),
@@ -631,6 +685,7 @@ export function vie(m, eq, insp, vif, run = 0, coup = -1, n = 0, da = 0) {
     a.g = ['repos', n & 1 ? 'ouverte' : 'poing', e * (n & 1 ? 1 : 0.55)];
   }
   if (da > 0) ((a.lh = melG(a.lh, GDASH, sm(da))), (a.g = ['repos', 'ouverte', sm(da)]), coup < 0 && ((a.d = [T, T, 0]), (a.vague = null)));
+  if (par >= 0) pareVie(a, m, par);
   return a;
 }
 
@@ -702,5 +757,5 @@ export function chezAutre(b, dt) {
     vif = l.u < 0.7;
   b.lamT = (b.lamT || 0) + dt;
   b.lamK = (b.lamK || 0) + ((vif || da ? 1 : 0) - (b.lamK || 0)) * (1 - Math.exp(-(vif ? 45 : 9) * dt));
-  b.s.lame = { u: l.u, n: l.n, da, m: l.m, insp: l.insp, vie: vie(l.m, b.lamT, l.insp, b.lamK, cl((Math.hypot(b.v.x, b.v.z) - 6) / 2.5, 0, 1), l.u < 1 ? l.u : -1, l.n, da) };
+  b.s.lame = { u: l.u, n: l.n, da, m: l.m, insp: l.insp, par: l.par, vie: vie(l.m, b.lamT, l.insp, b.lamK, cl((Math.hypot(b.v.x, b.v.z) - 6) / 2.5, 0, 1), l.u < 1 ? l.u : -1, l.n, da, l.par) };
 }

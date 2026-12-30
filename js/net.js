@@ -202,6 +202,7 @@ const cfgOk = (c) => ({
   sl: c?.sl === 0 ? 0 : 1, // ralenti des bots
 });
 
+export const MELEE = -2; // à la place du numéro d'arme, dans une touche : un coup de mêlée, qui peut être paré
 export function createNet(g) {
   const N = {
     on: false,
@@ -618,7 +619,8 @@ export function createNet(g) {
       (q.tuck ? 8192 : 0) |
       (q.fast ? 16384 : 0) |
       (q.spin ? 32768 : 0) |
-      (q.wd > 0.5 ? 65536 : 0);
+      (q.wd > 0.5 ? 65536 : 0) |
+      (!dead && P.sonT > 0 ? 131072 : 0);
     return [
       Math.round(performance.now()),
       r3(P.p.x),
@@ -656,17 +658,17 @@ export function createNet(g) {
       r3(body),
       P.kit[1] * 100 + (P.kit[2] || 0) * 10 + P.lw,
       r2(q.bo || 0),
-      ...(P.avecL ? [1 + P.lameM + 4 * P.lameF + (P.lame ? 1000 : 0), P.lame ? r2(num(P.lamU, 0, 1, 1)) : 1, (P.lamN || 0) & 1, P.lame && P.lamI >= 0 ? r2(P.lamI) : -1] : []),
+      ...(P.avecL ? [1 + P.lameM + 4 * P.lameF + (P.lame ? 1000 : 0), P.lame ? r2(num(P.lamU, 0, 1, 1)) : 1, (P.lamN || 0) & 1, P.lame && P.lamI >= 0 ? r2(P.lamI) : -1, r2(g.parade(P))] : []),
     ];
   };
-  /* Arme de mêlée : portée ou non, en main ou non, modèle, finition, où en est le coup (1 : aucun), lequel, inspection en cours. */
+  /* Arme de mêlée : portée ou non, en main ou non, modèle, finition, où en est le coup (1 : aucun), lequel, inspection en cours, parade (voir PARADE dans lame.js ; -1 : aucune). */
   const lameDe = (a) => {
     const c = Math.floor(num(a[36] || 0, 0, 1999)),
       k = (c % 1000) - 1;
     if (k < 0) return null;
     const f = Math.floor(k / 4),
       u = num(a[37] ?? 1, 0, 1, 1);
-    return { main: c >= 1000 && a[12] === 0, m: k % 4, f: FINISH[f] && !FINISH[f].secret && FINISH[f].arme == null ? f : 0, u: u < 1 ? u : 9, n: a[38] ? 1 : 0, insp: num(a[39] ?? -1, -1, 9), da: MD[a[9]] === 'dash' };
+    return { main: c >= 1000 && a[12] === 0, m: k % 4, f: FINISH[f] && !FINISH[f].secret && FINISH[f].arme == null ? f : 0, u: u < 1 ? u : 9, n: a[38] ? 1 : 0, insp: num(a[39] ?? -1, -1, 9), par: num(a[40] ?? -1, -1, 3, -1), da: MD[a[9]] === 'dash' };
   };
   const dec = (a) => {
     if (!Array.isArray(a) || a.length < 35 || !a.every(Number.isFinite)) return null;
@@ -699,6 +701,7 @@ export function createNet(g) {
       fast: !!(f & 16384),
       spin: !!(f & 32768),
       wd: f & 65536 ? 1 : 0,
+      son: !!(f & 131072), // sonné par une parade
       hp: num(a[11], 0, 100),
       w: WEAPONS[a[12]] ? a[12] : 0,
       h: num(a[13], 0.4, 1.9, 1.8),
@@ -909,6 +912,8 @@ export function createNet(g) {
     if (k > o.k) o.k = k;
     out.set(peer, o);
   };
+  // j'ai paré le coup de ce joueur ou de ce bot : lui seul, ou celui qui fait jouer le bot, le sonne ; les autres voient l'éclat
+  N.pare = (id) => N.on && push(ev, 10, ['q', id]);
   N.died = (by, part) => {
     if (!N.live && !N.adv) return;
     falls.push([g.P.p.x, g.P.p.z, performance.now()]);
@@ -1120,13 +1125,15 @@ export function createNet(g) {
             g.blesse(a[2], num(a[3], 0, 200), PARTS[a[4]] || 'body', { x: num(a[6], -1, 1), y: 0, z: num(a[7], -1, 1) }, p.peer, a[5]);
           else if (a[1] === 'k') BT.moi && g.elimine(a[2]);
           else if (a[1] === 'j') N.host && jette(p.peer, { x: num(a[2], -1, 1, 0), y: num(a[3], -1, 1, 0), z: num(a[4], -1, 1, 0) });
+          else if (a[1] === 'q' && typeof a[2] === 'string')
+            g.paree(r.bot, a[2], a[2] === me ? N.fight() && (N.adv ? p.peer === N.adv : (N.M.tm[p.peer] ?? -1) !== N.team) : BT.moi && a[2].startsWith('B:'));
           else if (a[1] === 'i') r.bot && (r.bot.insT = 0); // il inspecte son arme
           else if (a[1] === 'p') {
             if (a.slice(2, 5).every(Number.isFinite) && (!N.live || (!N.solo() && N.M.tm[p.peer] === N.team)))
               g.signal(p.peer, r.name, { x: num(a[2], -90, 90), y: num(a[3], -20, 60), z: num(a[4], -90, 90) }, typeof a[5] === 'string' ? a[5] : '');
           } else if (a[1] === 'h' && a[2] === me && N.fight() && (N.adv ? p.peer === N.adv : (N.M.tm[p.peer] ?? -1) !== N.team)) {
             const part = PARTS[a[4]] || 'body';
-            g.damaged(num(a[3], 0, 200), part, r, { x: num(a[6], -1, 1), y: 0, z: num(a[7], -1, 1) });
+            g.damaged(num(a[3], 0, 200), part, r, { x: num(a[6], -1, 1), y: 0, z: num(a[7], -1, 1) }, undefined, a[5] === MELEE);
           } else if (a[1] === 'd') {
             r.dead = N.M.n;
             if (r.bot?.alive) {
@@ -1192,6 +1199,7 @@ export function createNet(g) {
     b.team = film ? r.team : (N.M.tm[r.id] ?? 1 - N.team);
     b.prot = !film && q.prot && N.live;
     b.scoped = q.scoped;
+    b.son = q.son;
     if (q.mel && !b.mel) g.swung(b);
     b.mel = q.mel;
     // équipement annoncé : deux armes longues différentes, sinon l'équipement de base ; avec une arme de mêlée, une seule
@@ -1206,6 +1214,7 @@ export function createNet(g) {
     if (la && a.lam && c.lam && c !== a) {
       if (a.lam.n === c.lam.n && a.lam.u < 1 && c.lam.u < 2 && c.lam.u > a.lam.u) la.u = a.lam.u + (c.lam.u - a.lam.u) * u;
       if (a.lam.insp >= 0 && c.lam.insp > a.lam.insp) la.insp = a.lam.insp + (c.lam.insp - a.lam.insp) * u;
+      if (a.lam.par >= 0 && c.lam.par > a.lam.par && c.lam.par - a.lam.par < 0.2) la.par = a.lam.par + (c.lam.par - a.lam.par) * u;
     }
     /* Le corps est montré avec un léger retard, mais pas le coup : il part dès qu'on le reçoit, comme un tir.
        Sinon on serait touché avant de voir la lame partir. */
@@ -1220,6 +1229,7 @@ export function createNet(g) {
       const v = b.lam0 == null ? 9 : (t - b.lam0) / 300;
       la.u = v < 1 ? Math.max(0, v) : 9;
       if (v < 1) la.n = b.lamn;
+      la.par = z?.main && z.par >= 0 ? z.par + num((t - r.off - L.t) / 1000, 0, 0.1) : -1; // la parade aussi se voit sans retard
     }
     const lu = la?.main ? la.u : 9;
     if (lu < 1 && !(b.lam?.u < 1 && b.lam.n === la.n && b.lam.u <= lu + 0.05)) g.frappe?.(b);
