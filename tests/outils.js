@@ -23,10 +23,12 @@ export async function serveur() {
     }
   });
   await new Promise((ok) => s.listen(0, '127.0.0.1', ok));
-  // SERVEUR=1 : les mêmes essais, reliés par le serveur de jeu au lieu de la liaison directe
-  const jeu = process.env.SERVEUR ? await demarre({ port: 0 }) : null;
+  // SERVEUR=1 : les mêmes essais, reliés par le serveur de jeu au lieu de la liaison directe ; ou SERVEUR=wss://… pour un serveur installé
+  const loin = /^wss:/.test(process.env.SERVEUR) && process.env.SERVEUR,
+    jeu = process.env.SERVEUR && !loin ? await demarre({ port: 0 }) : null,
+    lien = loin || (jeu && `ws://127.0.0.1:${jeu.port}`);
   return {
-    url: `http://127.0.0.1:${s.address().port}/` + (jeu ? `?serveur=ws://127.0.0.1:${jeu.port}` : ''),
+    url: `http://127.0.0.1:${s.address().port}/` + (lien ? `?serveur=${lien}` : ''),
     ferme: () => (jeu?.ferme(), s.closeAllConnections(), s.close()),
   };
 }
