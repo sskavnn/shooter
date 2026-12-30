@@ -523,7 +523,11 @@ const S_ = {
       r.nage = creneau(u, 0.17, 0.34, 0.56, 0.68);
       r.choc = 0.5 * coup(u, 0.3, 0.1) + 1 * coup(u, 0.65, 0.12);
       const P = (x, y, z) => c.oeil([x, y, z], [0.5, 0.12, 0.85], [0.1, -1, 0.1]);
-      return { L: [...part1(c, 0.08), [0.2, P(-0.17, -0.17, 0.36), 'poing'], [0.3, P(-0.18, -0.13, 0.39), 'poing'], [0.33, P(-0.18, -0.145, 0.385), 'poing'], [0.5, P(-0.17, -0.135, 0.39), 'poing'], [0.54, P(-0.18, -0.11, 0.39), 'ouverte'], ...part2(c, 0.65)] }; // prettier-ignore
+      // sniper : la main descend d'abord tout droit, ouverte, puis ferme le poing ; au retour elle repasse par dessous
+      const bas = (k) => c.glisse(c.prise, [-0.05 * k, -0.08 * k, 0.02 * k]),
+        fin = part2(c, 0.65);
+      if (c.prise) fin.splice(2, 2, [0.685, claque(c, 0.08), 'plat'], [0.735, bas(0.8), 'plat'], [0.785, c.prise, 'prise']);
+      return { L: [...part1(c, c.prise ? 0.055 : 0.08), ...(c.prise ? [[0.11, bas(1), 'plat']] : []), [0.2, P(-0.17, -0.17, 0.36), 'poing'], [0.3, P(-0.18, -0.13, 0.39), 'poing'], [0.33, P(-0.18, -0.145, 0.385), 'poing'], [0.5, P(-0.17, -0.135, 0.39), 'poing'], [0.54, P(-0.18, -0.11, 0.39), 'ouverte'], ...fin] }; // prettier-ignore
     },
   },
   // portée à deux mains, elle bat des ailes et plane : elle monte, penche d'un côté puis de l'autre, et se repose
