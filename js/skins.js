@@ -7,6 +7,7 @@ import { PEINTURE } from './secret.js';
 import { COMMUNES, SUITE } from './peintures.js';
 import { EXCLU } from './exclusives.js';
 import { LOT } from './nouveautes.js';
+import { LOT2 } from './nouveautes-2.js';
 
 export const RARITY = [
   { n: 'Origine', c: '#7fa6c4' },
@@ -356,6 +357,7 @@ leE += vec3(0.5, 0.95, 1.0) * step(0.8, ph) * smoothstep(0.17, 0.0, length(pf - 
   ...SUITE,
   ...EXCLU,
   ...LOT,
+  ...LOT2,
 ];
 
 // ---------- peinture ----------
