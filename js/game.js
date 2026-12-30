@@ -4502,7 +4502,7 @@ function vagues(dt) {
       toast('Vague ' + D.v + ' sur ' + VG.VAG.bots.length, D.tot + ' bots · ' + nivBots().n.toLowerCase());
       S.gate();
     } else if (moi && D.ph === VG.FIN) {
-      toast(D.w ? 'Vagues réussies' : D.m.length < D.j.length ? 'Temps écoulé' : 'Perdu à la vague ' + D.v, D.j.map((id, i) => [D.s[i], id === monId() ? 'toi' : NET.nom(id)]).sort((a, b) => b[0] - a[0]).map(([n, q]) => q + ' ' + n).join(' · ')); // prettier-ignore
+      toast(D.w ? 'Vagues réussies' : D.m.length < D.j.length ? 'Temps écoulé' : 'Perdu à la vague ' + D.v, D.j.length < 2 ? D.s[0] + (D.s[0] > 1 ? ' éliminations' : ' élimination') : D.j.map((id, i) => [D.s[i], id === monId() ? 'toi' : NET.nom(id)]).sort((a, b) => b[0] - a[0]).map(([n, q]) => q + ' ' + n).join(' · ')); // prettier-ignore
       D.w ? S.win() : S.fail();
     } else if (!moi && D?.ph === VG.PAUSE && D.v === 1 && !avant) feed(NET.nom(D.j[0]) + ' lance les vagues, ' + say('{KeyT}') + ' dans l’arène pour jouer');
   }

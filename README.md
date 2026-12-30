@@ -16,6 +16,8 @@ Mode **Mallette** : une mallette attend au centre de la carte. Il suffit de pass
 
 Au hub, le **ring 1 contre 1** occupe l'attente entre deux matchs : **T** fait entrer dans la file, les deux premiers s'affrontent, premier à 5. Le gagnant reste et le perdant repasse au bout de la file. Personne d'autre ne peut les toucher, ni entrer pendant le duel ; les toits autour servent de gradins. Si le groupe est prêt, le match part sans attendre la fin du duel.
 
+Dans l’arène, **T** lance les **vagues de bots**, seul ou à quatre au plus. Cinq vagues, de plus en plus nombreuses et difficiles, avec 15 s de pause entre deux. Un joueur à terre regarde les autres et revient à la vague suivante ; si tout le monde tombe, c’est perdu. Les règles et les réglages sont dans `js/vagues.js` (`VAG`).
+
 Touches, viseur, tenue et direction du shootdodge se règlent dans **Options**.
 
 ## Lancer sur son ordinateur
@@ -37,7 +39,7 @@ npm install
 npm test
 ```
 
-En deux minutes environ, le test vérifie que le jeu démarre sans erreur, puis ouvre deux navigateurs qui rejoignent le même groupe et jouent une manche, puis une partie de Mallette, et à trois un duel dans le ring. Il marche sans les relais publics ni jsDelivr. Si tu changes la version de Three.js ou de Jolt dans `index.html`, change-la aussi dans `package.json`.
+En deux minutes environ, le test vérifie que le jeu démarre sans erreur, puis ouvre deux navigateurs qui rejoignent le même groupe et jouent une manche, puis une partie de Mallette, et à trois un duel dans le ring, puis les vagues de bots. Il marche sans les relais publics ni jsDelivr. Si tu changes la version de Three.js ou de Jolt dans `index.html`, change-la aussi dans `package.json`.
 
 ## Mettre en ligne
 
