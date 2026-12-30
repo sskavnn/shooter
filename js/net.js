@@ -1192,6 +1192,8 @@ export function createNet(g) {
         r.gs = readFins(q.gs);
       }
       r.gv = Array.from({ length: 4 }, (_, i) => num(q.gv?.[i], 0, 53) | 0);
+      const vu = gk + r.gv.map((v) => Math.floor(v / 10));
+      if (r.vu !== vu) ((r.vu = vu), g.prevoir?.(r.gs, r.gv)); // ses skins se préparent dès son arrivée, pas au milieu de la manche
       if (q.m) readMatch(q.m, p.peer);
       lireTemps(r, q);
       r.cache = !!q.hid;

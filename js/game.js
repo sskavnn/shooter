@@ -3,6 +3,9 @@ import { LAME, PARADE, NOMS as LAMES, DUREE as LINSP, CLACS, geste as gesteLame,
 import { C, COVER, DEF, NETDEF, CONTRE, LANCER, TUNE, WEAPONS, arme as armeDe, PRESETS, POMPE_HEAD, ZONE, NBOTS, NIVEAUX, falloff, gerbe, kitOk } from './config.js';
 import { createCerveaux } from './bots.js';
 import { createCarnet } from './carnet.js';
+import { createSaccades } from './saccades.js';
+import * as PREP from './prepare.js';
+import { numero } from './effets-mains.js';
 import {
   B,
   R,
@@ -84,9 +87,9 @@ import { SACR, elanDe, eteint } from './sacrifice.js';
 import { CONT } from './contagion.js';
 import { SOL, places as placesSol, createSol } from './armes-sol.js';
 import { EJ, pousse as pousseEj } from './ejection.js';
-import { makeGun, OPT, OEIL, modDe, modEff } from './guns.js';
+import { makeGun, prepareArme, OPT, OEIL, modDe, modEff } from './guns.js';
 import { TPS, FINISH } from './skins.js';
-import { finale, majFinales, TRACE, INSP, GAINS, STADES, nivDe, stadeDe } from './mythe.js';
+import { finale, prepareFinale, majFinales, TRACE, INSP, GAINS, STADES, nivDe, stadeDe } from './mythe.js';
 import { vue } from './inspecte.js';
 import { changeDebut, changePose, ressort, POIDS_FP } from './change.js';
 import * as Pas from './traces.js';
@@ -95,7 +98,7 @@ import { createSceneMenu } from './scene-menu.js';
 import { createHud } from './hud.js';
 import { sillage, balaie, theme, CIEL } from './secret.js';
 import { fauxClip, createReel } from './reel.js';
-import { showHit, warm, lod } from './body.js';
+import { showHit, warm, lod, prepareCorps } from './body.js';
 let S = A.S;
 const $ = (s) => document.querySelector(s),
   rnd = (a = 1, b = 0) => b + Math.random() * (a - b),
@@ -3153,6 +3156,18 @@ function tourAmi(p) {
 }
 function majLv() {
   pm.lv = STASH.lv();
+  prevoir(pm.fins, pm.lv);
+}
+/* Les programmes de l'équipement d'un joueur, préparés avant qu'on le voie : ses quatre armes, puis, selon le niveau de chacune,
+   l'effet d'élimination et la matière sur les mains. */
+function prevoir(F, L) {
+  WEAPONS.forEach((w, i) => {
+    const l = FINISH[F?.[i]]?.leg,
+      n = nivDe(L?.[i]);
+    prepareArme(w.id, F?.[i] || 0, modDe(F?.[WEAPONS.length], i));
+    if (l && n > 2) prepareFinale(l);
+    if (l && n > 3 && numero(l)) prepareCorps(numero(l));
+  });
 }
 // l'arme avec les valeurs du modèle porté
 const ARME_LAME = { ...WEAPONS[0], name: 'Lame', mag: 1, sil: true, draw: 0.2, lame: true },
@@ -6467,6 +6482,7 @@ function eclipseHub(dt) {
   scene.fog.color.lerpColors(JOUR.fog, NUIT.fog, n);
 }
 export function render(dt) {
+  PREP.avance();
   TPS.value = now % 3600;
   takeShots();
   const film = !!REEL?.on;
@@ -6505,6 +6521,16 @@ export function render(dt) {
     rd.shadowMap.autoUpdate = true;
   } else rd.render(scene, cam);
 }
+let vuPret = false,
+  IMG = null; // ce qu'a fait la dernière image, pour le relevé des saccades
+const SACC = createSaccades({
+  version: new URL(import.meta.url).searchParams.get('v') || 'locale',
+  carte() {
+    const gl = rd.getContext(),
+      e = gl.getExtension('WEBGL_debug_renderer_info');
+    return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  },
+});
 let last = 0,
   fpsN = 0,
   fpsT = 0;
@@ -6526,6 +6552,11 @@ function loop(t) {
       fpsT = t;
     }
   }
+  if (document.hidden || !vuPret) SACC.saute();
+  SACC.note(raw * 1000, IMG, t);
+  const c0 = performance.now(),
+    pr0 = rd.info.programs?.length || 0,
+    tx0 = rd.info.memory.textures;
   if (playing || (NET.on && NET.ready)) {
     let n = dt > 0.022 ? 2 : 1;
     for (let i = 0; i < n; i++) tick(dt / n);
@@ -6545,8 +6576,18 @@ function loop(t) {
     pose(dt);
   }
   const o = STASH.occupe();
-  if (!o) render(dt);
+  const c1 = performance.now();
+  if (!o && vuPret) render(dt);
   else if (o > 1) takeShots();
+  IMG = {
+    calcul: c1 - c0,
+    dessin: performance.now() - c1,
+    prog: (rd.info.programs?.length || 0) - pr0,
+    tex: rd.info.memory.textures - tx0,
+    prep: PREP.enCours(),
+    joueurs: 1 + bots.filter((b) => b.alive).length,
+    ou: !$('#menu').hidden ? 'menu' : map ? map.n + (NET.live ? ' · ' + NET.M.ph : '') : zone || 'hub',
+  };
 }
 
 // Fenêtre cachée : le navigateur arrête l'affichage, la partie doit continuer pour les autres
@@ -7599,6 +7640,7 @@ const NET = createNet({
   },
   // side : 0 au hub, 1 allié, 2 adversaire. La tenue reste visible, la couleur d'équipe passe devant.
   dress: netDress,
+  prevoir,
   fall: netFall,
   rise: netRise,
   remoteShot: netShot,
@@ -8023,6 +8065,21 @@ async function boot() {
     }
   };
   $('#cn-x').onclick = async () => (await CARNET.efface(), minutes());
+  $('#sacc').onclick = async () => {
+    const q = SACC.texte(['Léger', 'Moyen', 'Beau'][quality] + ' · ' + rd.domElement.width + '×' + rd.domElement.height + ' · ombres ' + (X.shadow ? 'oui' : 'non')),
+      n = SACC.total;
+    try {
+      await navigator.clipboard.writeText(q);
+      $('#sacc-n').textContent = 'Copié : ' + n + (n > 1 ? ' saccades' : ' saccade') + '. Colle-le dans votre conversation.';
+    } catch {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([q], { type: 'text/plain' }));
+      a.download = 'saccades.txt';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      $('#sacc-n').textContent = 'Copie refusée ici : le relevé est téléchargé.';
+    }
+  };
   $('#full').onclick = async () => {
     try {
       await (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
@@ -8081,6 +8138,18 @@ async function boot() {
   W.build(scene, base, CIEL);
   SCENE = createSceneMenu({ rd, env: scene.environment, skins: SKINS, calme: () => calmeV.matches, moi: monTour, amis: () => (NET.on ? NET.players().filter((p) => !p.me && p.ok).map(tourAmi) : []) });
   SCENE.va(MENU.s);
+  // Rien n'est dessiné tant que les programmes du menu et du jeu ne sont pas faits : la page reste vivante pendant ce temps.
+  PREP.init(rd, () => {
+    const c = comp?.readBuffer || null,
+      jeu = [scene, cam, c],
+      menu = [SCENE.sc, SCENE.cam, c];
+    return $('#menu').hidden ? [menu, jeu] : [jeu, menu]; // celui qu'on regarde en dernier : la matière garde son état
+  });
+  PREP.prepare('decor', () => scene);
+  PREP.prepare('menu', () => SCENE.sc);
+  prepareCorps(0);
+  for (const w of WEAPONS) prepareArme(w.id);
+  prevoir(pm.fins, pm.lv);
   MENU.mesure();
   Fx.init(scene);
   Pas.init(scene);
@@ -8093,9 +8162,12 @@ Fx.onTink((q) => {
   resetRun();
   pose(0);
   if (!TEST) requestAnimationFrame(loop);
-  $('#play').disabled = false;
-  $('#play').textContent = 'Entrer dans le hub';
-  $('#load').textContent = 'Chargement de la physique…';
+  $('#load').textContent = 'Préparation de l’image, plus longue la première fois…';
+  const image = PREP.tout().then(() => {
+    vuPret = true;
+    $('#play').disabled = false;
+    $('#play').textContent = 'Entrer dans le hub';
+  });
   try {
     await Ph.init(window.JOLT_URL, B);
     const cr = new THREE.MeshStandardMaterial({ color: '#f2fbff', roughness: 0.2 }),
@@ -8131,9 +8203,11 @@ Fx.onTink((q) => {
       [10.4, 19],
     ])
       add(cy, ba, x, 0.46, z, { x: 0.3, y: 0.45, z: 0.3 }, 18, true);
+    await image;
     $('#load').textContent = '';
   } catch (e) {
     console.error(e);
+    await image;
     $('#load').textContent = 'Physique Jolt indisponible ici : le jeu marche, sans corps désarticulés.';
   }
   prepareEffets();

@@ -8,6 +8,7 @@ import { PLUS_LOT } from './nouveautes.js';
 import { PLUS_LOT3 } from './nouveautes-3.js';
 import { REELLES, DEFAUT, modDe } from './reelles.js';
 import { couronne, compagnon } from './secret.js';
+import { prepare, prete, presse } from './prepare.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export { FINISH, RARITY } from './skins.js';
@@ -152,6 +153,7 @@ export function finishMats(id, i, petit = false, mod = 0) {
     return m;
   }
   for (const q of Object.values(m)) q.userData.keep = true;
+  if (p) m.images = () => [p.map, p.mask];
   if (f.vif) m.vivant = () => [p.fait('#ffffff', 0), p.sub && p.fait(f.teinte || '#8090a4', 0)]; // une copie par arme, voir « vive »
   mats.set(k, m);
   return m;
@@ -640,7 +642,7 @@ const MAKE = {
     return { muzzle: -0.84, fore: -0.3, fy: -0.007, my: 0.052, bolt0: [0.053, 0], port: [0.026, 0.056, -0.05] };
   },
 };
-function remplit(g, id, fin, petit, mod) {
+const formeDe = (id, fin, mod) => {
   const c = cleDe(id, fin, mod);
   if (!shapes.has(c)) {
     const K = builder(),
@@ -649,8 +651,39 @@ function remplit(g, id, fin, petit, mod) {
     if (plus) PLUS[plus](K, id, info);
     shapes.set(c, { geo: K.done(), info });
   }
-  const { geo, info } = shapes.get(c),
-    M = finishMats(id, fin, petit, mod),
+  return shapes.get(c);
+};
+/* La peinture d'une finition jamais vue se prépare à part (prepare.js) ; en attendant, l'arme garde celle d'avant,
+   ou la peinture de base si son modèle change aussi. */
+const lot = (id, fin, mod) => 'arme' + cleDe(id, fin, mod) + ':' + (fin || 0);
+export function prepareArme(id, fin = 0, mod = 0, fini) {
+  prepare(lot(id, fin, mod), () => {
+    const { geo } = formeDe(id, fin, mod),
+      M = finishMats(id, fin, false, mod),
+      o = new THREE.Group();
+    for (const n in geo) for (const s in geo[n]) o.add(new THREE.Mesh(geo[n][s], M[s]));
+    o.userData.textures = M.images?.();
+    return o;
+  }, fini); // prettier-ignore
+}
+function peint(g, id, fin, mod) {
+  const u = g.userData,
+    k = lot(id, fin, mod),
+    met = () => {
+      const M = finishMats(id, fin, false, mod);
+      u.attend = null;
+      g.traverse((o) => o.isMesh && o.userData.slot && (o.material = M[o.userData.slot]));
+    };
+  if (prete(k)) return met();
+  u.attend = k;
+  prepareArme(id, fin, mod, () => g.userData === u && u.attend === k && met());
+  presse(k);
+}
+function remplit(g, id, fin, petit, mod) {
+  const c = cleDe(id, fin, mod),
+    { geo, info } = formeDe(id, fin, mod),
+    dabord = petit || prete(lot(id, fin, mod)),
+    M = dabord ? finishMats(id, fin, petit, mod) : finishMats(id, 0),
     u = Object.assign(g.userData, info, { id, mod, vifF: null, fin, cle: c, libere: M.libere, boite: boite(c) });
   for (const n in geo) {
     const p = n === 'fixe' ? g : new THREE.Group();
@@ -671,13 +704,14 @@ function remplit(g, id, fin, petit, mod) {
   if (id === 'pompe') u.mag.visible = false; // la cartouche n'apparaît que dans la main, pendant la recharge
   repos(g);
   if (FINISH[fin]?.secret) couronne(g, true);
+  if (!dabord) peint(g, id, fin, mod);
   return g;
 }
 /* Finitions qui suivent les éliminations de la partie : chaque arme a sa copie de la matière, pour chauffer ou se remplir seule.
    Les images et le programme restent partagés. but : de 0 à 1 ; choc : un tir, qui réchauffe un instant. */
 export function vive(g, but, choc, dt) {
   const u = g.userData;
-  if (!FINISH[u.fin]?.vif) return;
+  if (!FINISH[u.fin]?.vif || u.attend) return;
   if (u.vifF !== u.fin) {
     const M = finishMats(u.id, u.fin, false, u.mod),
       [skin, sub] = M.vivant();
@@ -712,6 +746,5 @@ export function paintGun(g, id, fin, mod = 0) {
   u.vifF = null;
   if (FINISH[fin]?.secret) couronne(g, true);
   else if (u.cor) compagnon(g, false);
-  const M = finishMats(id, fin, false, mod);
-  g.traverse((o) => o.isMesh && o.userData.slot && (o.material = M[o.userData.slot]));
+  peint(g, id, fin, mod);
 }

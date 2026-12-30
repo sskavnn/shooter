@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OPT, FENETRE } from './guns.js';
 import { TPS } from './skins.js';
 import { TETE_V, OUTILS, SOMMET, PIXEL, RELIEF } from './effets-mains.js';
+import { prepare, prete, presse } from './prepare.js';
 export const LEN = { pelvis: 0.15, spine: 0.14, chest: 0.34, head: 0.24, ua: 0.28, fa: 0.25, th: 0.44, sh: 0.43 };
 export const BONES = ['pelvis', 'spine', 'chest', 'head', 'uaL', 'uaR', 'faL', 'faR', 'haL', 'haR', 'thL', 'thR', 'shL', 'shR', 'ftL', 'ftR', 'neck', 'clL', 'clR', 'toL', 'toR', 'knL', 'knR', 'elL', 'elR', 'dos']; // prettier-ignore
 /* Os de détail (cou, clavicules, orteils, et « dos », à mi-rotation entre la taille et le buste pour que la torsion s'étale) : ils portent la peau et les vêtements, et les zones touchées du cou, des épaules et du bout du pied. */
@@ -740,7 +741,7 @@ ${SOMMET(REST.haR.elements[13])}`);
             }
           }
           /* Surcouche mythique : la matière de l'arme gagne les mains, du bout des doigts au poignet (effets-mains.js). */
-          ${PIXEL}
+          ${PIXEL(m.userData.main)}
           diffuseColor.rgb=C;
         }`,
       )
@@ -758,9 +759,26 @@ ${SOMMET(REST.haR.elements[13])}`);
          totalEmissiveRadiance+=(diffuseColor.rgb*.75+.1)*pow(max(f,0.),2.6)*mix(.5,.22,cloth)*(1.-glass*.6)+diffuseColor.rgb*.07*(1.-cloth)+uK*glow*.75+mzE;}`,
       );
   };
-  m.customProgramCacheKey = () => 'corps-mains2';
+  m.customProgramCacheKey = () => 'corps-mains3-' + m.userData.main;
+  m.userData.main = 0; // matière d'arme que ce programme sait dessiner sur les mains
+  m.userData.variante = (n) => {
+    if (m.userData.main === n) return true;
+    if (!prete('corps' + n)) return (prepareCorps(n), presse('corps' + n), false);
+    m.userData.main = n;
+    return (m.needsUpdate = true);
+  };
   m.userData.U = U;
   return m;
+}
+let modele = null;
+export const surCorps = (mat) => { const q = new THREE.SkinnedMesh(modele.geometry, mat); q.castShadow = q.receiveShadow = true; return q; }; // prettier-ignore
+// le programme du corps pour une matière d'arme, avant que quelqu'un la porte
+export function prepareCorps(n) {
+  prepare('corps' + n, () => {
+    const m = paint({ shell: '#fff', sub: '#fff', accent: '#fff' });
+    m.userData.main = n;
+    return surCorps(m);
+  });
 }
 export function makeBody(root, bones, look) {
   const A = paint(look),
@@ -768,6 +786,7 @@ export function makeBody(root, bones, look) {
     list = BONES.map((n) => bones[n]);
   me.castShadow = me.receiveShadow = true;
   me.frustumCulled = false;
+  modele ||= me;
   bodies.set(A, { me, o: look.o | 0, g: look.g | 0, lo: false });
   me.userData.skin = true;
   root.add(me);

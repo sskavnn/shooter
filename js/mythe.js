@@ -2,6 +2,8 @@
    Les niveaux se gagnent en jouant, jamais avec de l'argent, et tout ici n'est que de l'apparence :
    les ornements restent hors de la ligne de mire et se replient dès qu'on vise ; les traçantes d'un adversaire gardent leur couleur d'alerte. */
 import * as THREE from 'three';
+import { prepare } from './prepare.js';
+import { surCorps } from './body.js';
 import { DUREE } from './inspecte.js';
 import { duree } from './inspections.js';
 import { STYLES, OSF } from './styles.js';
@@ -359,11 +361,7 @@ const matFlaque = (style) => {
 };
 /* Le corps prend la matière de l'arme, puis part en cristaux, fond en flaque d'or ou d'eau, ou se fige en morceaux suspendus.
    m : personnage touché, sol(x, z, y) : hauteur du sol, vivant() : vrai dès qu'il est de retour en jeu. */
-export function finale(scene, m, style, sol, vivant) {
-  if (!m || finales.some((f) => f.m === m)) return;
-  const peau = [];
-  m.root.traverse((q) => q.userData.skin && peau.push([q, q.material]));
-  if (!peau.length) return;
+const grains = (style) => {
   const SF = STYLES[style]?.fin,
     I = SF ? new THREE.InstancedMesh(SF.grain(), SF.matiere(), NG) : new THREE.InstancedMesh(grain[style](), gMat[style](), NG);
   I.frustumCulled = false;
@@ -373,6 +371,31 @@ export function finale(scene, m, style, sol, vivant) {
     if (style === 'contretemps') I.setColorAt(i, _c.set(i < 12 ? '#3dffb2' : i % 3 ? '#ffffff' : '#39434b'));
     if (style === 'prisme') I.setColorAt(i, _c.set(['#ff7ad9', '#6fdcff', '#a88bff', '#ffffff'][i % 4]));
   }
+  return I;
+};
+/* Les programmes de l'effet, faits avant la première élimination : elle ne doit pas arrêter le jeu. */
+export function prepareFinale(style) {
+  prepare('fin' + style, () => {
+    const g = new THREE.Group(),
+      f = { I: grains(style), scene: g };
+    g.add(f.I);
+    if (style === 'ultime') FINALE.monte(f);
+    g.add(surCorps(STYLES[style]?.fin ? STYLES[style].fin.corps() : FLAQUE[style] ? fond(style) : f.mat || matFin()[style]));
+    if (FLAQUE[style]) {
+      const q = new THREE.Mesh(flaques()[0], matFlaque(style));
+      q.receiveShadow = true;
+      g.add(q);
+    }
+    return g;
+  });
+}
+export function finale(scene, m, style, sol, vivant) {
+  if (!m || finales.some((f) => f.m === m)) return;
+  const peau = [];
+  m.root.traverse((q) => q.userData.skin && peau.push([q, q.material]));
+  if (!peau.length) return;
+  const SF = STYLES[style]?.fin,
+    I = grains(style);
   scene.add(I);
   const f = { m, style, peau, I, t: 0, sol, vivant, L: [], scene, fl: null, n: NG };
   if (SF) f.mat = SF.corps();
