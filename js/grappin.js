@@ -3,6 +3,7 @@
    le câble se voit, et une balle reçue le coupe. */
 import * as THREE from 'three';
 import { B, ray } from './level.js';
+import { BULLE } from './bulle.js';
 export const GRAP = {
   pres: 3.5, // en dessous, inutile
   loin: 24, // portée (m)
@@ -17,7 +18,7 @@ export const GRAP = {
 let nB = -1,
   haut = 0;
 const plafond = () => {
-  if (nB !== B.length) ((nB = B.length), (haut = B.reduce((m, b) => Math.max(m, b.y2), 0)));
+  if (nB !== B.length) ((nB = B.length), (haut = B.reduce((m, b) => (b.bulle ? m : Math.max(m, b.y2)), 0)));
   return haut - GRAP.bord;
 };
 // o : poitrine du joueur, pt : point visé. Rend l'accroche, ou rien si c'est trop loin, trop haut ou sur un objet.
@@ -29,6 +30,7 @@ export function vise(o, pt) {
   const h = ray(o, d, GRAP.loin);
   if (!h.box || h.t < GRAP.pres || h.t >= GRAP.loin) return null;
   const p = { x: o.x + d.x * h.t, y: o.y + d.y * h.t, z: o.z + d.z * h.t };
+  if (h.box.bulle) return o.y > BULLE.y && p.y > BULLE.y + 0.3 ? { p, l: h.t } : null; // le terrain du ring : jamais du dehors, ni son plancher
   return p.y > plafond() || (d.y < -0.5 && p.y < o.y - 1) ? null : { p, l: h.t }; // pas dans le sol à ses pieds
 }
 export const lance = (a) => ({ p: a.p, t: 0, vol: a.l / GRAP.vol, tire: false, bute: 0 });

@@ -52,14 +52,28 @@ export async function init(url, boxes) {
   kin = body(new J.CapsuleShape(0.5, 0.34), { x: 0, y: -50, z: 0 }, { x: 0, y: 0, z: 0, w: 1 }, J.EMotionType_Kinematic, 2);
   kinId = kin.GetID();
 }
-let fixed = [];
+let fixed = [],
+  bulle = []; // le terrain du ring, qui change à chaque duel sans toucher au reste
 export function setStatic(boxes) {
   if (!J) return;
-  for (const b of fixed) {
+  ote(bulle);
+  ote(fixed);
+  bulle = [];
+  fixed = pose(boxes);
+}
+export function setBulle(boxes) {
+  if (!J) return;
+  ote(bulle);
+  bulle = pose(boxes || []);
+}
+function ote(L) {
+  for (const b of L) {
     bi.RemoveBody(b.GetID());
     bi.DestroyBody(b.GetID());
   }
-  fixed = boxes.map((b) =>
+}
+function pose(boxes) {
+  return boxes.map((b) =>
     body(
       new J.BoxShape(
         jv({ x: (b.x2 - b.x1) / 2, y: (b.y2 - b.y1) / 2, z: (b.z2 - b.z1) / 2 }),

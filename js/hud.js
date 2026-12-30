@@ -290,6 +290,41 @@ export function createHud($, { key, weapons, arme }) {
     });
   };
 
+  // ---------- vote des armes du ring : une carte par tirage, un point par voix ----------
+  const vb = $('#vote');
+  let cartes = null,
+    vbT = null;
+  H.vote = (v, T) => {
+    hide(vb, !v);
+    if (!v) return;
+    if (!cartes) {
+      vbT = el('p');
+      const rang = el('div', 'rang');
+      cartes = T.map((t, i) => {
+        const c = el('div', 'vc'),
+          s = el('span', 'arm'),
+          p = el('div', 'pts');
+        for (const id of [t.long && weapons[t.long].id, t.pist && weapons[0].id, t.lame && 'lame0'].filter(Boolean)) {
+          const e = el('i', 'sil');
+          gun(e, id);
+          s.append(e);
+        }
+        c.append(el('kbd', '', i + 1), s, el('b', '', t.n), p);
+        rang.append(c);
+        return { c, p };
+      });
+      vb.replaceChildren(vbT, rang);
+    }
+    txt(vbT, (v.joue ? 'Vote pour vos armes, contre ' + (v.joue === 1 ? v.b : v.a) : 'Vote pour leurs armes : ' + v.a + ' contre ' + v.b) + ' · ' + Math.ceil(v.left) + ' s');
+    const n = T.map((_, i) => v.voix.filter((k) => k === i).length),
+      max = Math.max(1, ...n);
+    cartes.forEach(({ c, p }, i) => {
+      cls(c, 'moi', v.moi === i);
+      cls(c, 'tete', n[i] === max);
+      if (set(p, 'n', n[i])) p.replaceChildren(...Array.from({ length: n[i] }, () => el('i')));
+    });
+  };
+
   // ---------- consignes : une touche, un verbe ----------
   /* « [E] monter · [C] lâcher » : les touches entre crochets deviennent des touches dessinées. */
   H.say = (box, t) => {
