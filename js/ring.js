@@ -1,11 +1,11 @@
 /* Le ring 1 contre 1 du hub : la file, les manches, le score. Rien que les règles, tenues par le meneur du groupe ;
    net.js les partage, game.js place les joueurs. Le gagnant reste, le perdant repasse au bout de la file.
-   Avant chaque duel, tout le groupe vote pour les armes imposées aux deux ; le terrain est alors tiré au sort pour elles (bulle.js). */
+   Avant chaque duel, les deux duellistes votent pour les armes imposées aux deux ; le terrain est alors tiré au sort pour elles (bulle.js). */
 import { TIRAGES } from './armes.js';
 export const RING = {
   but: 5, // éliminations pour gagner
   duree: 60, // secondes par manche ; deux manches de suite sans résultat et les deux sortent
-  vote: 12, // secondes pour voter ; dès que tout le monde a voté, on part
+  vote: 12, // secondes pour voter ; dès que les deux ont voté, on part
   arrivee: 5, // premier compte à rebours : le temps de lire le terrain
 };
 // étapes
@@ -17,7 +17,7 @@ export const VIDE = 0,
   VOTE = 5;
 // d : numéro du duel, ar : armes votées (numéro dans TIRAGES), g : graine du terrain
 export const neuf = () => ({ ph: VIDE, a: '', b: '', s: [0, 0], n: 0, left: 0, q: [], w: -1, nul: 0, d: 0, ar: -1, g: 0 });
-/* Une voix par joueur du groupe, duellistes compris. À égalité, le sort tranche entre les ex æquo ; sans aucune voix, entre toutes. */
+/* Une voix par duelliste. S'ils ne sont pas d'accord, le sort tranche entre leurs deux choix ; sans aucune voix, entre toutes. */
 export function depouille(voix, hasard = Math.random) {
   const n = TIRAGES.map((_, i) => voix.filter((v) => v === i).length),
     max = Math.max(...n),
@@ -27,7 +27,7 @@ export function depouille(voix, hasard = Math.random) {
 const va = (D, ph, left) => Object.assign(D, { ph, left }),
   manche = (D, left) => (D.n++, va(D, COMPTE, left));
 /* Un pas de temps ; veut : ceux qui sont dans la file, par ordre d'arrivée dans le groupe. voix : les choix reçus pour ce duel,
-   tous : combien de joueurs peuvent voter. Rend vrai si l'état a changé. */
+   tous : combien de joueurs votent. Rend vrai si l'état a changé. */
 export function pas(D, dt, veut, voix = [], tous = 0, hasard = Math.random) {
   const avant = D.q.join();
   D.q = D.q.filter((id) => veut.includes(id));

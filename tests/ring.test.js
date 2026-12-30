@@ -107,13 +107,14 @@ test('trois joueurs au hub : deux se battent, le troisième ne risque rien', { t
   await tous((id) => G.NET.M.du?.q[0] === id, b);
   await photo(C, 'attente');
   await A.keyboard.press('KeyT');
-  await tous(() => G.NET.scrutin());
-  // tout le groupe vote : deux voix contre une pour le fusil à pompe
-  await A.keyboard.press('Digit1');
+  await tous(() => G.NET.M.du.ph === 5);
+  // seuls les deux duellistes votent : le tiers ne voit pas les cartes et ne peut pas forcer sa voix
+  await C.keyboard.press('Digit1');
+  assert.deepEqual(await C.evaluate(() => [G.NET.scrutin(), G.NET.vote(0), document.querySelector('#vote').hidden]), [null, false, true]);
+  await A.keyboard.press('Digit3');
+  await Promise.all([A, B].map((p) => p.waitForFunction(() => G.NET.scrutin()?.voix.length === 1)));
+  await photo(B, 'vote');
   await B.keyboard.press('Digit3');
-  await tous(() => G.NET.scrutin()?.voix.length === 2);
-  await photo(C, 'vote');
-  await C.keyboard.press('Digit3');
   await tous(() => G.NET.M.du.ph === 1);
   await Promise.all([A, B].map((p) => p.waitForFunction(() => G.NET.enDuel && G.P.p.y > 13.9 && G.P.p.y < 14.2)));
   // mêmes armes pour les deux, même terrain pour les trois
@@ -125,6 +126,8 @@ test('trois joueurs au hub : deux se battent, le troisième ne risque rien', { t
   // au-dessus de l'arène, le duelliste reste au hub : les bots d'en bas ne le visent pas
   assert.equal(await A.evaluate(() => G.NET.g.dansArene({ x: 0, y: 14, z: 17 }) || !G.NET.g.dansArene({ x: 0, y: 0, z: 17 })), false);
   await tous(() => G.NET.M.du.ph === 2);
+  // la bulle est opaque pour les deux duellistes, transparente pour le tiers
+  assert.deepEqual(await Promise.all([A, B, C].map((p) => p.evaluate(() => G.dedans()))), [true, true, false]);
   await photo(A, 'combat');
   await photo(C, 'spectateur');
 
@@ -161,7 +164,7 @@ test('trois joueurs au hub : deux se battent, le troisième ne risque rien', { t
 
   // le perdant revient en jeu au hub, puis le groupe part en match : le ring s'arrête
   await A.waitForFunction(() => G.P.st !== 'dead');
-  await tous(() => !G.bulle() && G.P.p.y < 1 && !G.P.impose); // tout le monde est redescendu, avec son équipement
+  await tous(() => !G.bulle() && !G.dedans() && G.P.p.y < 1 && !G.P.impose); // tout le monde est redescendu, avec son équipement
   for (const p of [A, B, C]) await p.keyboard.press('KeyG');
   await tous(() => G.NET.M.ph === 'count' && !G.NET.M.du && !G.NET.enDuel && !G.NET.file);
   for (const j of J) assert.deepEqual(j.erreurs, []);

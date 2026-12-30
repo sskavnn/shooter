@@ -1,7 +1,7 @@
 // Le terrain du ring : fabriqué à partir d'une graine, juste pour les deux, jouable, et taillé pour les armes votées
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BULLE, terrain, voit, paroi } from '../js/bulle.js';
+import { BULLE, terrain, voit, voute, paroi } from '../js/bulle.js';
 import { TIRAGES } from '../js/armes.js';
 
 const GRAINES = Array.from({ length: 150 }, (_, i) => 1 + i * 104729),
@@ -59,4 +59,14 @@ test('la paroi garde dans l’ovale sans freiner le long du bord', () => {
   assert.ok(paroi(T, p, v));
   assert.ok(p.x < T.hx && Math.abs(v.x) < 1e-9 && v.z === 3);
   assert.ok(!paroi(T, { x: 0, z: 0 }, v));
+});
+test('la caméra d’un duelliste reste dans la bulle, même dos au bord', () => {
+  for (const A of TIRAGES) {
+    const T = terrain(3, A);
+    for (const [x, z] of [[T.hx - 0.4, 0], [0, T.hz - 0.4]]) {
+      const o = { x, y: BULLE.y + 1.7, z },
+        l = voute(T, o, { x: x ? 1 : 0, y: 0, z: z ? 1 : 0 });
+      assert.ok(l > 1.5 && l < 3, A.n + ' : ' + l); // de quoi reculer, sans passer au travers
+    }
+  }
 });

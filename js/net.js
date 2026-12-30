@@ -1565,8 +1565,7 @@ export function createNet(g) {
     // le ring du hub ; dès que le groupe part en match, il s'arrête
     if (M.ph === 'hub' && !N.arbitre) {
       const D = (M.du ||= RG.neuf());
-      // ceux qui jouent aux vagues ne voient pas le ring : on n'attend pas leur voix
-      if (RG.pas(D, dt, L.filter((id) => (id === me ? N.file : recs.get(id)?.dq)), voixDe(D, L), L.filter((id) => !(id === me ? N.vague : recs.get(id)?.dv)).length)) lastM = 0;
+      if (RG.pas(D, dt, L.filter((id) => (id === me ? N.file : recs.get(id)?.dq)), voixDe(D), 2)) lastM = 0;
     } else if (M.du) ((M.du = null), (lastM = 0));
     if (M.ph === 'hub' && !N.arbitre) {
       if (VG.pas((M.va ||= VG.neuf()), dt, L.filter((id) => (id === me ? N.vague : recs.get(id)?.dv)), M.cfg.vg)) lastM = 0;
@@ -1882,19 +1881,19 @@ export function createNet(g) {
   };
   // mon choix d'armes, gardé avec le numéro du duel : un vote en retard ne compte pas pour le suivant
   let maVoix = null;
-  const voixDe = (D, L) =>
-    L.map((id) => (id === me ? maVoix : recs.get(id)?.dw))
+  const voixDe = (D) =>
+    [D.a, D.b].map((id) => (id === me ? maVoix : recs.get(id)?.dw))
       .filter((v) => v && v[0] === D.d)
       .map((v) => v[1]);
-  // le vote en cours, ou rien
+  // le vote en cours, pour les deux duellistes seulement ; rien pour les autres
   N.scrutin = () => {
     const D = ring();
-    if (D?.ph !== RG.VOTE) return null;
-    return { a: nameOf(D.a), b: nameOf(D.b), left: D.left, voix: voixDe(D, [me, ...recs.keys()]), moi: maVoix?.[0] === D.d ? maVoix[1] : -1, joue: coin(D) + 1 };
+    if (D?.ph !== RG.VOTE || coin(D) < 0) return null;
+    return { contre: nameOf(coin(D) ? D.a : D.b), left: D.left, voix: voixDe(D), moi: maVoix?.[0] === D.d ? maVoix[1] : -1 };
   };
   N.vote = (i) => {
     const D = ring();
-    if (D?.ph !== RG.VOTE || !AR.TIRAGES[i]) return false;
+    if (D?.ph !== RG.VOTE || coin(D) < 0 || !AR.TIRAGES[i]) return false;
     send({ dw: (maVoix = [D.d, i]) });
     return true;
   };
@@ -1931,7 +1930,7 @@ export function createNet(g) {
       armes = AR.TIRAGES[D.ar]?.n || '',
       sc = k < 0 ? '' : D.s[k] + ' à ' + D.s[1 - k];
     if (D.ph === RG.VOTE) {
-      g.feed(nameOf(D.a) + ' contre ' + nameOf(D.b) + ' : votez pour les armes');
+      g.feed(nameOf(D.a) + ' contre ' + nameOf(D.b) + ' : ' + (k < 0 ? 'ils choisissent leurs armes' : 'votez pour vos armes'));
       g.S.pop();
     } else if (k < 0) {
       if (debut) g.feed('Armes du duel : ' + armes.toLowerCase());
@@ -1956,7 +1955,7 @@ export function createNet(g) {
       T = g.key('KeyT');
     if (!D) return N.on ? ['RING 1 CONTRE 1', ''] : ['RING 1 CONTRE 1', 'S’ouvre quand tu joues en groupe'];
     if (!D.ph) return D.q.length ? [nameOf(D.q[0]) + ' attend', 'Touche ' + T + ' pour l’affronter'] : ['RING 1 CONTRE 1', 'Touche ' + T + ' pour entrer dans la file'];
-    if (D.ph === RG.VOTE) return [nameOf(D.a) + ' contre ' + nameOf(D.b), 'Vote pour leurs armes : ' + Math.ceil(D.left) + ' s'];
+    if (D.ph === RG.VOTE) return [nameOf(D.a) + ' contre ' + nameOf(D.b), 'Ils votent pour leurs armes : ' + Math.ceil(D.left) + ' s'];
     if (D.ph === RG.FIN) return D.w < 0 ? ['Duel arrêté', ''] : [nameOf(D.w ? D.b : D.a) + ' gagne', Math.max(...D.s) + ' à ' + Math.min(...D.s)];
     return [nameOf(D.a) + '  ' + D.s[0] + ' – ' + D.s[1] + '  ' + nameOf(D.b), (AR.TIRAGES[D.ar]?.n || '') + '  ·  touche ' + g.key('KeyN') + ' pour les caméras'];
   };

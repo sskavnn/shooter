@@ -7,6 +7,8 @@ export const BULLE = {
   haut: 9, // sommet de la bulle au-dessus du plancher
   bas: 2.6, // creux sous le plancher
   bord: 1.2, // couloir toujours libre le long de la paroi
+  large: 2.2, // de l'intérieur, la paroi opaque est un peu plus loin que le bord, pour laisser reculer la caméra
+  dome: 14, // et plus haute
   passe: 1.15, // le plus petit passage entre deux obstacles
 };
 /* Un profil par genre d'arme. hx, hz : demi-largeur et demi-longueur ; n : pièces par moitié ; vu : part du terrain que l'on voit
@@ -197,6 +199,17 @@ export function terrain(g, T) {
   if (garde.size > 8) garde.clear();
   garde.set(cle, o);
   return o;
+}
+/* Distance de o jusqu'à la paroi vue de l'intérieur, dans la direction d (unitaire) : la caméra d'un duelliste ne passe pas au travers. */
+export function voute(T, o, d) {
+  const q = [T.hx + BULLE.large, BULLE.dome, T.hz + BULLE.large],
+    u = [o.x / q[0], (o.y - BULLE.y) / q[1], o.z / q[2]],
+    v = [d.x / q[0], d.y / q[1], d.z / q[2]],
+    p = (m, n) => m[0] * n[0] + m[1] * n[1] + m[2] * n[2],
+    a = p(v, v),
+    b = p(u, v),
+    c = p(u, u) - 1;
+  return c >= 0 ? 0 : (Math.sqrt(b * b - a * c) - b) / a;
 }
 /* La paroi : ramène p dans l'ovale, à m mètres du bord, et retire à la vitesse ce qui l'en fait sortir. Rend vrai si elle a servi. */
 export function paroi(o, p, v, m = 0.4) {
