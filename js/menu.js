@@ -45,12 +45,13 @@ export function createMenu({ $, onGo, onPlace, onTourne, lance, dernier, garde }
     for (const b of Z) b.setAttribute('aria-pressed', b.dataset.z === d);
     $('#cartes').hidden = d !== 'carte';
     $('#bots').hidden = d !== 'arene';
+    $('#vagues').hidden = d !== 'vagues';
     if (window.ready || d === null) $('#play').textContent = d === null ? 'Reprendre' : NOM[d] || 'Jouer';
   };
   for (const b of Z) {
     b.onclick = () => {
       M.choix(b.dataset.z);
-      for (const id of ['#cartes', '#bots']) $(id).hidden || $(id).scrollIntoView({ block: 'nearest' }); // petit écran : les réglages de ce choix restent visibles
+      for (const id of ['#cartes', '#bots', '#vagues']) $(id).hidden || $(id).scrollIntoView({ block: 'nearest' }); // petit écran : les réglages de ce choix restent visibles
     };
     b.ondblclick = () => lance();
   }

@@ -201,6 +201,7 @@ const cfgOk = (c) => ({
   nb: NBOTS.includes(c?.nb) ? c.nb : 3, // bots de l'arène du hub : nombre et difficulté
   dif: NIVEAUX[c?.dif] ? c.dif : 1,
   sl: c?.sl === 0 ? 0 : 1, // ralenti des bots
+  vg: [0, 1, 2].includes(c?.vg) ? c.vg : -1, // map des vagues ; -1 : elle change à chaque partie
 });
 
 export function createNet(g) {
@@ -276,9 +277,9 @@ export function createNet(g) {
     ab: {},
     mal: null, // la mallette, en mode Mallette
     du: null, // le ring du hub
-    va: null, // les vagues de l'arène
+    va: null, // les vagues
     att: 0, // match en pause : secondes d'attente qui restent
-    cfg: { ...CFG, ...cfgOk({ vu: g.view(), nb: g.store.get('bots', {}).n, dif: g.store.get('bots', {}).dif, sl: g.store.get('bots', {}).sl, ...g.store.get('match', CFG) }) }, // au départ, la vue de celui qui crée le groupe
+    cfg: { ...CFG, ...cfgOk({ vu: g.view(), nb: g.store.get('bots', {}).n, dif: g.store.get('bots', {}).dif, sl: g.store.get('bots', {}).sl, vg: g.store.get('bots', {}).vg, ...g.store.get('match', CFG) }) }, // au départ, la vue de celui qui crée le groupe
   });
 
   // ---------- connexion ----------
@@ -485,9 +486,9 @@ export function createNet(g) {
     g.ui();
   };
   // bots de l'arène : le chef règle, sans remettre en cause les « prêt »
-  N.setBots = ({ n, dif, sl }) => {
+  N.setBots = ({ n, dif, sl, vg }) => {
     if (!N.on || !N.chef || N.srv) return;
-    N.M.cfg = cfgOk({ ...N.M.cfg, nb: n ?? N.M.cfg.nb, dif: dif ?? N.M.cfg.dif, sl: sl ?? N.M.cfg.sl });
+    N.M.cfg = cfgOk({ ...N.M.cfg, nb: n ?? N.M.cfg.nb, dif: dif ?? N.M.cfg.dif, sl: sl ?? N.M.cfg.sl, vg: vg ?? N.M.cfg.vg });
     lastM = 0;
     g.store.set('match', N.M.cfg);
     g.ui();
@@ -1127,7 +1128,7 @@ export function createNet(g) {
           else if (a[1] === 'j') N.host && jette(p.peer, { x: num(a[2], -1, 1, 0), y: num(a[3], -1, 1, 0), z: num(a[4], -1, 1, 0) });
           else if (a[1] === 'i') r.bot && (r.bot.insT = 0); // il inspecte son arme
           else if (a[1] === 'p') {
-            if (a.slice(2, 5).every(Number.isFinite) && (!N.live || (!N.solo() && N.M.tm[p.peer] === N.team)))
+            if (!ailleurs(p.peer) && a.slice(2, 5).every(Number.isFinite) && (!N.live || (!N.solo() && N.M.tm[p.peer] === N.team)))
               g.signal(p.peer, r.name, { x: num(a[2], -90, 90), y: num(a[3], -20, 60), z: num(a[4], -90, 90) }, typeof a[5] === 'string' ? a[5] : '');
           } else if (a[1] === 'h' && a[2] === me && N.fight() && (N.adv ? p.peer === N.adv : (N.M.tm[p.peer] ?? -1) !== N.team)) {
             const part = PARTS[a[4]] || 'body';
@@ -1147,7 +1148,7 @@ export function createNet(g) {
           r.f = a[0];
           if (a[1] === 'f' && a.length >= 6 && a.slice(2, 6).every(Number.isFinite))
             recShot(p.peer, t, WEAPONS[a[2]] ? a[2] : 0, num(a[3], -1, 1), num(a[4], -1, 1), num(a[5], -1, 1), [0, 1, 2].includes(a[6]) ? a[6] : undefined);
-          if (a[1] === 'f' && r.bot?.alive && a.length >= 6 && a.slice(2, 6).every(Number.isFinite))
+          if (a[1] === 'f' && r.bot?.alive && !ailleurs(p.peer) && a.length >= 6 && a.slice(2, 6).every(Number.isFinite))
             g.remoteShot(r.bot, WEAPONS[a[2]] ? a[2] : 0, { x: num(a[3], -1, 1), y: num(a[4], -1, 1), z: num(a[5], -1, 1) });
         }
     }
@@ -1164,6 +1165,11 @@ export function createNet(g) {
   function place(r, t) {
     const B = r.buf;
     if (!B.length) return;
+    if (ailleurs(r.id)) {
+      if (r.bot) g.delBot(r.bot);
+      r.bot = null;
+      return;
+    }
     show(r, (r.bot ||= g.addBot(r.id)), B, t - r.off - retard(r), t);
   }
   function show(r, b, B, T, t, film) {
@@ -1293,12 +1299,16 @@ export function createNet(g) {
     },
   });
   Object.defineProperty(N, 'moi', { get: () => me });
-  const partage = () => N.on && !N.srv && !N.arbitre && N.ready && N.M.ph === 'hub';
+  // pendant les vagues, ceux qui jouent sont sur une autre map que ceux restés au camp
+  const auxVagues = (id) => !!(N.M?.ph === 'hub' && N.M.va?.ph && N.M.va.j.includes(id)),
+    ailleurs = (id) => auxVagues(id) !== auxVagues(me);
+  const partage = () => N.on && !N.srv && !N.arbitre && N.ready && N.M.ph === 'hub' && (!N.M.va?.ph || auxVagues(me));
   const iciArene = (id) => {
-    if (id === me) return g.dansArene(g.P.p) && !document.hidden;
+    if (ailleurs(id)) return false;
+    if (id === me) return (auxVagues(me) || g.dansArene(g.P.p)) && !document.hidden;
     const r = recs.get(id),
       s = r?.buf.at(-1);
-    return !!s && !r.cache && fresh(r, performance.now(), 2500) && g.dansArene(s);
+    return !!s && !r.cache && fresh(r, performance.now(), 2500) && (auxVagues(id) || g.dansArene(s));
   };
   function lacher(i) {
     // un autre les fait jouer : les miens deviennent de simples images des siens
@@ -1308,6 +1318,7 @@ export function createNet(g) {
     if (i) BT.lu = null;
   }
   function lireBots(de, r, o, t) {
+    if (N.host && N.M.va && Array.isArray(o?.v) && VG.tue(N.M.va, ...o.v)) lastM = 0; // même si je ne joue pas
     if (!partage() || !Array.isArray(o?.L)) return;
     const ep = num(o.ep, 0, 1e6),
       j = (id) => (id === me ? j0 : (recs.get(id)?.j ?? Infinity));
@@ -1320,7 +1331,6 @@ export function createNet(g) {
     }
     BT.ep = ep;
     BT.vu = t;
-    if (N.host && N.M.va && Array.isArray(o.v) && VG.tue(N.M.va, ...o.v)) lastM = 0;
     const la = new Set();
     for (const a of o.L.slice(0, 8)) {
       if (!Array.isArray(a) || !Number.isInteger(a[0]) || a[0] < 0 || a[0] > 7) continue;
@@ -1468,7 +1478,7 @@ export function createNet(g) {
       if (RG.pas((M.du ||= RG.neuf()), dt, L.filter((id) => (id === me ? N.file : recs.get(id)?.dq)))) lastM = 0;
     } else if (M.du) ((M.du = null), (lastM = 0));
     if (M.ph === 'hub' && !N.arbitre) {
-      if (VG.pas((M.va ||= VG.neuf()), dt, L.filter((id) => (id === me ? N.vague : recs.get(id)?.dv)))) lastM = 0;
+      if (VG.pas((M.va ||= VG.neuf()), dt, L.filter((id) => (id === me ? N.vague : recs.get(id)?.dv)), M.cfg.vg)) lastM = 0;
     } else if (M.va) ((M.va = null), (lastM = 0));
     // qui a disparu sans le vouloir garde sa place : camp, score et rang
     for (const id of Object.keys(M.tm)) {
@@ -1820,11 +1830,12 @@ export function createNet(g) {
     return !N.file ? T + 'file du ring' : (i < 0 ? 'inscrit' : eme(i + 1)) + ' dans la file du ring, ' + T + 'sortir';
   };
 
-  // ---------- les vagues de l'arène ----------
+  // ---------- les vagues ----------
   N.vague = false; // je joue, ou je veux jouer
   N.veutVague = (v) => {
     if (!N.on || N.srv || v === N.vague) return;
     N.vague = v;
+    if (v && N.file) N.veutRing(); // on ne peut pas être aux deux
     send({ dv: v ? 1 : null });
   };
   // ce que le meneur compte de son côté

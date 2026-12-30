@@ -1,4 +1,4 @@
-/* Vagues de bots dans l'arène du camp, à quatre au plus. Rien que les règles, tenues par le meneur du groupe (ou par le joueur
+/* Vagues de bots, à quatre au plus, sur leurs propres maps (maps-vagues.js). Rien que les règles, tenues par le meneur du groupe (ou par le joueur
    seul) ; net.js les partage, game.js fait naître les bots et place les joueurs.
    Qui tombe regarde ses amis jusqu'à la vague suivante. C'est perdu si tout le monde est à terre. */
 export const VAG = {
@@ -7,6 +7,7 @@ export const VAG = {
   part: [0.5, 0.7, 0.85, 1], // à un, deux, trois et quatre joueurs
   place: [3, 5, 6, 8], // bots debout en même temps ; les autres entrent quand il s'en libère
   max: 4,
+  cartes: 3,
   entree: 10, // secondes pour rejoindre avant la première vague
   pause: 15,
   limite: 240, // une vague plus longue est perdue
@@ -17,20 +18,21 @@ export const VIDE = 0,
   PAUSE = 1,
   COMBAT = 2,
   FIN = 3;
-// r : numéro de la partie, v : vague, j : joueurs, s : leurs éliminations, m : ceux à terre, k : bots éliminés sur tot
-export const neuf = (r = 0) => ({ ph: VIDE, r, v: 0, left: 0, j: [], s: [], m: [], k: 0, tot: 0, w: 0 });
+// r : numéro de la partie, v : vague, j : joueurs, s : leurs éliminations, m : ceux à terre, k : bots éliminés sur tot, c : map
+export const neuf = (r = 0) => ({ ph: VIDE, r, v: 0, left: 0, j: [], s: [], m: [], k: 0, tot: 0, w: 0, c: 0 });
 const rang = (n) => Math.max(1, Math.min(VAG.max, n)) - 1,
   va = (D, ph, left) => Object.assign(D, { ph, left });
 export const total = (v, n) => Math.round(VAG.bots[v - 1] * VAG.part[rang(n)]),
   places = (n) => VAG.place[rang(n)],
   reste = (D) => Math.max(0, D.tot - D.k),
   debout = (D, id) => D.j.includes(id) && !D.m.includes(id);
-// un pas de temps ; veut : ceux qui jouent ou veulent jouer. Rend vrai si l'état a changé.
-export function pas(D, dt, veut) {
+// un pas de temps ; veut : ceux qui jouent ou veulent jouer ; carte : celle choisie, ou -1 pour en changer à chaque partie.
+// Rend vrai si l'état a changé.
+export function pas(D, dt, veut, carte = -1) {
   let change = false;
   if (D.ph === VIDE) {
     if (!veut.length) return false;
-    Object.assign(D, neuf(D.r + 1), { v: 1 });
+    Object.assign(D, neuf(D.r + 1), { v: 1, c: carte >= 0 ? carte : D.r % VAG.cartes });
     va(D, PAUSE, VAG.entree);
     change = true;
   }
@@ -110,5 +112,6 @@ export function decode(o) {
     k: e(o.k, 0, 99),
     tot: e(o.tot, 0, 99),
     w: e(o.w, 0, 1),
+    c: e(o.c, 0, VAG.cartes - 1),
   };
 }

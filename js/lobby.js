@@ -2,6 +2,7 @@
 // Les pseudos viennent d'autres joueurs : toujours posés avec textContent.
 import { MODES, VUES } from './net.js';
 import { MAPS, FORMATS } from './maps.js';
+import { CARTES } from './maps-vagues.js';
 import { NBOTS, NIVEAUX } from './config.js';
 const CHOIX = {
   mode: Object.entries(MODES).map(([k, m]) => [k, m.n]),
@@ -38,6 +39,7 @@ export function createLobby(N, { play, $, go, bots }) {
   L.bots = () => {
     const c = bots.get();
     for (const b of document.querySelectorAll('[data-bk]')) b.setAttribute('aria-pressed', b.dataset.v === String(c[b.dataset.bk]));
+    $('#vaguesd').textContent = CARTES[c.vg]?.d || 'Une autre map à chaque partie. Les bots entrent par les portes rouges.';
   };
   L.say = (t, bad) => {
     $('#mpmsg').textContent = t;
@@ -187,7 +189,7 @@ export function createLobby(N, { play, $, go, bots }) {
   L.boot = () => {
     $('#mprep').onclick = () => run(() => N.reprend());
     for (const box of document.querySelectorAll('[data-bots]'))
-      rangee(box, box.dataset.bots, box.dataset.bots === 'n' ? NBOTS.map((n) => [n, n || 'Aucun']) : box.dataset.bots === 'sl' ? [[1, 'Avec'], [0, 'Sans']] : NIVEAUX.map((q, i) => [i, q.n]));
+      rangee(box, box.dataset.bots, box.dataset.bots === 'n' ? NBOTS.map((n) => [n, n || 'Aucun']) : box.dataset.bots === 'sl' ? [[1, 'Avec'], [0, 'Sans']] : box.dataset.bots === 'vg' ? [[-1, 'Tour à tour'], ...CARTES.map((q, i) => [i, q.n])] : NIVEAUX.map((q, i) => [i, q.n]));
     L.bots();
     $('#pseudo').value = N.name;
     $('#pseudo').onchange = (e) => N.setName(e.target.value);

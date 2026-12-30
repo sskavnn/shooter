@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { neuf, pas, mort, tue, point, code, decode, total, places, VAG, VIDE, PAUSE, COMBAT, FIN } from '../js/vagues.js';
+import { CARTES } from '../js/maps-vagues.js';
 import { serveur, relais, navigateur } from './outils.js';
 
 const passe = (D, s, q) => { for (let t = 0; t < s; t += 0.05) pas(D, 0.05, q); }; // prettier-ignore
@@ -55,16 +56,28 @@ test('un départ ne bloque rien, un départ général arrête tout', () => {
   pas(E, 0.05, []);
   assert.deepEqual([E.ph, E.j], [VIDE, []]);
 });
+test('la map change à chaque partie, ou reste celle choisie', () => {
+  assert.equal(CARTES.length, VAG.cartes);
+  const D = neuf(),
+    vues = [];
+  for (let i = 0; i < 4; i++) {
+    pas(D, 0.05, ['a'], i === 3 ? 2 : -1);
+    vues.push(D.c);
+    pas(D, 0.05, []);
+  }
+  assert.deepEqual(vues, [0, 1, 2, 2]);
+});
 test('un état reçu est vérifié', () => {
   assert.equal(decode(null), null);
   const D = decode({ ph: 9, v: 99, j: ['a', 5, 'b', 'c', 'd'], s: [1e9, 'x'], m: ['z', 'b'], tot: -3, left: 'n' });
-  assert.deepEqual([D.ph, D.v, D.j, D.s, D.m, D.tot, D.left], [3, 5, ['a', 'b', 'c'], [999, 0, 0], ['b'], 0, 0]);
+  assert.deepEqual([D.ph, D.v, D.j, D.s, D.m, D.tot, D.left, D.c], [3, 5, ['a', 'b', 'c'], [999, 0, 0], ['b'], 0, 0, 0]);
+  assert.equal(decode({ j: [], c: 99 }).c, VAG.cartes - 1);
   const N = neuf();
   passe(N, 11, ['a', 'b']);
   assert.deepEqual(decode(code(N)), { ...N, left: code(N).left });
 });
 
-test('seul : les bots entrent peu à peu, puis la défaite rend l’arène', { timeout: 120000 }, async (t) => {
+test('seul : les bots entrent peu à peu, puis la défaite ramène au camp', { timeout: 120000 }, async (t) => {
   const site = await serveur();
   t.after(() => site.ferme());
   const { page, erreurs } = await navigateur(t, site.url, { essai: true });
@@ -79,7 +92,7 @@ test('seul : les bots entrent peu à peu, puis la défaite rend l’arène', { t
     G.press('KeyT');
     avance(0.2);
     G.release('KeyT');
-    o.push(G.vague().ph, vifs().length);
+    o.push(G.vague().ph, vifs().length, G.map.n);
     let max = 0;
     G.P.inv = 1e9;
     for (let v = 1; v <= 2; v++) {
@@ -95,11 +108,11 @@ test('seul : les bots entrent peu à peu, puis la défaite rend l’arène', { t
     avance(0.2);
     o.push(G.vague().ph, G.vague().w, G.vague().m.length);
     avance(9);
-    o.push(G.vague().ph, G.P.st !== 'dead', vifs().length > 0);
+    o.push(G.vague().ph, G.P.st !== 'dead', G.map, vifs().length > 0);
     return o;
   });
-  assert.deepEqual(r, [1, 0, 2, 0, total(1, 1), 3, 0, total(1, 1) + total(2, 1), r[8], 3, 0, 1, 0, true, true]);
-  assert.ok(r[8] >= 1 && r[8] <= places(1), 'bots debout : ' + r[8]);
+  assert.deepEqual(r, [1, 0, 'Le Fort', 2, 0, total(1, 1), 3, 0, total(1, 1) + total(2, 1), r[9], 3, 0, 1, 0, true, null, true]);
+  assert.ok(r[9] >= 1 && r[9] <= places(1), 'bots debout : ' + r[9]);
   assert.deepEqual(erreurs, []);
 });
 
@@ -139,10 +152,12 @@ test('à trois : la vague est la même pour tous, qui tombe revient à la suivan
   await A.keyboard.press('KeyT');
   await tous(() => G.NET.M.va.ph === 2 && G.NET.M.va.j.length === 2);
   const n = total(1, 2);
-  await C.waitForFunction(() => G.P.p.z < 14.8); // le tiers est mis dehors
+  // les deux joueurs sont sur la map des vagues et se voient ; le tiers reste au camp, sans eux ni leurs bots
+  await tous(() => G.map?.n === 'Le Fort' && G.bots.filter((b) => !b.npc).length === 1, null, [A, B]);
+  await C.waitForFunction(() => !G.map && !G.bots.length);
   // personne ne meurt par surprise pendant le test
   for (const p of [A, B]) await p.evaluate(() => (G.P.inv = 1e9));
-  await tous((n) => G.bots.filter((b) => b.npc && b.alive).length === n && G.NET.M.va.tot === n, n);
+  await tous((n) => G.bots.filter((b) => b.npc && b.alive).length === n && G.NET.M.va.tot === n, n, [A, B]);
 
   // l'ami tombe : il regarde le chef et ne revient pas tant que la vague dure
   await B.evaluate(() => { G.P.inv = 0; G.hurt(999, null, null, 'body'); }); // prettier-ignore
@@ -156,7 +171,7 @@ test('à trois : la vague est la même pour tous, qui tombe revient à la suivan
   await C.waitForTimeout(300);
   await C.keyboard.press('KeyT');
   await tous((id) => G.NET.M.va.j.includes(id) && G.NET.M.va.m.includes(id), c);
-  await C.waitForFunction(() => G.P.st === 'dead');
+  await C.waitForFunction(() => G.P.st === 'dead' && G.map?.n === 'Le Fort');
 
   // le chef nettoie la vague ; tout le monde revient, et ses points sont comptés partout
   const nettoie = (p) => p.evaluate(() => { for (const b of G.bots) if (b.npc && b.alive) G.hitNpc(b, { melee: true, dos: true, dmg: 200, d: G.cam.position.clone().set(0, 0, 1), wp: { one: true }, wid: 'pistolet', from: G.P }, 'body', b.m.b.chest.position.clone()); }); // prettier-ignore
@@ -172,10 +187,42 @@ test('à trois : la vague est la même pour tous, qui tombe revient à la suivan
   for (let i = 0; i < 100 && (await B.evaluate(() => G.NET.M.va.ph)) === 2; i++) (await nettoie(B), await nettoie(C), await B.waitForTimeout(250));
   await tous(() => G.NET.M.va.ph === 1 && G.NET.M.va.v === 3, null, [B, C]);
 
-  // tout le monde tombe : perdu, puis chacun revient et l'arène redevient libre
+  // tout le monde tombe : perdu, puis chacun revient au camp
   await tous(() => G.NET.M.va.ph === 2, null, [B, C]);
   for (const p of [B, C]) await p.evaluate(() => { G.P.inv = 0; G.hurt(999, null, null, 'body'); }); // prettier-ignore
   await tous(() => G.NET.M.va.ph === 3 && !G.NET.M.va.w, null, [B, C]);
-  await tous(() => G.NET.M.va.ph === 0 && G.P.st !== 'dead' && !G.NET.vague, null, [B, C]);
+  await tous(() => G.NET.M.va.ph === 0 && G.P.st !== 'dead' && !G.NET.vague && !G.map, null, [B, C]);
   for (const j of J) assert.deepEqual(j.erreurs, []);
+});
+
+test('chaque map : les bots atteignent tout, départs et hauteurs compris', { timeout: 120000 }, async (t) => {
+  const site = await serveur();
+  t.after(() => site.ferme());
+  const { page, erreurs } = await navigateur(t, site.url, { essai: true });
+  const r = await page.evaluate((n) => {
+    const o = [];
+    G.play();
+    G.setBots({ n: 0 });
+    for (let c = 0; c < n; c++) {
+      G.terrainV(null);
+      G.terrainV(c);
+      const N = G.CERV.plan(),
+        m = G.map,
+        pres = (x, y, z) => N.reduce((b, n, i) => { const d = Math.hypot(n.x - x, n.z - z) + 3 * Math.abs(n.y - y); return d < b[1] ? [i, d] : b; }, [0, 1e9])[0]; // prettier-ignore
+      for (const n of new Set(m.portes.map((q) => q.n))) {
+        const q = m.portes.find((p) => p.n === n),
+          { D } = G.CERV.dijkstra(pres(q.x, q.y, q.z), { max: 90, gout: 1 });
+        for (const [x, y, z] of m.departs) {
+          const d = Math.hypot(x - q.x, z - q.z);
+          if (d < 18 || D[pres(x, y, z)] > 12) o.push([m.n, n, x, z, d]);
+        }
+        // un poste hors d'atteinte serait une planque
+        const loin = N.filter((_, i) => D[i] > 1e8);
+        if (loin.length) o.push([m.n, n, loin.length, loin.slice(0, 5).map((p) => [p.x, p.y, p.z])]);
+      }
+    }
+    return o;
+  }, CARTES.length);
+  assert.deepEqual(r, []);
+  assert.deepEqual(erreurs, []);
 });

@@ -35,6 +35,7 @@ import {
 } from './level.js';
 import { RING } from './ring.js';
 import * as VG from './vagues.js';
+import { CARTES, carte } from './maps-vagues.js';
 import { MAPS, FORMATS, buildMap } from './maps.js';
 import {
   makeMan,
@@ -780,6 +781,7 @@ function startAt(z) {
   if (z === 'hub' && !started) return play();
   if (NET.on || !window.ready) return;
   leaveVisit();
+  quitteVague();
   if (P.st === 'dead') respawn();
   if (z === 'hub') tp(ACCUEIL);
   else if (z === 'parcours') {
@@ -787,8 +789,9 @@ function startAt(z) {
     tp(COURSE[0].at);
   } else if (z === 'atelier') {
     tp([32.4, 0, -18, -Math.PI / 2]);
-  } else if (z === 'arene') {
+  } else if (z === 'arene' || z === 'vagues') {
     tp([0, 0, 16.2, Math.PI]);
+    VQ.veut = z === 'vagues';
   } else tp([14.2, 0, 0, -Math.PI / 2]);
   pitch = 0;
   play();
@@ -812,6 +815,7 @@ function leaveVisit() {
 }
 function visitMap(i) {
   if (NET.on || !window.ready) return;
+  quitteVague();
   if (P.st === 'dead') respawn();
   visit = { i, k: 0 };
   world(buildMap(i, vf));
@@ -3643,7 +3647,7 @@ function respawn() {
   }
   const z = zoneAt(P.p).id;
   Ph.unrag(pm);
-  const at = z === 'arene' ? [0, 0, 16.2, Math.PI] : z === 'atelier' ? [32.4, 0, -18, -Math.PI / 2] : ACCUEIL;
+  const at = VQ.map ? departV() : z === 'arene' ? [0, 0, 16.2, Math.PI] : z === 'atelier' ? [32.4, 0, -18, -Math.PI / 2] : ACCUEIL;
   tp(at);
   P.hp = 100;
   P.inv = 1.5;
@@ -4152,6 +4156,7 @@ const MUET = new Proxy({}, { get: () => () => {} }), // ses bruits passent par m
 arena.n = NBOTS.includes(arena.n) && arena.n ? arena.n : 3;
 arena.dif = NIVEAUX[arena.dif] ? arena.dif : 1;
 arena.sl = arena.sl === 0 ? 0 : 1;
+arena.vg = CARTES[arena.vg] ? arena.vg : -1; // map des vagues ; -1 : elle change à chaque partie
 arena.k = arena.lost = 0;
 // le temps de `f`, le bot est le joueur
 function incarne(b, f) {
@@ -4391,11 +4396,11 @@ const proies = () => {
   const L = [],
     D = vagD(),
     joue = (id) => !D?.ph || (D.ph === VG.COMBAT && VG.debout(D, id));
-  if (joue(monId()) && P.st !== 'dead' && P.inv <= 0 && zoneAt(P.p).id === 'arene') L.push({ id: monId(), p: P.p, v: P.v, h: P.h, st: P.st, g: P.g, yaw, pitch, bt: P.bt, fireT: P.fireT || 0, sil: wpn().sil, rel: P.rel, hp: P.hp, m: pm, crouch: P.crouch }); // prettier-ignore
-  for (const b of bots) if (b.net && !b.npc && b.alive && b.s && !b.away && joue(b.id) && zoneAt(b.p).id === 'arene') L.push({ id: b.id, p: b.p, v: b.v, h: b.h, st: b.st, g: b.g, yaw: b.yaw, pitch: b.pitch, bt: b.bt, fireT: b.boltT < 0.3 ? 0.3 - b.boltT : 0, rel: b.s.reload || 0, hp: b.hp, m: b.m, crouch: b.h < 1.4 }); // prettier-ignore
+  if (joue(monId()) && P.st !== 'dead' && P.inv <= 0 && (VQ.map || zoneAt(P.p).id === 'arene')) L.push({ id: monId(), p: P.p, v: P.v, h: P.h, st: P.st, g: P.g, yaw, pitch, bt: P.bt, fireT: P.fireT || 0, sil: wpn().sil, rel: P.rel, hp: P.hp, m: pm, crouch: P.crouch }); // prettier-ignore
+  for (const b of bots) if (b.net && !b.npc && b.alive && b.s && !b.away && joue(b.id) && (VQ.map || zoneAt(b.p).id === 'arene')) L.push({ id: b.id, p: b.p, v: b.v, h: b.h, st: b.st, g: b.g, yaw: b.yaw, pitch: b.pitch, bt: b.bt, fireT: b.boltT < 0.3 ? 0.3 - b.boltT : 0, rel: b.s.reload || 0, hp: b.hp, m: b.m, crouch: b.h < 1.4 }); // prettier-ignore
   return L;
 };
-const CERV = createCerveaux({ incarne, ray, los, free, groundAt, wallAt, bots, proies, ARENE, B, BARS, ANGLES, WEAPONS, R, temps: () => now, niveau: nivBots, ralenti: () => arena.sl, C }); // prettier-ignore
+const CERV = createCerveaux({ incarne, ray, los, free, groundAt, wallAt, bots, proies, ARENE, B, BARS, ANGLES, WEAPONS, R, temps: () => now, niveau: nivBots, ralenti: () => arena.sl, C, terrain: () => VQ.map, vague: () => vagD()?.v || 9 }); // prettier-ignore
 /* Nombre et difficulté : en groupe, ceux du chef ; seul, les miens. Les bots n'existent que s'il y a quelqu'un dans l'arène. */
 const enGroupe = () => NET.on && !NET.srv && NET.ready;
 function peuple(dt) {
@@ -4423,10 +4428,11 @@ function slBots(v, dit) {
 }
 /* ---------- vagues de bots ----------
    Les règles sont dans vagues.js. En groupe, le meneur les tient (NET.M.va) ; seul, c'est VQ.D. Celui qui fait jouer les bots
-   (NET.bots.moi) les fait entrer et compte les morts : VQ.n = [partie, vague, bots éliminés]. */
-const VQ = { D: VG.neuf(), veut: false, n: [0, 0, 0], t: 0, vu: '' };
+   (NET.bots.moi) les fait entrer et compte les morts : VQ.n = [partie, vague, bots éliminés].
+   VQ.map : la map des vagues où je suis. Les autres membres du groupe restent au camp. */
+const VQ = { D: VG.neuf(), veut: false, n: [0, 0, 0], t: 0, vu: '', map: null };
 function vagD() {
-  return NET.on ? (NET.ready && NET.M.ph === 'hub' && NET.M.va) || null : map || visit ? null : VQ.D;
+  return NET.on ? (NET.ready && NET.M.ph === 'hub' && NET.M.va) || null : (map && map !== VQ.map) || visit ? null : VQ.D;
 }
 // je suis dans la partie en cours (à cette étape, si on la donne)
 const enVague = (ph) => {
@@ -4436,6 +4442,36 @@ const enVague = (ph) => {
 function nivBots() {
   const D = vagD();
   return NIVEAUX[D?.ph ? VG.VAG.dif[Math.max(1, D.v) - 1] : arena.dif];
+}
+// ma place de départ : une par joueur, dans l'ordre d'arrivée
+const departV = () => VQ.map.departs[Math.max(0, vagD()?.j.indexOf(monId()) ?? 0) % VQ.map.departs.length];
+// passage du camp à la map des vagues, et retour
+function terrainVague(m) {
+  if (VQ.map && map !== VQ.map) VQ.map = null; // un match a déjà changé de terrain
+  if (m === VQ.map || (map && !VQ.map)) return;
+  VQ.map = m;
+  world(m);
+  P.inCov = false;
+  if (m) {
+    tp(departV());
+    toast(m.n, m.d);
+  } else {
+    P.out = false;
+    if (P.st === 'dead') respawn();
+    tp([0, 0, 16.2, Math.PI]);
+    P.hp = 100;
+    P.inv = 1.5;
+  }
+  pose(0);
+}
+// parti ailleurs par le menu ou dans un groupe
+function quitteVague() {
+  VQ.veut = false;
+  VQ.D = VG.neuf(VQ.D.r);
+  if (!VQ.map) return;
+  if (map === VQ.map) world(null);
+  VQ.map = null;
+  P.out = false;
 }
 function veutVague() {
   const D = vagD(),
@@ -4474,10 +4510,10 @@ function peupleVague(D, dt) {
 // ce que chaque changement d'étape fait chez moi
 function vagues(dt) {
   if (!NET.on) {
-    if (map || visit || !started) {
+    if ((map && map !== VQ.map) || visit || !started) {
       if (VQ.D.ph) VQ.D = VG.neuf(VQ.D.r);
       VQ.veut = false;
-    } else VG.pas(VQ.D, dt, VQ.veut ? ['moi'] : []);
+    } else VG.pas(VQ.D, dt, VQ.veut ? ['moi'] : [], arena.vg);
   } else {
     VQ.veut = false;
     if (VQ.D.ph) VQ.D = VG.neuf(VQ.D.r);
@@ -4486,6 +4522,8 @@ function vagues(dt) {
   if (!D || D.ph === VG.FIN) NET.on ? NET.veutVague(false) : (VQ.veut = false);
   const moi = !!D?.ph && D.j.includes(monId()),
     cle = D?.ph ? D.r + ':' + D.v + ':' + D.ph : '';
+  terrainVague(moi ? carte(D.c) : null);
+  if (VQ.map && hit.has('KeyT') && D.ph !== VG.FIN) veutVague();
   if (cle !== VQ.vu) {
     const avant = VQ.vu;
     VQ.vu = cle;
@@ -4504,7 +4542,7 @@ function vagues(dt) {
     } else if (moi && D.ph === VG.FIN) {
       toast(D.w ? 'Vagues réussies' : D.m.length < D.j.length ? 'Temps écoulé' : 'Perdu à la vague ' + D.v, D.j.length < 2 ? D.s[0] + (D.s[0] > 1 ? ' éliminations' : ' élimination') : D.j.map((id, i) => [D.s[i], id === monId() ? 'toi' : NET.nom(id)]).sort((a, b) => b[0] - a[0]).map(([n, q]) => q + ' ' + n).join(' · ')); // prettier-ignore
       D.w ? S.win() : S.fail();
-    } else if (!moi && D?.ph === VG.PAUSE && D.v === 1 && !avant) feed(NET.nom(D.j[0]) + ' lance les vagues, ' + say('{KeyT}') + ' dans l’arène pour jouer');
+    } else if (!moi && D?.ph === VG.PAUSE && D.v === 1 && !avant) feed(NET.nom(D.j[0]) + ' lance les vagues, ' + say('{KeyT}') + ' dans l’arène pour venir');
   }
   if (!moi) return;
   if (P.st === 'dead') {
@@ -4515,7 +4553,6 @@ function vagues(dt) {
     } else if (D.ph === VG.FIN && P.out) P.out = false;
   } else if (D.ph === VG.COMBAT && D.m.includes(monId())) {
     // arrivé en pleine vague : je regarde jusqu'à la prochaine
-    P.p.z = Math.max(P.p.z, ARENE.z1 + 1);
     Ph.unrag(pm);
     P.st = 'dead';
     P.out = true;
@@ -4523,25 +4560,10 @@ function vagues(dt) {
     toast('Vague en cours', 'Tu entres à la prochaine');
   }
 }
-// pendant une partie, la porte de l'arène est fermée : les joueurs dedans, les autres dehors
-function bordArene() {
-  const D = vagD();
-  if (!D?.ph || D.ph === VG.FIN || (D.ph === VG.PAUSE && D.v < 2)) return;
-  const p = P.p,
-    moi = D.j.includes(monId()),
-    dans = p.z > ARENE.z1 - 0.3 && p.z < ARENE.z2 && Math.abs(p.x) < ARENE.hx;
-  if (moi) {
-    if (Math.abs(p.x) > ARENE.hx + 1 || p.z < ARENE.z1 - 2) return void tp([0, 0, 16.2, Math.PI]); // il était ailleurs
-    if (p.z < ARENE.z1 + 0.34) ((p.z = ARENE.z1 + 0.34), (P.v.z = Math.max(0, P.v.z)));
-  } else if (dans) {
-    if (p.z > ARENE.z1 + 0.6) (tp([0, 0, 12.2, 0]), toast('Vague en cours', 'Touche ' + X.key('KeyT') + ' à la porte pour jouer la prochaine'));
-    else ((p.z = ARENE.z1 - 0.3), (P.v.z = Math.min(0, P.v.z)));
-  }
-}
 // haut de l'écran : [grand, petit, consigne], ou rien
 function vagHud() {
   const D = vagD();
-  if (zone !== 'arene' || !D?.ph) return null;
+  if ((zone !== 'arene' && !VQ.map) || !D?.ph) return null;
   const n = VG.VAG.bots.length,
     r = VG.reste(D),
     T = sayK(D.j.includes(monId()) ? '{KeyT} quitter les vagues' : '{KeyT} rejoindre les vagues'),
@@ -4561,7 +4583,7 @@ function setBots(o) {
   }
   const n = arena.n;
   Object.assign(arena, o);
-  store.set('bots', { n: arena.n, dif: arena.dif, sl: arena.sl });
+  store.set('bots', { n: arena.n, dif: arena.dif, sl: arena.sl, vg: arena.vg });
   if (o.sl != null) slBots(o.sl, started && zone === 'arene');
   if (o.n != null || o.dif != null) arena.k = arena.lost = 0;
   if (o.dif != null) for (const b of bots) if (b.npc) CERV.reveil(b);
@@ -5530,13 +5552,12 @@ export function tick(dt) {
       yaw += wrap(P.killY - yaw) * k;
       pitch += (0 - pitch) * k;
     }
-    if (map && !visit) {
+    if (map && !visit && !VQ.map) {
       if (NET.mayRespawn(P.t)) netSpawn();
     } else if (P.t > 2.4 && !NET.enDuel && !enVague(VG.COMBAT)) respawn();
   } else {
     player(dt, pd);
     bordRing();
-    bordArene();
     unstick(dt);
     if (panes.length) crashGlass(P, P.h, true);
     const w = wpn();
@@ -5590,7 +5611,7 @@ export function tick(dt) {
     if (visit) {
       if (P.p.y < -5) visitSpot();
     } else if (map) {
-      if (P.p.y < -5) tp(NET.spawnAt());
+      if (P.p.y < -5) tp(VQ.map ? departV() : NET.spawnAt());
     } else if (P.p.y < -5) tp(ACCUEIL);
   }
   track(P.st === 'dead' ? 'move' : stName(), dt);
@@ -5823,7 +5844,7 @@ function hud(dt) {
   if (resT <= 0) $('#res').classList.remove('v');
   const z = ZONES.find((q) => q.id === zone);
   if (!map) put('#zone b', z ? z.name : 'Hub');
-  else if (visit) put('#zone b', map.n);
+  else if (visit || VQ.map) put('#zone b', map.n);
   const lz = map && P.st !== 'dead' && map.zones.find((a) => P.p.x > a[1] && P.p.x < a[2] && P.p.z > a[3] && P.p.z < a[4] && P.p.y >= a[5] - 0.05); // prettier-ignore
   if (!map || P.g || !lz) put('#zone em', lz ? lz[0] : '');
   let time = '',
@@ -5845,11 +5866,11 @@ function hud(dt) {
   if (NET.on) {
     const q = NET.hud();
     if (q.zone != null) put('#zone b', q.zone);
-    s = [q.sub, map || q.zone != null ? '' : z ? sayK(z.prompt) : NET.ringDit()].filter(Boolean).join(' · ');
+    if (!VQ.map) s = [q.sub, map || q.zone != null ? '' : z ? sayK(z.prompt) : NET.ringDit()].filter(Boolean).join(' · ');
     if (q.zone != null || !time) top = q.top;
     HUD.say($('#rdy'), q.ok);
   } else HUD.say($('#rdy'), '');
-  if (!map) (W.ring(...NET.ecran(), !!NET.bordRing()), W.porteArene(vagD()?.ph === VG.COMBAT || (vagD()?.ph === VG.PAUSE && vagD().v > 1)));
+  if (!map) W.ring(...NET.ecran(), !!NET.bordRing());
   HUD.say($('#zone span'), s);
   HUD.top(top);
   tags();
@@ -6531,6 +6552,7 @@ const NET = createNet({
   },
   enter() {
     leaveVisit();
+    quitteVague();
     if (!X.vraie()) wear(); // fin des essais
     pm.fins = STASH.fins();
     metLame();
@@ -6780,7 +6802,7 @@ const filmIn = () => {
       hudS['#clock'] = null;
     },
   });
-LOB = createLobby(NET, { play, $, bots: { get: () => (NET.on ? { n: NET.M.cfg.nb, dif: NET.M.cfg.dif, sl: NET.M.cfg.sl } : arena), set: setBots }, go: (s) => MENU.go(s), lockOff: () => document.exitPointerLock?.() });
+LOB = createLobby(NET, { play, $, bots: { get: () => (NET.on ? { n: NET.M.cfg.nb, dif: NET.M.cfg.dif, sl: NET.M.cfg.sl, vg: NET.M.cfg.vg } : arena), set: setBots }, go: (s) => MENU.go(s), lockOff: () => document.exitPointerLock?.() });
 
 // ---------- panneau de réglages ----------
 function buildPanel() {
@@ -7089,6 +7111,8 @@ if (TEST)
       neufBot,
       naitre,
       vague: vagD,
+      carte,
+      terrainV: (i) => terrainVague(i == null ? null : carte(i)),
       joueBot,
       NIVEAUX,
       startDrill,

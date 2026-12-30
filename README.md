@@ -16,7 +16,7 @@ Mode **Mallette** : une mallette attend au centre de la carte. Il suffit de pass
 
 Au hub, le **ring 1 contre 1** occupe l'attente entre deux matchs : **T** fait entrer dans la file, les deux premiers s'affrontent, premier à 5. Le gagnant reste et le perdant repasse au bout de la file. Personne d'autre ne peut les toucher, ni entrer pendant le duel ; les toits autour servent de gradins. Si le groupe est prêt, le match part sans attendre la fin du duel.
 
-Dans l’arène, **T** lance les **vagues de bots**, seul ou à quatre au plus. Cinq vagues, de plus en plus nombreuses et difficiles, avec 15 s de pause entre deux. Un joueur à terre regarde les autres et revient à la vague suivante ; si tout le monde tombe, c’est perdu. Les règles et les réglages sont dans `js/vagues.js` (`VAG`).
+Dans l’arène, **T** lance les **vagues de bots**, seul ou à quatre au plus ; on y entre aussi depuis le menu. Elles ont leurs trois cartes : *Le Fort* (une plateforme attaquée des quatre coins), *Les Trois Lignes* (on recule de ligne en ligne) et *La Boucle* (un anneau de toits). La carte change à chaque partie, ou se choisit dans les réglages. Les bots entrent par les portes rouges, dont certaines n’ouvrent qu’à partir d’une vague donnée ; ceux du groupe qui ne jouent pas restent au camp. Cinq vagues, de plus en plus nombreuses et difficiles, avec 15 s de pause entre deux. Un joueur à terre regarde les autres et revient à la vague suivante ; si tout le monde tombe, c’est perdu. Les règles et les réglages sont dans `js/vagues.js` (`VAG`), les cartes dans `js/maps-vagues.js`. Après un changement de carte, `node outils/figures.mjs` réapprend leurs figures aux bots (quelques minutes).
 
 Touches, viseur, tenue et direction du shootdodge se règlent dans **Options**.
 
