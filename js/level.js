@@ -29,6 +29,15 @@ export const COL = {
   toitB: '#a6e6d3',
   toitC: '#ffb3c1',
   kiosque: '#bfe6fb',
+  // hub : une couleur par lieu
+  gParcours: '#17a9c9',
+  gStand: '#1f7fe0',
+  gArene: '#4fae1e',
+  gAtelier: '#e8a400',
+  place: '#f4fbff',
+  ring: '#0f5fae',
+  haie: '#74c52f',
+  bois: '#e9c48f',
 };
 
 // --- sol et enceinte
@@ -100,31 +109,60 @@ export const FACADES = []; // immeubles à fenêtres : décor seul, sans collisi
 const immeuble = (x1, x2, z1, z2, y, c) => FACADES.push(bx(x1, x2, z1, z2, 0, y, 'roof', { c }));
 const potence = (x, z, y) => bx(x - 0.2, x + 0.2, z - 0.2, z + 0.2, 0, y, 'high');
 
-// --- hub : une place, quatre pavillons, un kiosque à deux étages au centre
+// --- hub : le ring 1 contre 1 au centre, quatre pavillons autour, une porte de couleur vers chaque lieu
+export const ACCUEIL = [0, 0, 10.4, 0]; // on arrive par le sud, face au ring
+export const DECO = [], // peinture au sol : dessinée, sans collision
+  PORTES = []; // les panneaux des portes, et ECRAN celui du ring
+const peint = (x1, x2, z1, z2, c, y2 = 0.03) => DECO.push({ x1, x2, z1, z2, y1: 0, y2, t: 'plat', c }),
+  bac = (x1, x2, z1, z2, h) => {
+    bx(x1, x2, z1, z2, 0, h - 0.25, 'low', { c: 'mur' });
+    bx(x1 + 0.08, x2 - 0.08, z1 + 0.08, z2 - 0.08, h - 0.25, h, 'low', { c: 'haie' });
+  },
+  porte = (ax, at, c, sens, n, sub) => {
+    for (const [u, v, y1, y2] of [[-4.4, -3.7, 0, 3.7], [3.7, 4.4, 0, 3.7], [-4.4, 4.4, 3.7, 5.3]]) bx(...(ax === 'x' ? [at - 0.35, at + 0.35, u, v] : [u, v, at - 0.35, at + 0.35]), y1, y2, 'high', { c }); // prettier-ignore
+    PORTES.push({ ax, at: at + sens * 0.37, sens, n, sub });
+  };
+porte('x', -12.6, 'gParcours', 1, 'Parcours', 'Dix étapes, par les toits');
+porte('x', 12.3, 'gStand', -1, 'Stand de tir', 'Cibles à 10, 20, 35 et 50 m');
+porte('z', 13.7, 'gArene', -1, 'Arène', 'Trois hauteurs, bots');
+porte('z', -12.8, 'gAtelier', 1, 'Atelier', 'Un module par mouvement');
+peint(-12, 12, -12.4, 13.3, 'place', 0.02);
+peint(-12.2, -6.1, -0.8, 0.8, 'gParcours');
+peint(6.1, 11.9, -0.8, 0.8, 'gStand');
+peint(-0.8, 0.8, 6.1, 13.3, 'gArene');
+peint(-0.8, 0.8, -12.4, -6.1, 'gAtelier');
+// ring : le même des deux côtés, par demi-tour ; le bloc du centre cache les deux départs l'un à l'autre
+peint(-5.6, 5.6, -5.6, 5.6, 'ring', 0.04);
+for (const [x1, x2, z1, z2] of [[-5.6, 5.6, -5.6, -5.4], [-5.6, 5.6, 5.4, 5.6], [-5.6, -5.4, -5.4, 5.4], [5.4, 5.6, -5.4, 5.4], [-5.4, 5.4, -0.08, 0.08]]) peint(x1, x2, z1, z2, 'dalle', 0.05); // prettier-ignore
+peint(-0.8, 0.8, 3.6, 5.2, 'gArene', 0.05);
+peint(-0.8, 0.8, -5.2, -3.6, 'gAtelier', 0.05);
+bx(-0.8, 0.8, -0.5, 0.5, 0, 2.4, 'high', { c: 'mur' });
+for (const s of [-1, 1]) {
+  const m = (x1, x2, z1, z2, h, t, o) => (s > 0 ? bx(x1, x2, z1, z2, 0, h, t, o) : bx(-x2, -x1, -z2, -z1, 0, h, t, o));
+  m(5.6, 5.9, -5.9, 5.9, 1.1, 'low', { c: 'mur' });
+  m(1.6, 5.6, 5.6, 5.9, 1.1, 'low', { c: 'mur' });
+  m(-5.6, -1.6, 5.6, 5.9, 1.1, 'low', { c: 'mur' });
+  m(2.6, 3.8, 1.4, 2.6, 2.4, 'high', { c: 'mur' });
+  m(-3.8, -1.8, 2.4, 3, 1.1, 'low');
+}
+// l'écran du score, au-dessus de l'entrée nord
+potence(-4.4, -7.2, 4.8);
+potence(4.4, -7.2, 4.8);
+bx(-4.8, 4.8, -7.4, -7, 4.8, 7.2, 'high', { c: 'ring' });
+export const ECRAN = { z: [-6.98, -7.42], y: 6, w: 9.2, h: 2.1 };
+// pavillons : bancs à l'ombre, gradins sur le toit
 for (const sx of [-1, 1])
   for (const sz of [-1, 1]) {
     const X = (p, q) => (sx > 0 ? [p, q] : [-q, -p]),
-      Z = (p, q) => (sz > 0 ? [p, q] : [-q, -p]),
-      c = sx * sz > 0 ? 'toitA' : 'toitB';
-    dalle(...X(6, 12), ...Z(6, 12), 3, c);
-    // deux murs pleins en angle vers la place, le reste ouvert
-    bx(...X(6, 6.4), ...Z(6, 8.6), 0, 2.7, 'block', { c: 'mur' });
-    bx(...X(6.4, 8.6), ...Z(6, 6.4), 0, 2.7, 'block', { c: 'mur' });
-    bx(...X(11.6, 12), ...Z(6, 6.4), 0, 2.7, 'block', { c: 'mur' });
-    bx(...X(6, 6.4), ...Z(11.6, 12), 0, 2.7, 'block', { c: 'mur' });
-    bx(...X(11.6, 12), ...Z(11.6, 12), 0, 2.7, 'block', { c: 'mur' });
-    bx(...X(8.8, 11), ...Z(11.5, 11.9), 3, 4.1, 'low');
+      Z = (p, q) => (sz > 0 ? [p, q] : [-q, -p]);
+    dalle(...X(6, 12), ...Z(6, 12), 3, sx * sz > 0 ? 'toitA' : 'toitB');
+    for (const [a, b] of [[6, 6], [11.6, 6], [6, 11.6], [11.6, 11.6]]) bx(...X(a, a + 0.4), ...Z(b, b + 0.4), 0, 2.7, 'block', { c: 'mur' }); // prettier-ignore
+    bx(...X(6.4, 9.6), ...Z(6.5, 7.1), 0, 0.45, 'low', { c: 'bois' });
+    bx(...X(9, 11.8), ...Z(9, 11.8), 3, 3.45, 'low', { c: 'bois' });
+    bx(...X(10.2, 11.8), ...Z(10.2, 11.8), 3.45, 3.9, 'low', { c: 'bois' });
+    bac(...X(8, 11.2), ...Z(11, 11.8), 1);
   }
-bx(-0.9, 0.9, -0.9, 0.9, 0, 6, 'high', { c: 'kiosque' });
-dalle(-3, 3, -3, 3, 3);
-dalle(-1.9, 1.9, -1.9, 1.9, 6);
-for (const [x, z] of [[-2.8, -2.8], [2.8, -2.8], [-2.8, 2.8], [2.8, 2.8]]) bx(x - 0.2, x + 0.2, z - 0.2, z + 0.2, 0, 2.7, 'high'); // prettier-ignore
-for (let i = 0; i < 9; i++) bx(3 + i * 0.42, 3 + (i + 1) * 0.42, 0.9, 3, 0, 3 - (i + 1) * 0.31, 'stair');
-// portique de la porte nord : barre orange entre les deux pavillons
-potence(0, -11, 6.1);
-potence(0, -7, 6.1);
-dalle(-6, -3.8, -10.4, -7.6, 3); // plongeoirs : on saute de là vers la barre
-dalle(3.8, 6, -10.4, -7.6, 3);
+for (let i = 0; i < 9; i++) bx(-12 - (i + 1) * 0.42, -12 - i * 0.42, 9.6, 11.4, 0, 3 - (i + 1) * 0.31, 'stair');
 
 // --- parcours : la rue des murets, puis une boucle sur les toits, retour par la porte nord
 immeuble(-35, -14, -8, -4, 3.4, 'toitB');
@@ -276,7 +314,6 @@ const BLIM = { x1: -53.6, x2: 77.6, z1: -51.6, z2: SUD - 0.4 };
 export const LIM = { ...BLIM };
 // barres où se balancer : axe 'x' ou 'z', milieu (x, z), hauteur y, demi-longueur h
 export const BARS0 = [
-  { ax: 'z', x: 0, z: -9, y: 5.8, h: 1.85 }, // hub, porte nord
   { ax: 'z', x: -33, z: -26, y: 5.9, h: 2.25 }, // parcours
   { ax: 'x', x: 56, z: -22.6, y: 2.95, h: 1.95 }, // atelier
   { ax: 'z', x: ARENE.x(9.2), z: ARENE.z(33 - 7.15), y: 6.1, h: 1.6 }, // arène

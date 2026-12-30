@@ -1,7 +1,7 @@
 // Décor : boîtes fusionnées par matière, quadrillage au mètre, panneaux, ciel, cibles.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ANG0, AO, ARENE, B, BARS0, COL, FACADES } from './level.js';
+import { ANG0, AO, ARENE, B, BARS0, COL, DECO, ECRAN, FACADES, PORTES } from './level.js';
 // ---- Frutiger Aero ----
 // carreaux de verre laqué : joints clairs, grain à peine visible
 const grid = (() => {
@@ -438,6 +438,7 @@ function fenetres(parent, L) {
 }
 export function build(scene, base) {
   blocks(base, [...B, ...grass(B)]);
+  blocks(base, DECO);
   ivy(base, B);
   if (BARS0.length) tubes(base, BARS0);
   coins(base, ANG0);
@@ -629,14 +630,13 @@ export function build(scene, base) {
   };
   const A = '#1f7fe0',
     T = '#17a9c9';
-  put(sign('PARCOURS', { w: 5, h: 1.3 }), -8.6, 0.02, 0, Math.PI / 2, true);
-  put(sign('STAND DE TIR', { w: 5, h: 1.3 }), 9.6, 0.02, -1.6, -Math.PI / 2, true);
-  put(sign('ARRIVÉE', { w: 5, h: 1.3 }), 0, 0.02, -13.4, 0, true);
+  put(sign('ARRIVÉE', { w: 5, h: 1.3 }), 0, 0.02, -15.2, 0, true);
   put(sign('ATELIER', { w: 5, h: 1.3 }), 31.4, 0.02, -15.6, -Math.PI / 2, true);
-  put(sign('ARÈNE', { w: 5, h: 1.3 }), 0, 0.02, 10.5, Math.PI, true);
-  put(sign('Parcours', { w: 4.4, h: 1.3, bg: T, sub: 'Dix étapes, par les toits' }), -13.92, 2.4, -6, Math.PI / 2);
-  put(sign('Stand de tir', { w: 5, h: 1.5, bg: A, sub: 'Cibles à 10, 20, 35 et 50 m' }), 12.95, 2.2, -10, -Math.PI / 2);
-  put(sign('Arène', { w: 4, h: 1.2, bg: '#4fae1e', sub: 'Trois hauteurs, bots' }), ARENE.x(3) + 2.4, 3.2, 14.35, Math.PI);
+  for (const q of PORTES) {
+    const m = sign(q.n, { w: 6.4, h: 1.45, sub: q.sub, size: 170 });
+    q.ax === 'x' ? put(m, q.at, 4.5, 0, (q.sens * Math.PI) / 2) : put(m, 0, 4.5, q.at, q.sens > 0 ? 0 : Math.PI);
+  }
+  anneau(base);
   // atelier : nom de chaque module
   const at = (t, s, x, y, z, ry = 0) => put(sign(t, { w: 3, h: 0.95, bg: '#e8a400', sub: s, size: 130 }), x, y, z, ry);
   at('Speed vault', 'sprint vers le muret', 38.2, 0.03, -14.9).rotation.set(-Math.PI / 2, 0, 0);
@@ -651,6 +651,61 @@ export function build(scene, base) {
   line.rotation.x = -Math.PI / 2;
   line.position.set(16.2, 0.015, 0);
   base.add(line);
+}
+/* Le ring : un écran de score, lu des deux côtés, et quatre voiles de lumière tant qu'un duel est en cours. */
+let ecr = null,
+  voile = null;
+function anneau(parent) {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = Math.round((1024 * ECRAN.h) / ECRAN.w);
+  const t = new THREE.CanvasTexture(c),
+    g = new THREE.PlaneGeometry(ECRAN.w, ECRAN.h),
+    m = new THREE.MeshBasicMaterial({ map: t, transparent: true, toneMapped: false });
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  ECRAN.z.forEach((z, i) => {
+    const q = new THREE.Mesh(g, m);
+    q.position.set(0, ECRAN.y, z);
+    q.rotation.y = i * Math.PI;
+    parent.add(q);
+  });
+  ecr = { c, t, k: '' };
+  const h = 3.2,
+    L = [0, 1, 2, 3].map((i) => new THREE.PlaneGeometry(11.5, h).translate(0, h / 2, 5.75).rotateY((i * Math.PI) / 2));
+  voile = new THREE.Mesh(
+    mergeGeometries(L),
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      vertexShader: 'varying float h;void main(){h=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: 'varying float h;void main(){gl_FragColor=vec4(.35,.85,1.,.42*(1.-h)+.5*smoothstep(.985,.99,h));}',
+    }),
+  );
+  voile.visible = false;
+  parent.add(voile);
+}
+// titre et ligne du dessous ; redessiné seulement quand le texte change
+export function ring(titre, sous, duel) {
+  if (!ecr) return;
+  voile.visible = duel;
+  const k = titre + '|' + sous;
+  if (ecr.k === k) return;
+  ecr.k = k;
+  const { c } = ecr,
+    x = c.getContext('2d');
+  x.clearRect(0, 0, c.width, c.height);
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.fillStyle = '#ffffff';
+  for (const [s, y, max, gras] of [[titre, 0.36, 112, 800], [sous, 0.77, 50, 500]]) {
+    let p = max;
+    do x.font = `${gras} ${p}px "Istok Web", "Segoe UI", sans-serif`;
+    while (x.measureText(s).width > 970 && (p -= 4) > 16);
+    x.fillText(s, c.width / 2, c.height * y);
+  } // prettier-ignore
+  ecr.t.needsUpdate = true;
 }
 const BN = 60,
   bs = [],

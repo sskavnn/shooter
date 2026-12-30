@@ -17,6 +17,7 @@ import { readFins } from './stash.js';
 import { reelTime } from './reel.js';
 import { FINISH } from './skins.js';
 import { MAL, neuve, pas as pasMal, vol, lance, code as codeMal, decode as decodeMal } from './mallette.js';
+import * as RG from './ring.js';
 export const MODES = {
   elim: { n: 'Élimination', d: 'Une vie par manche, premier à 5', target: 5, time: 100 },
   // solo : pas d'équipe, chacun a son propre numéro de camp (0 à 9)
@@ -273,6 +274,7 @@ export function createNet(g) {
     cv: 1,
     ab: {},
     mal: null, // la mallette, en mode Mallette
+    du: null, // le ring du hub
     att: 0, // match en pause : secondes d'attente qui restent
     cfg: { ...CFG, ...cfgOk({ vu: g.view(), nb: g.store.get('bots', {}).n, dif: g.store.get('bots', {}).dif, sl: g.store.get('bots', {}).sl, ...g.store.get('match', CFG) }) }, // au départ, la vue de celui qui crée le groupe
   });
@@ -422,6 +424,8 @@ export function createNet(g) {
     j0 = Infinity; // compte comme joueur une fois entré dans le hub
     N.ready = false;
     N.want = null;
+    N.file = false;
+    libere();
     clock = performance.now();
     seenRound = deadRound = 0;
     seenPh = wkey = '';
@@ -445,7 +449,7 @@ export function createNet(g) {
         g.lost('La connexion à la partie a été perdue.');
       },
     );
-    send({ n: N.name, k: jeton, qt: null, j: null, e: [], f: [], s: null, m: null, wt: null, rd: null, sk: g.skin(), gs: g.fins(), gv: g.lv() });
+    send({ n: N.name, k: jeton, qt: null, j: null, e: [], f: [], s: null, m: null, wt: null, dq: null, rd: null, sk: g.skin(), gs: g.fins(), gv: g.lv() });
     lobby.presence({ v: 3, g: code, n: N.name, k: N.M.cfg.mode, vu: N.M.cfg.vu }).catch(() => {});
     g.ui();
     return '';
@@ -567,7 +571,8 @@ export function createNet(g) {
       send({ qt: 1 }); // départ voulu : personne ne m'attend
     }
     N.on = false;
-    N.frozen = N.live = false;
+    N.frozen = N.live = N.file = false;
+    libere();
     for (const r of recs.values()) if (r.bot) g.delBot(r.bot);
     for (const b of g.bots()) g.oteBot(b);
     recs.clear();
@@ -905,7 +910,7 @@ export function createNet(g) {
     out.set(peer, o);
   };
   N.died = (by, part) => {
-    if (!N.live) return;
+    if (!N.live && !N.adv) return;
     falls.push([g.P.p.x, g.P.p.z, performance.now()]);
     if (falls.length > 4) falls.shift();
     deadRound = N.M.n;
@@ -954,7 +959,7 @@ export function createNet(g) {
   N.inspecte = () => N.on && push(ev, 10, ['i']);
   // signaler un adversaire (id) ou un endroit à son équipe ; au hub, tout le groupe le voit
   N.signale = (p, id) => push(ev, 10, ['p', r2(p.x), r2(p.y), r2(p.z), id || '']);
-  N.fight = () => N.on && N.M.ph === 'play';
+  N.fight = () => N.on && (N.M.ph === 'play' || !!N.adv);
 
   // ---------- réception ----------
   const nameOf = (id) => (id === me ? N.name : recs.get(id)?.name || 'Un joueur');
@@ -978,12 +983,13 @@ export function createNet(g) {
     g.kill({
       by: by && by !== victim ? nameOf(by) : '',
       victim: nameOf(victim),
-      foeBy: M.tm[by] !== N.team,
-      foeVictim: M.tm[victim] !== N.team,
+      foeBy: M.ph === 'hub' ? by === N.adv : M.tm[by] !== N.team,
+      foeVictim: M.ph === 'hub' ? victim === N.adv : M.tm[victim] !== N.team,
       me: by === me || victim === me,
       head,
       w: arme_(by),
     });
+    if (N.host && M.ph === 'hub' && M.du && RG.mort(M.du, victim)) lastM = 0;
     if (N.host && M.ph === 'play' && victim) {
       (M.st[victim] ||= [0, 0])[1]++;
       if (by && by !== victim && M.tm[by] !== M.tm[victim]) {
@@ -1032,6 +1038,7 @@ export function createNet(g) {
       ab: abOk(m.ab),
       att: num(m.att, 0, ATTENTE),
       mal: m.mode === 'mal' ? decodeMal(m.mal) : null,
+      du: m.ph === 'hub' ? RG.decode(m.du) : null,
       best:
         typeof m.best?.k === 'string'
           ? { k: m.best.k.slice(0, 120), s: num(m.best.s, 0, 200), x: num(m.best.x, 0, 99) | 0, hp: num(m.best.hp, 0, 100, 100), f: Object.hasOwn(BEAU, m.best.f) ? m.best.f : '', g: num(m.best.g, 0, 20) | 0, r: num(m.best.r, 0, 3600) | 0, n: num(m.best.n, 1, 99, 1) | 0, q: (Array.isArray(m.best.q) ? m.best.q : []).slice(0, MONTRE - 1).map((c) => String(c).slice(0, 120)) }
@@ -1071,6 +1078,7 @@ export function createNet(g) {
       r.ep = num(q.ep, 0, 1e6);
       r.name = clean(q.n) || 'Joueur';
       r.wt = q.wt === 0 || q.wt === 1 ? q.wt : null;
+      r.dq = !!q.dq;
       if (r.rd !== q.rd) {
         r.rd = num(q.rd, 0, 1e6);
         g.ui();
@@ -1116,7 +1124,7 @@ export function createNet(g) {
           else if (a[1] === 'p') {
             if (a.slice(2, 5).every(Number.isFinite) && (!N.live || (!N.solo() && N.M.tm[p.peer] === N.team)))
               g.signal(p.peer, r.name, { x: num(a[2], -90, 90), y: num(a[3], -20, 60), z: num(a[4], -90, 90) }, typeof a[5] === 'string' ? a[5] : '');
-          } else if (a[1] === 'h' && a[2] === me && N.fight() && (N.M.tm[p.peer] ?? -1) !== N.team) {
+          } else if (a[1] === 'h' && a[2] === me && N.fight() && (N.adv ? p.peer === N.adv : (N.M.tm[p.peer] ?? -1) !== N.team)) {
             const part = PARTS[a[4]] || 'body';
             g.damaged(num(a[3], 0, 200), part, r, { x: num(a[6], -1, 1), y: 0, z: num(a[7], -1, 1) });
           } else if (a[1] === 'd') {
@@ -1448,6 +1456,10 @@ export function createNet(g) {
         M.w = -1;
         set('count', left);
       };
+    // le ring du hub ; dès que le groupe part en match, il s'arrête
+    if (M.ph === 'hub' && !N.arbitre) {
+      if (RG.pas((M.du ||= RG.neuf()), dt, L.filter((id) => (id === me ? N.file : recs.get(id)?.dq)))) lastM = 0;
+    } else if (M.du) ((M.du = null), (lastM = 0));
     // qui a disparu sans le vouloir garde sa place : camp, score et rang
     for (const id of Object.keys(M.tm)) {
       const o = recs.get(id);
@@ -1605,13 +1617,13 @@ export function createNet(g) {
       m = N.map(),
       solo = N.solo(),
       tour = ([x, y, z, a]) => [-x, y, -z, a + Math.PI]; // la carte est la même vue de l'autre bout
-    if (solo && !m) return [[0, -2, 2, -4, 4][N.team % 5], 0, 5 + Math.floor(N.team / 5) * 1.6, 0];
+    if (solo && !m) return [[0, -2, 2, -4, 4][N.team % 5], 0, 8.8 + Math.floor(N.team / 5) * 1.6, 0];
     if (solo && M.ph !== 'play') return M.n % 2 ? m.ffa[N.team] : tour(m.ffa[N.team]);
     const mates = Object.keys(M.tm)
         .filter((k) => M.tm[k] === N.team)
         .sort(),
       i = Math.max(0, mates.indexOf(me));
-    if (!m) return [[0, -2, 2, -4, 4][i % 5], 0, 5 + N.team * 1.6, 0];
+    if (!m) return [[0, -2, 2, -4, 4][i % 5], 0, 8.8 + N.team * 1.6, 0];
     const S = solo ? [] : m.spawns[N.team];
     if (M.ph !== 'play' || !MODES[M.mode].back) return S[(i * 2 + (M.n % 2)) % S.length];
     // mêlée : l'endroit le plus sûr, loin des adversaires, hors de leur vue et près des siens
@@ -1726,6 +1738,78 @@ export function createNet(g) {
     g.ui();
   }
 
+  // ---------- le ring du hub ----------
+  let vuD = '';
+  Object.assign(N, { file: false, enDuel: false, adv: '' }); // dans la file ; en plein duel ; mon adversaire, le temps du combat
+  function libere() {
+    N.enDuel = false;
+    N.adv = vuD = '';
+  }
+  const ring = () => (N.on && N.ready && N.M.ph === 'hub' && N.M.du) || null,
+    coin = (D) => (D && D.ph ? [D.a, D.b].indexOf(me) : -1); // 0 ou 1 si je suis l'un des deux, -1 sinon
+  N.veutRing = () => {
+    if (!N.on || N.srv || N.M.ph !== 'hub') return;
+    N.file = !N.file;
+    send({ dq: N.file ? 1 : null });
+    N.file ? g.S.gate() : g.S.pop();
+  };
+  // 1 : je me bats, je reste dedans ; -1 : un duel est en cours, je reste dehors ; 0 : le ring est ouvert
+  N.bordRing = () => {
+    const D = ring();
+    return !D || D.ph === RG.VIDE || D.ph === RG.FIN ? 0 : coin(D) >= 0 ? 1 : -1;
+  };
+  function duel() {
+    const D = ring(),
+      k = coin(D),
+      dedans = k >= 0 && D.ph !== RG.FIN;
+    if (N.file && N.M.ph !== 'hub') ((N.file = false), send({ dq: null }));
+    if (N.enDuel && !dedans) g.finDuel();
+    N.enDuel = dedans;
+    N.adv = dedans && D.ph === RG.COMBAT ? (k ? D.a : D.b) : '';
+    const cle = D ? D.n + ':' + D.ph : '';
+    if (cle === vuD) return;
+    const debut = D?.ph === RG.COMPTE && !(D.s[0] + D.s[1]) && !D.nul;
+    vuD = cle;
+    if (!D?.ph) return;
+    const autre = nameOf(k ? D.a : D.b),
+      sc = k < 0 ? '' : D.s[k] + ' à ' + D.s[1 - k];
+    if (k < 0) {
+      if (debut) g.feed(nameOf(D.a) + ' contre ' + nameOf(D.b) + ' dans le ring');
+      else if (D.ph === RG.FIN && D.w >= 0) g.feed(nameOf(D.w ? D.b : D.a) + ' gagne le duel');
+    } else if (D.ph === RG.COMPTE) {
+      g.duel(RG.RING.places[k], N.M.cfg.bt);
+      g.toast(debut ? 'Contre ' + autre : sc, debut ? 'Premier à ' + RG.RING.but : 'Prépare-toi');
+      g.S.pop();
+    } else if (D.ph === RG.COMBAT) {
+      g.combat();
+      g.toast('Combat', '');
+      g.S.gate();
+    } else if (D.ph === RG.FIN) {
+      g.toast(D.w < 0 ? 'Duel arrêté' : D.w === k ? 'Duel gagné' : 'Duel perdu', D.w < 0 ? 'Deux manches sans résultat' : sc);
+      D.w === k ? g.S.win() : g.S.fail();
+      if (D.w < 0 && N.file) ((N.file = false), send({ dq: null }));
+    }
+  }
+  // les deux lignes de l'écran au-dessus du ring
+  N.ecran = () => {
+    const D = ring(),
+      T = g.key('KeyT');
+    if (!D) return N.on ? ['RING 1 CONTRE 1', ''] : ['RING 1 CONTRE 1', 'S’ouvre quand tu joues en groupe'];
+    if (!D.ph) return D.q.length ? [nameOf(D.q[0]) + ' attend', 'Touche ' + T + ' pour l’affronter'] : ['RING 1 CONTRE 1', 'Touche ' + T + ' pour entrer dans la file'];
+    if (D.ph === RG.FIN) return D.w < 0 ? ['Duel arrêté', ''] : [nameOf(D.w ? D.b : D.a) + ' gagne', Math.max(...D.s) + ' à ' + Math.min(...D.s)];
+    const suivant = D.q.find((id) => id !== D.a && id !== D.b);
+    return [nameOf(D.a) + '  ' + D.s[0] + ' – ' + D.s[1] + '  ' + nameOf(D.b), 'Premier à ' + RG.RING.but + (suivant ? '  ·  prochain : ' + nameOf(suivant) : '')];
+  };
+  // consigne du haut de l'écran, au hub
+  N.ringDit = () => {
+    const D = ring(),
+      T = '[' + g.key('KeyT') + '] ';
+    if (!D || N.srv) return '';
+    if (coin(D) >= 0) return T + 'sortir du ring';
+    const i = D.q.filter((id) => !D.ph || (id !== D.a && id !== D.b)).indexOf(me);
+    return !N.file ? T + 'file du ring' : (i < 0 ? 'inscrit' : eme(i + 1)) + ' dans la file du ring, ' + T + 'sortir';
+  };
+
   // ---------- à chaque pas ----------
   N.step = () => {
     if (!N.on) return;
@@ -1765,6 +1849,7 @@ export function createNet(g) {
       if (N.M.att > 0) N.M.att = Math.max(0.01, N.M.att - dt);
       else {
         N.M.left = Math.max(0, N.M.left - dt);
+        if (N.M.du) N.M.du.left = Math.max(0, N.M.du.left - dt);
         const m = N.M.mal;
         if (m && N.M.ph === 'play') {
           m.t += dt;
@@ -1774,7 +1859,8 @@ export function createNet(g) {
       if (was) send({ m: null });
     }
     react();
-    N.frozen = N.M.ph === 'count' && !N.M.att;
+    duel();
+    N.frozen = (N.M.ph === 'count' && !N.M.att) || (N.enDuel && N.M.du.ph === RG.COMPTE);
     if (cutAt && t > cutAt.at) cut();
     if (pend.length) meilleur(t);
     for (const r of recs.values()) place(r, t);
@@ -1816,6 +1902,7 @@ export function createNet(g) {
           ab: Object.fromEntries(Object.entries(M.ab).map(([k, a]) => [k, { ...a, t: r2(a.t) }])),
           att: r2(M.att),
           mal: codeMal(M.mal),
+          du: RG.code(M.du),
           cfg: { ...M.cfg },
         };
       }
@@ -1835,6 +1922,12 @@ export function createNet(g) {
       [ok, all] = N.count(),
       mine = N.isOk(me) ? 'Tu es prêt' : '[' + g.key('KeyG') + '] prêt',
       calm = all < 2 ? { time: N.code.toUpperCase(), sub: 'code du groupe, en attente d’un joueur' } : { time: ok + ' / ' + all, sub: 'prêts' };
+    const D = ring(),
+      k = coin(D);
+    if (k >= 0) {
+      const s = Math.ceil(D.left);
+      return { zone: 'Ring', sub: N.ringDit(), top: { time: D.ph === RG.COMPTE ? String(s) : D.s[k] + ' – ' + D.s[1 - k], sub: 'contre ' + nameOf(k ? D.a : D.b) + (D.ph === RG.COMBAT && s <= 15 ? ' · ' + s + ' s' : '') }, ok: '' };
+    }
     if (M.ph === 'hub') return { zone: null, sub: N.matchName(), top: calm, ok: mine };
     if (M.ph === 'tour') return { zone: 'Visite · ' + MAPS[M.map].n, sub: N.matchName(), top: calm, ok: mine };
     if (M.att > 0) {

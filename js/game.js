@@ -31,7 +31,9 @@ import {
   BARS,
   surToit,
   ARENE,
+  ACCUEIL,
 } from './level.js';
+import { RING } from './ring.js';
 import { MAPS, FORMATS, buildMap } from './maps.js';
 import {
   makeMan,
@@ -240,7 +242,7 @@ function takeKit(now) {
     k = kitVoulu(L);
   metLame();
   if (String(k) === String(P.kit) && L === !!P.avecL) return;
-  if (!now && NET.live && P.st !== 'dead') return feed('Nouvel équipement au prochain retour en jeu');
+  if (!now && (NET.live || NET.enDuel) && P.st !== 'dead') return feed('Nouvel équipement au prochain retour en jeu');
   P.kit = k;
   P.avecL = L;
   if (!k.includes(P.lw)) P.lw = k[1];
@@ -778,7 +780,7 @@ function startAt(z) {
   if (NET.on || !window.ready) return;
   leaveVisit();
   if (P.st === 'dead') respawn();
-  if (z === 'hub') tp([0, 0, 5, 0]);
+  if (z === 'hub') tp(ACCUEIL);
   else if (z === 'parcours') {
     resetRun();
     tp(COURSE[0].at);
@@ -805,7 +807,7 @@ function leaveVisit() {
   if (!visit) return;
   visit = null;
   world(null);
-  tp([0, 0, 5, 0]);
+  tp(ACCUEIL);
 }
 function visitMap(i) {
   if (NET.on || !window.ready) return;
@@ -1571,7 +1573,7 @@ function player(dt, pd) {
       } else if (P.kit[i] != null) swap(P.kit[i]);
     }
   if (!NPC) {
-    if (!NET.live && (!!P.avecL !== voulLame() || (P.lame && !P.avecL))) takeKit(true);
+    if (!NET.live && !NET.enDuel && (!!P.avecL !== voulLame() || (P.lame && !P.avecL))) takeKit(true);
     if (P.lame && !P.avecL) ((P.lame = pm.lame = false), setGun(pm, WEAPONS[P.w]));
     if (hit.has('Digit4')) prendLame();
     if (P.avecL && hit.has('Digit3')) (hit.delete('Digit3'), swap(0, true));
@@ -1625,7 +1627,7 @@ function player(dt, pd) {
     P.rel = 0; // interrompt la recharge
     P.blindT = 0;
     P.combat = Math.max(P.combat, 0.7);
-    P.inv = NET.live ? 0 : P.inv;
+    P.inv = NET.live || NET.enDuel ? 0 : P.inv;
     if (!NPC) melHit.clear();
     S.swing();
   }
@@ -3161,7 +3163,7 @@ function trace(o, d, max, from) {
 function prendLame() {
   if (!P.avecL) {
     STASH.poseLame({ on: 1 });
-    if (NET.live && P.st !== 'dead') return feed('Arme de mêlée au prochain retour en jeu');
+    if ((NET.live || NET.enDuel) && P.st !== 'dead') return feed('Arme de mêlée au prochain retour en jeu');
     takeKit(true);
     toast(LAMES[pm.lameN], 'À la place de ta deuxième arme longue. Le reste se règle dans Équipement');
   }
@@ -3639,7 +3641,7 @@ function respawn() {
   }
   const z = zoneAt(P.p).id;
   Ph.unrag(pm);
-  const at = z === 'arene' ? [0, 0, 16.2, Math.PI] : z === 'atelier' ? [32.4, 0, -18, -Math.PI / 2] : [0, 0, 8.6, 0];
+  const at = z === 'arene' ? [0, 0, 16.2, Math.PI] : z === 'atelier' ? [32.4, 0, -18, -Math.PI / 2] : ACCUEIL;
   tp(at);
   P.hp = 100;
   P.inv = 1.5;
@@ -5393,9 +5395,10 @@ export function tick(dt) {
     }
     if (map && !visit) {
       if (NET.mayRespawn(P.t)) netSpawn();
-    } else if (P.t > 2.4) respawn();
+    } else if (P.t > 2.4 && !NET.enDuel) respawn();
   } else {
     player(dt, pd);
+    bordRing();
     unstick(dt);
     if (panes.length) crashGlass(P, P.h, true);
     const w = wpn();
@@ -5450,7 +5453,7 @@ export function tick(dt) {
       if (P.p.y < -5) visitSpot();
     } else if (map) {
       if (P.p.y < -5) tp(NET.spawnAt());
-    } else if (P.p.y < -5) tp([0, 0, 5, 0]);
+    } else if (P.p.y < -5) tp(ACCUEIL);
   }
   track(P.st === 'dead' ? 'move' : stName(), dt);
   pose(pd);
@@ -5576,7 +5579,8 @@ export function tick(dt) {
     } else zone = z.id;
   }
   if (hit.has('KeyT') && P.st !== 'dead') {
-    if (zone === 'stand') startDrill();
+    if (NET.enDuel || (zone === 'hub' && NET.on)) NET.veutRing();
+    else if (zone === 'stand') startDrill();
     else if (visit) visitSpot();
     else if (zone === 'parcours') {
       resetRun();
@@ -5584,7 +5588,7 @@ export function tick(dt) {
     } else if (zone === 'arene') setBots({ n: NBOTS[(NBOTS.indexOf(arena.n) + 1) % NBOTS.length] });
     pose(0); // évite une image du corps à l'ancienne place
   }
-  if (zone === 'stand' || zone === 'hub') P.adr = Math.min(100, P.adr + 14 * dt);
+  if (!NET.enDuel && (zone === 'stand' || zone === 'hub')) P.adr = Math.min(100, P.adr + 14 * dt);
   else P.adr = Math.min(100, P.adr + C.adrRegen * dt);
   hit.clear();
   M0p = false;
@@ -5686,7 +5690,7 @@ function hud(dt) {
   if (!map || P.g || !lz) put('#zone em', lz ? lz[0] : '');
   let time = '',
     sub = '',
-    s = (z && sayK(z.prompt)) || 'Sors du hub pour choisir un exercice';
+    s = (z && sayK(z.prompt)) || 'Choisis une porte. Le ring s’ouvre en groupe';
   if (visit) s = sayK('{KeyT} autre point de départ');
   else if (zone === 'stand') {
     if (drill.on) (time = fr(Math.max(0, drill.t)) + ' s'), (sub = drill.pts + ' points');
@@ -5702,10 +5706,11 @@ function hud(dt) {
   if (NET.on) {
     const q = NET.hud();
     if (q.zone != null) put('#zone b', q.zone);
-    s = q.sub + (!map && z ? ' · ' + sayK(z.prompt) : '');
+    s = [q.sub, map || q.zone != null ? '' : z ? sayK(z.prompt) : NET.ringDit()].filter(Boolean).join(' · ');
     if (q.zone != null || !time) top = q.top;
     HUD.say($('#rdy'), q.ok);
   } else HUD.say($('#rdy'), '');
+  if (!map) W.ring(...NET.ecran(), !!NET.bordRing());
   HUD.say($('#zone span'), s);
   HUD.top(top);
   tags();
@@ -5854,7 +5859,7 @@ setInterval(() => {
 }, 200);
 
 // ---------- multijoueur ----------
-const pal = (b) => b.net && !b.npc && (!NET.live || b.team === NET.team); // au hub, personne ne se blesse
+const pal = (b) => b.net && !b.npc && (NET.live ? b.team === NET.team : b.id !== NET.adv); // au hub, personne ne se blesse, sauf les deux du ring
 // d'où vient un son, vu de la caméra, et s'il y a un mur entre les deux
 const _he = V(),
   _hv = V(),
@@ -5927,10 +5932,30 @@ function moveSnd(b) {
   else if (foot && (wall || (!air && v > 3.4))) heard(b.p, () => S.stepAt(d, wall || v > 7, foe));
 }
 const watching = () => (NET.live && P.st === 'dead' && (P.out || (NET.M.mode === 'elim' && P.t > 1.8)) ? NET.spectate() : null);
-function netSpawn() {
+/* Pendant un duel, le bord du ring arrête les deux joueurs, à toute hauteur, et garde les autres dehors. */
+function bordRing() {
+  const e = map ? 0 : NET.bordRing(),
+    p = P.p;
+  if (!e) return;
+  const stop = (k, v) => {
+    p[k] = v;
+    if (P.v[k] * v * e > 0) P.v[k] = 0;
+  };
+  if (e > 0) {
+    const m = RING.bord - 0.34;
+    for (const k of ['x', 'z']) if (Math.abs(p[k]) > m) stop(k, Math.sign(p[k]) * m);
+  } else {
+    const m = RING.haie + 0.34;
+    if (Math.abs(p.x) < m && Math.abs(p.z) < m) {
+      const k = Math.abs(p.x) > Math.abs(p.z) ? 'x' : 'z';
+      stop(k, (p[k] < 0 ? -1 : 1) * m);
+    }
+  }
+}
+function netSpawn(at = NET.spawnAt()) {
   P.out = false;
   takeKit(true);
-  tp(NET.spawnAt());
+  tp(at);
   P.hp = 100;
   P.inv = 2.5;
   P.bt = 0;
@@ -6312,7 +6337,23 @@ const NET = createNet({
   pitch: () => pitch,
   snap: () => lastS,
   body: () => pm.yaw ?? yaw,
-  respawn: netSpawn,
+  respawn: () => netSpawn(),
+  // le ring : mêmes règles qu'en match, puis retour à celles du hub
+  duel(p, bt) {
+    Object.assign(C, DEF, NETDEF, { btOn: bt });
+    netSpawn(p);
+  },
+  combat() {
+    P.inv = 0;
+    P.adr = C.adrStart;
+  },
+  finDuel() {
+    Object.assign(C, DEF, { btOn: 1 });
+    if (P.st === 'dead') return;
+    P.hp = 100;
+    P.bt = 0;
+    P.ammo = pleins();
+  },
   mkGlass,
   ui: () => LOB?.refresh(),
   key: (c) => X.key(c),
@@ -6369,7 +6410,7 @@ const NET = createNet({
     vueM = null;
     world(null);
     P.out = false;
-    tp([0, 0, 5, 0]);
+    tp(ACCUEIL);
     Object.assign(P, { hp: 100, adr: C.adrStart, bt: 0, caught: false, inv: 1 });
     zone = null;
     pose(0);
@@ -6439,7 +6480,7 @@ const NET = createNet({
     S.kill(legDe(pm, P.w), STASH.combo().n + 1);
     feelKill(head);
     if (P.lame) P.daC = 0; // une élimination rend le dash
-    reward(b?.name || 'Adversaire', head, b?.style, true);
+    reward(b?.name || 'Adversaire', head, b?.style, NET.live); // un duel au hub ne compte pas comme un match
   },
 });
 /* ---------- film de fin de match ---------- */
@@ -6810,10 +6851,10 @@ Fx.onTink((q) => {
     const bx = new THREE.BoxGeometry(0.7, 0.7, 0.7),
       cy = new THREE.CylinderGeometry(0.3, 0.3, 0.9, 20);
     for (const [x, y, z] of [
-      [-4.6, 0.35, 9.4],
-      [-3.8, 0.35, 9.5],
-      [-4.2, 1.06, 9.4],
-      [4.4, 0.35, 9.6],
+      [-9.4, 0.35, 8.8],
+      [-8.6, 0.35, 8.9],
+      [-9, 1.06, 8.8],
+      [9, 0.35, 8.7],
       [24, 0.35, -11.5],
       [24.75, 0.35, -11.6],
       [24.3, 1.06, -11.5],
@@ -6823,8 +6864,8 @@ Fx.onTink((q) => {
     ])
       add(bx, cr, x, y, z, { x: 0.35, y: 0.35, z: 0.35 }, 14);
     for (const [x, z] of [
-      [9.4, 7.2],
-      [10, 7.6],
+      [10.6, 8.4],
+      [11, 9.1],
       [30, 11.2],
       [30.7, 11.5],
       [-10.4, 47],
