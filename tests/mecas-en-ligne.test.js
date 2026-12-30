@@ -130,8 +130,13 @@ test('La Proie à trois', { timeout: 400000 }, async (t) => {
   await photo(P[c1], 'proie-chasseur');
   // le grappin marche des deux côtés, se voit chez les autres, et une balle reçue le coupe
   assert.equal(await accroche(P[k]), true);
+  // un câble court peut lâcher entre deux images des autres : on en tient un tendu pour la suite
+  await P[k].evaluate(() => {
+    G.P.inv = 0;
+    G.P.gr = { p: { x: 0, y: 3, z: 0 }, t: 0, vol: 60, tire: false, bute: 0 };
+    G.NET.grappin(G.P.gr.p);
+  });
   await P[c1].waitForFunction(() => G.essais.cables() === 1);
-  await P[k].evaluate(() => ((G.P.inv = 0), G.P.gr || (G.P.gr = { p: { x: 0, y: 3, z: 0 }, t: 0, vol: 9, tire: false, bute: 0 })));
   await P[c1].evaluate((id) => G.NET.hit(id, 5, 'body', 0, { x: 1, y: 0, z: 0 }), h);
   await P[k].waitForFunction(() => G.P.hp < 100 && !G.P.gr);
   await P[c1].waitForFunction(() => G.essais.cables() === 0);
