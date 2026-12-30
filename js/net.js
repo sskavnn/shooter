@@ -23,6 +23,8 @@ import * as VG from './vagues.js';
 import * as AR from './armes.js';
 import { suivante } from './proie.js';
 import * as TP from './temps.js';
+import { ESSAIS } from './essais.js';
+import { MODE as BALLE } from './balle.js';
 export const MODES = {
   elim: { n: 'Élimination', d: 'Une vie par manche, premier à 5', target: 5, time: 100 },
   // solo : pas d'équipe, chacun a son propre numéro de camp (0 à 9)
@@ -34,6 +36,7 @@ export const MODES = {
   },
   ffa: { n: 'Chacun pour soi', d: 'FFA, tous contre tous : retour en 3 s, premier à 15 éliminations', target: 15, time: 420, back: 1, solo: 1 },
   tdm: { n: 'Mêlée par équipe', d: 'Retour en 3 s, premier à 25', target: 25, time: 420, back: 1 },
+  ...(ESSAIS.balle ? { balle: BALLE } : {}),
   mal: {
     n: 'Mallette',
     d: 'Un point par seconde à l’équipe qui tient la mallette, pistolet seulement pour le porteur. Rester sur place arrête les points. Première à 100',
@@ -1004,6 +1007,8 @@ export function createNet(g) {
   N.inspecte = () => N.on && push(ev, 10, ['i']);
   // signaler un adversaire (id) ou un endroit à son équipe ; au hub, tout le groupe le voit
   N.signale = (p, id) => push(ev, 10, ['p', r2(p.x), r2(p.y), r2(p.z), id || '']);
+  // grappin : où il s'est planté, ou rien quand il lâche
+  N.grappin = (p) => N.on && push(ev, 10, p ? ['g', r2(p.x), r2(p.y), r2(p.z)] : ['g']);
   N.fight = () => N.on && (N.M.ph === 'play' || !!N.adv);
 
   // ---------- réception ----------
@@ -1181,6 +1186,7 @@ export function createNet(g) {
             if (!ailleurs(p.peer) && LONGS.includes(a[2])) g.lancee(r.bot, a[2], ...lu(a.slice(3)));
           } else if (a[1] === 'l') typeof a[2] === 'string' && g.liberee(r.bot, a[2]);
           else if (a[1] === 'i') r.bot && (r.bot.insT = 0); // il inspecte son arme
+          else if (a[1] === 'g') r.bot && (r.bot.gr = a.slice(2, 5).every(Number.isFinite) && a.length > 4 ? { p: { x: num(a[2], -90, 90), y: num(a[3], -20, 60), z: num(a[4], -90, 90) }, t: 0 } : null);
           else if (a[1] === 'p') {
             if (!ailleurs(p.peer) && a.slice(2, 5).every(Number.isFinite) && (!N.live || N.ami(p.peer)))
               g.signal(p.peer, r.name, { x: num(a[2], -90, 90), y: num(a[3], -20, 60), z: num(a[4], -90, 90) }, typeof a[5] === 'string' ? a[5] : '');

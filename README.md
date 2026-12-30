@@ -26,6 +26,14 @@ En duel : pris dans le ralenti d'un adversaire, **F** dans les 0,6 s dépense 25
 
 Au **parcours**, les meilleurs temps du groupe s'affichent au-dessus de la porte. Devant le portique, **T** choisit le fantôme contre qui courir : ton record ou celui d'un ami présent.
 
+### Essais
+
+Trois prototypes, à garder ou à retirer un par un dans `js/essais.js` (mettre `0`). Tout le groupe doit avoir la même version.
+
+- **Grappin** (**W**) : un crochet se plante dans le mur visé, à 24 m au plus, et te tire vers lui. Sauter lâche le câble en gardant l'élan. Quatre secondes de repos ; une balle reçue le coupe. Interdit avec la mallette et pendant le parcours chronométré.
+- **Balle à rebond** : une balle de pistolet qui frôle un mur (moins de 50°) ricoche une fois, avec un quart de dégâts en moins et sans tête mortelle. Au ralenti, en visant, sa trajectoire s'affiche.
+- **Une balle**, un mode de match : tous contre tous, une seule balle, toute touche élimine et chaque élimination en rend une.
+
 Touches, viseur, tenue et direction du shootdodge se règlent dans **Options**.
 
 ## Lancer sur son ordinateur
@@ -78,6 +86,7 @@ Dans **Settings → Pages**, choisis **Deploy from a branch**, branche `main`, d
 | `js/proie.js` | mode La Proie : ses règles |
 | `js/lancer.js` | l'arme vide lancée : vol, choc, ramassage |
 | `js/temps.js` | temps du groupe au parcours et fantômes échangés |
+| `js/essais.js` | les prototypes à essayer, à couper d'un chiffre : `grappin.js`, `rebond.js`, `balle.js` |
 | `js/p2p.js` | liaison directe entre les navigateurs |
 | `js/lobby.js` | menu du groupe et tableau des scores |
 
