@@ -481,7 +481,7 @@ export function createNet(g) {
         g.lost('La connexion à la partie a été perdue.');
       },
     );
-    send({ n: N.name, k: jeton, qt: null, j: null, e: [], f: [], s: null, m: null, wt: null, dq: null, dw: null, dv: null, gq: null, gh: null, pt: g.temps() || null, rd: null, sk: g.skin(), gs: g.fins(), gv: g.lv() });
+    send({ n: N.name, k: jeton, qt: null, j: null, e: [], f: [], s: null, m: null, wt: null, dq: null, dw: null, dv: null, gq: null, gh: null, pt: g.temps() || null, rd: null, sk: g.skin(), gs: g.fins(), gv: g.lv(), ec: g.eclipse() ? 1 : 0 });
     lobby.presence({ v: 3, g: code, n: N.name, k: N.M.cfg.mode, vu: N.M.cfg.vu }).catch(() => {});
     g.ui();
     return '';
@@ -596,7 +596,7 @@ export function createNet(g) {
     const L = [...recs.keys()].map((k) => room.ligne(k)).filter((o) => o?.ms != null);
     return L.length ? { ms: Math.round(L.reduce((a, o) => a + o.ms, 0) / L.length), perte: Math.max(...L.map((o) => o.perte)) } : null;
   };
-  N.setSkin = () => N.on && send({ sk: g.skin(), gs: g.fins(), gv: g.lv() });
+  N.setSkin = () => N.on && send({ sk: g.skin(), gs: g.fins(), gv: g.lv(), ec: g.eclipse() ? 1 : 0 });
   N.create = () => {
     const a = 'abcdefghjkmnprstuvwxyz';
     return N.join(Array.from({ length: 4 }, () => a[Math.floor(Math.random() * a.length)]).join(''), true);
@@ -1146,6 +1146,7 @@ export function createNet(g) {
         g.ui();
       }
       r.sk = SKINS[q.sk] ? q.sk : 0;
+      r.ec = q.ec === 1;
       const gk = JSON.stringify(q.gs ?? 0);
       if (r.gk !== gk) {
         r.gk = gk;
@@ -2195,6 +2196,7 @@ export function createNet(g) {
         me: id === me,
         sk: id === me ? g.skin() : recs.get(id)?.sk || 0,
         gs: recs.get(id)?.gs,
+        ec: id === me ? !!g.eclipse() : !!recs.get(id)?.ec, // son ciel passe sur le hub
         kit: recs.get(id)?.kit,
         host: id === N.chefId,
         rd: N.isOk(id),
