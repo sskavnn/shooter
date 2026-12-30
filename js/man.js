@@ -15,6 +15,7 @@ import { vit } from './contretemps.js';
 import { contamine, reliefs } from './effets-mains.js';
 import { makeBody, BONES, LEN, HB } from './body.js';
 export { LEN };
+import { lie } from './liant.js';
 import { groundAt, coverAt, coverInfo, lintel } from './level.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   UP = V(0, 1, 0);
@@ -400,6 +401,13 @@ function decay(x, v, y, dt) {
   x.addScaledVector(j, dt).multiplyScalar(e);
   v.addScaledVector(j, -y * dt).multiplyScalar(e);
 }
+/* La cible elle-même saute parfois au milieu d'un geste (changement d'appui, pied dont le sens s'inverse). C'est un saut quand elle va
+   bien plus loin qu'un membre en une image, sans rapport avec sa vitesse d'avant : l'écart est alors repris comme au changement de geste. */
+function saute(o, d, fixe, v, dt) {
+  const oui = d > fixe + v * dt && d > 2.5 * o.s * dt;
+  if (!oui && dt > 0) o.s = Math.max(d / dt, o.s * Math.exp(-10 * dt));
+  return oui;
+}
 function settle(m, T, dt, rate) {
   if (!(dt > 0)) dt = 0; // pose recalculée sans que le temps avance : pas de vitesse à en tirer
   const fresh = m.key !== T.key;
@@ -409,6 +417,8 @@ function settle(m, T, dt, rate) {
   m.oP ||= {};
   m.qv ||= {};
   m.qP ||= {};
+  m.cib ||= {};
+  m.ciq ||= {};
   for (const n in T.v) {
     const t = T.v[n];
     if (!Number.isFinite(t.x + t.y + t.z)) {
@@ -421,8 +431,12 @@ function settle(m, T, dt, rate) {
       m.out[n] = m.out[n] && Number.isFinite(m.out[n].x + m.out[n].y + m.out[n].z) ? m.out[n] : t.clone();
       m.ov[n] = V();
       m.oP[n] = t.clone();
+      m.cib[n] = { c: t.clone(), s: 0 };
     }
-    if (fresh) {
+    const C = m.cib[n],
+      saut = saute(C, C.c.distanceTo(t), 0.03, 5, dt);
+    C.c.copy(t);
+    if (fresh || saut) {
       m.off[n].copy(m.out[n]).sub(t);
       // vitesse du membre à l'instant du changement : elle se prolonge un peu dans le nouveau geste
       if (dt > 0) m.ov[n].copy(m.out[n]).sub(m.oP[n]).divideScalar(dt);
@@ -447,9 +461,13 @@ function settle(m, T, dt, rate) {
       m.qout[n] = m.qout[n] || t.clone();
       m.qv[n] = { x: V(), v: V() };
       m.qP[n] = t.clone();
+      m.ciq[n] = { c: t.clone(), s: 0 };
     }
-    const S = m.qv[n];
-    if (fresh) {
+    const S = m.qv[n],
+      C = m.ciq[n],
+      saut = saute(C, C.c.angleTo(t), 0.15, 12, dt);
+    C.c.copy(t);
+    if (fresh || saut) {
       m.qoff[n].copy(m.qout[n]).multiply(_iq.copy(t).invert());
       qLog(m.qoff[n], S.x);
       if (dt > 0) qLog(_iq.copy(m.qout[n]).multiply(m.qP[n].clone().invert()), S.v).divideScalar(dt);
@@ -889,6 +907,7 @@ export function poseMan(m, s, dt) {
         const wx = p.x + q.x,
           wz = p.z + q.z,
           L = m.lk[i];
+        if (m.amp >= 0.3) m.stp = null; // petit pas coupé par un départ : il ne reprend pas plus loin, là où l'on s'arrête
         if (m.amp >= 0.3 && f < duty) {
           m.so[i] = null;
           if (!L) {
@@ -3567,6 +3586,7 @@ export function poseMan(m, s, dt) {
       if (k > 0) tH.slerp(qCh.clone().multiply(_q1.setFromEuler(new THREE.Euler(-0.95, 0, m.rl?.L ? 0.4 : -0.4))), k);
     }
     B.head.quaternion.copy(soft ? qSpring(m.jHd, tH, kn ? 17 : aimHard ? 40 : 20, kn ? 0.5 : aimHard ? 0.85 : 0.58, dt, kn ? 0.95 : 0.35) : tH);
+    qLim(m, 'hd', qCh, B.head.quaternion, 14 * dt); // le ressort se recale d'un coup quand la cible est loin : la tête, elle, tourne toujours
     // cou : il prend la moitié de la rotation de la tête, qui se pose au bout
     B.neck.quaternion.copy(qCh).slerp(B.head.quaternion, 0.45);
     B.head.position.copy(nk).add(V(0, 0.07, 0).applyQuaternion(B.neck.quaternion));
@@ -3650,7 +3670,8 @@ export function poseMan(m, s, dt) {
       B['to' + S].quaternion.copy(fq).multiply(_q1.setFromAxisAngle(V(1, 0, 0), bend));
     }
   }
-  const sh0 = swing * (mode === 'ground' && !s.combat ? 0.055 : 0), // les épaules poussent les bras
+  m.shK = mix(m.shK || 0, mode === 'ground' && !s.combat ? 0.055 : 0, 1 - Math.exp(-14 * dt));
+  const sh0 = swing * m.shK, // les épaules poussent les bras
     lift = (Math.sin(m.br) * 0.5 + 0.5) * 0.007 * mix(1, 2, m.ex), // les épaules montent à l'inspiration
     sR = V(0.2, 0.25 - Math.abs(sh0) * 0.3 + lift, sh0).applyQuaternion(qCh).add(cb),
     sL = V(-0.2, 0.25 - Math.abs(sh0) * 0.3 + lift, -sh0).applyQuaternion(qCh).add(cb),
@@ -4056,6 +4077,9 @@ export function poseMan(m, s, dt) {
     }
   }
   if (m.kit) carry(m, s, dt, { p, W, B, sR, sL, cR, cB, dn, F, swing, dR, FE, poignet, torsion });
+  // vu de dehors ; à l'œil, change.js le fait dans le repère de la vue
+  if (FE) m.li = null;
+  else lie((m.li ||= {}), { p: B.chest.position, q: B.chest.quaternion }, Object.keys(m.guns).filter((id) => m.guns[id][0].visible && (id === m.wid || m.kit?.includes(id))).map((id) => [id, m.guns[id][0]]), { R: B.haR, L: B.haL }, dt); // prettier-ignore
   m.gun.forEach((g, i) => m.muzzle[i].set(0, g.userData.my, g.userData.muzzle).applyQuaternion(g.quaternion).add(g.position));
   m.gunDir.copy(dR);
 }
@@ -4156,6 +4180,7 @@ function carry(m, s, dt, { p, B, sR, sL, cR, cB, dn, F, FE, poignet, torsion }) 
       const k = sm((Math.abs(m.pth || 0) - 0.4) / 0.8);
       if (k > 0) D.lerp(V(-s.dd.x, 0.12, -s.dd.z), k);
     }
+    if (FE?.murG > 0.01) D.normalize().lerp(V(0, -1, 0).addScaledVector(F, 0.12), sm(FE.murG)); // contre un mur : canon vers le sol
     D.normalize();
     const len = -g.userData.muzzle,
       low = p.y + 0.07 - h.y;

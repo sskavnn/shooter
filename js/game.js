@@ -2205,7 +2205,7 @@ function player(dt, pd) {
         P.coy = 0;
         setH(STAND);
         fig(L.win ? 'coup de pied dans la vitre' : L.fast ? 'speed vault' : 'franchissement', L.fast || L.win ? 0.45 : 0.25);
-        P.leapT = L.st > 0.12 ? null : t; // la réception continue le même geste jusqu'au sol
+        P.leapT = L.st > 0.12 ? null : t - pd; // (etat y ajoute l’image en cours) la réception continue le même geste jusqu'au sol
         go('move');
       }
       return;
@@ -5353,7 +5353,10 @@ function eyeFP(dt) {
     f.e.z = c0.z + ez * t;
   }
   const roof = ray(o, { x: 0, y: 1, z: 0 }, 0.4).t;
-  if (roof < 0.2) f.e.y -= 0.2 - roof;
+  // sous un plafond bas l'œil s'abaisse, très vite mais sans sauter
+  const bs = Math.max(0, 0.2 - roof);
+  f.toit = was ? mix(f.toit || 0, bs, 1 - Math.exp(-(bs > f.toit ? 45 : 12) * dt)) : bs;
+  f.e.y -= f.toit;
   /* ----- arme et bras. Chaque geste reprend celui du personnage vu de dos : même pas de course, mêmes temps de recharge
      et de coup de crosse, même côté pour sortir l'arme. Tout est donné dans le repère de l'œil : x à droite, y en haut, z devant. */
   const w = wpn(),
@@ -5496,7 +5499,7 @@ function eyeFP(dt) {
       L3(g, -0.42, long ? 0.34 : 0.42, 1, e);
       L3(u, 0.55, 1, 0, e);
     }
-    const r_ = pm.rcP;
+    const r_ = f.relP > 0 ? pm.rcP : null; // à la première image, rcP est encore la fin de la recharge d'avant
     if (r_?.fp?.k > 0.002) {
       // ce modèle se recharge dans une autre tenue (recharges.js)
       L3(o_, ...r_.fp.o, r_.fp.k);
@@ -5508,6 +5511,7 @@ function eyeFP(dt) {
     if (vide && long && w.id === 'fusil') o_.z -= 0.02 * sm((q - 0.7) / 0.06) * (1 - sm((q - 0.79) / 0.05));
     two = 1;
   }
+  f.relP = P.rel;
   if (P.insp >= 0) {
     // inspection : l'enchaînement est décrit dans inspecte.js ; les chocs de la main se sentent dans l'arme
     f.iv = vue(mythe(pm, P.w, 5), P.insp, pm.gun[0].userData.cle);
@@ -5679,19 +5683,29 @@ function eyeFP(dt) {
   const dep = -pm.gun[0].userData.muzzle + o_.z + 0.05,
     nez = ray(f.e, d, dep + 0.3).t; // regarder plus loin que la bouche : le canon du sniper dépasse 1,2 m
   f.mur = (f.mur || 0) + (cl((dep - nez) / 0.5, 0, 1) - (f.mur || 0)) * (1 - Math.exp(-14 * dt));
-  if (f.mur > 0.01 && run < 0.5) {
-    o_.z -= Math.min(0.13, f.mur * 0.5 * 0.3) * mix(1, 0.2, a);
-    o_.y -= 0.05 * f.mur * (1 - a);
-    g.y += 1.1 * f.mur * (1 - a) * (long ? 1 : 0.5);
-    g.x -= 0.5 * f.mur * (1 - a);
+  const mur_ = f.mur * (1 - run); // en course, l'arme dressée ne craint pas le mur ; elle s'en écarte peu à peu en ralentissant
+  if (mur_ > 0.01) {
+    o_.z -= Math.min(0.13, mur_ * 0.5 * 0.3) * mix(1, 0.2, a);
+    o_.y -= 0.05 * mur_ * (1 - a);
+    g.y += 1.1 * mur_ * (1 - a) * (long ? 1 : 0.5);
+    g.x -= 0.5 * mur_ * (1 - a);
     if (long) {
       // au contact, une arme longue se dresse contre soi : la main gauche, qui la suit, reste elle aussi de ce côté du mur
-      const c = sm((f.mur - 0.6) / 0.4) * (1 - a) * (1 - f.ie) * (P.rel > 0 ? 0 : 1);
+      const c = sm((mur_ - 0.6) / 0.4) * (1 - a) * (1 - f.ie) * (P.rel > 0 ? 0 : 1);
       L3(o_, 0.23, -0.37, 0.17, c);
       L3(g, -0.22, 1, -0.08, c);
       L3(u, -0.45, 0, -1, c);
     }
   }
+  // l'arme longue portée à gauche : son canon descend quand un mur est devant ou sur le côté
+  let mg = 0;
+  if (porte && pm.guns[pm.lw]) {
+    const z = l.z + 0.05 - pm.guns[pm.lw][0].userData.muzzle,
+      b_ = V().addScaledVector(r, l.x - 0.05).addScaledVector(fw, z).add(V(0, l.y, 0)),
+      lb = b_.length();
+    mg = cl((lb - ray(f.e, b_.divideScalar(lb), lb + 0.1).t) / 0.45, 0, 1);
+  }
+  f.murG = (f.murG || 0) + (mg - (f.murG || 0)) * (1 - Math.exp(-14 * dt));
   const W3 = (q, at) => (at ? f.e.clone() : V()).addScaledVector(r, q.x).addScaledVector(up, q.y).addScaledVector(d, q.z);
   f.s = {
     on: true,
@@ -5699,6 +5713,7 @@ function eyeFP(dt) {
     d: W3(g).normalize(),
     u: W3(u).normalize(),
     lh: W3(l, 1),
+    murG: f.murG,
     lame: !!w.lame,
     lq: w.lame && f.lq ? { y: W3(f.lq.y), p: W3(f.lq.p) } : null,
     vise: a,
