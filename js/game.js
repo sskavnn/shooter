@@ -6319,6 +6319,16 @@ function hud(dt) {
     });
   } else mv.classList.remove('v');
 }
+/* Les effets cachés au départ (balles, fumées, éclats) : leur programme est préparé pendant le chargement, dans les réglages exacts de
+   l'image de jeu. Sinon la carte graphique s'arrête au premier tir, le temps de le fabriquer. */
+function prepareEffets() {
+  const t = rd.getRenderTarget();
+  try {
+    if (comp) rd.setRenderTarget(comp.readBuffer);
+    rd.compileAsync(scene, cam).catch(() => {});
+  } catch {}
+  rd.setRenderTarget(t);
+}
 let ombreN = true; // cette image garde les ombres de la précédente
 export function render(dt) {
   TPS.value = now % 3600;
@@ -7681,6 +7691,7 @@ Fx.onTink((q) => {
     console.error(e);
     $('#load').textContent = 'Physique Jolt indisponible ici : le jeu marche, sans corps désarticulés.';
   }
+  prepareEffets();
   CERV.plan(); // plan de l'arène pour les bots : pendant le chargement, pas en pleine partie
   window.ready = true;
   if (!started) MENU.choix(MENU.dest);
