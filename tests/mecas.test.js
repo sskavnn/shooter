@@ -86,7 +86,7 @@ test.after(() => site.ferme());
 
 test('contre du ralenti et arme lancée, face à un bot', { timeout: 180000 }, async (t) => {
   const { page, erreurs } = await navigateur(t, site.url, { essai: true });
-  const r = await page.evaluate(() => {
+  const r = await page.evaluate(async () => {
     const dt = 1 / 60,
       E = {};
     G.play();
@@ -121,7 +121,8 @@ test('contre du ralenti et arme lancée, face à un bot', { timeout: 180000 }, a
     E.tard = ralenti(0.75, 40);
     E.pauvre = ralenti(0.3, 20);
     E.encore = ralenti(0.3, 40); // et le suivant me reprend, puis se contre aussi
-    // l'arme : pas tant qu'elle n'est pas vide
+    // l'arme : pas tant qu'elle n'est pas vide (sans l'essai « sacrifier son arme », testé dans essais-modes)
+    (await import('./js/essais.js')).ESSAIS.sacrifice = 0;
     b.bt = 0;
     pas(60);
     touche('Digit2');

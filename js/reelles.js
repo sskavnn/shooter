@@ -20,6 +20,8 @@ export const CHOIX = [
   [['Origine', 'Carénage percé, cartouchière'], ['Benelli M4', 'Lignes tendues, crosse squelette']],
   [['Châssis', 'Lunette ×4,7 à croix fine'], ['M40A3', 'Viseur ACOG ×2,5 à chevron rouge']],
 ];
+// le nom d'un modèle tel qu'on le lit seul, sur la fiche d'une finition réservée
+export const modNom = (w, n) => (n ? CHOIX[w][n][0] : ['Pistolet d’origine', 'Fusil d’origine', 'Pompe d’origine', 'Verrou châssis'][w]);
 /* Les quatre choix tiennent dans un nombre, deux bits chacun ; le fusil à verrou garde les deux premiers (compatible avec avant). */
 const DEC = [2, 4, 6, 0];
 export const modDe = (v, w) => { const n = ((v | 0) >> DEC[w]) & 3; return CHOIX[w]?.[n] ? n : 0; }; // prettier-ignore
