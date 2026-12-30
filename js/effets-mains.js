@@ -196,7 +196,10 @@ const PEAU = {
         if(tete<0.){K=vec3(1.,.6,.25);mzE=mix(vec3(1.,.42,.08),vec3(1.,.9,.66),smoothstep(-.02,0.,tete))*1.5*trait;mz*=trait;}`,
   },
 };
-const parStyle = (f) => Object.entries(MATIERE).map(([n, i], j) => `${j ? 'else ' : ''}if(abs(uZ.y-${i}.)<.5){${f(PEAU[n])}}`).join(''); // prettier-ignore
+/* Un programme par matière : réunies dans un seul, elles demandaient vingt secondes à la carte graphique au premier chargement.
+   n : numéro de la matière, 0 pour un corps sans effet (voir la variante dans body.js). */
+export const numero = (style) => MATIERE[style] || 0;
+const de = (n) => PEAU[Object.keys(MATIERE).find((k) => MATIERE[k] === n)];
 
 export const TETE_V = 'uniform float uT;attribute float fh;varying vec4 vM;varying float vK;';
 /* fh vient des doigts articulés (mains.js) : 1 + distance au bout, négatif à gauche. Sinon on est dans le corps : on repasse dans le repère de la main. */
@@ -237,14 +240,14 @@ vec4 ecaille(vec3 q,float d,float A,float W,float H0,float forme,float pen){
   return R;}
 `;
 
-export const PIXEL = `
+export const PIXEL = (n) => !de(n) ? '' : `
 if(uZ.x>.001&&(id==3||id==19)&&vM.y>-.1&&(id==3?vM.y>-.1:vI<19.1&&abs(vB.x)>.13&&vB.y>.8&&vB.y<1.)||(uZ.x>.001&&vI<3.02&&vI>2.98&&abs(vK)>.5&&vM.w<.13)){
   vec3 q=vM.xyz;float d=vM.w,A=uZ.x,cote=vK,e=0.,e0=-1.,nv=abs(dot(normalize(vNormal),normalize(vViewPosition)));vec4 k=vec4(0.),ec=vec4(0.);vec3 K=vec3(0.),L=vec3(0.);
   // finesse d'un pixel, mesurée sur la main et non sur le motif : aucune ligne parasite là où le motif se casse
   float px=length(fwidth(q))*.6+1e-6,force=.6+.4*smoothstep(.05,.2,A),lev=.7,ne=0.,trait=0.,tete=0.;
-  ${parStyle((s) => s.e)}
+  {${de(n).e}}
   mz=smoothstep(-px,px,e);float bord=smoothstep(.0055,0.,e)*mz,omb=smoothstep(-.006,0.,e0)*(1.-mz)*(ne<0.?0.:1.);C*=1.-.45*omb;
-  ${parStyle((s) => s.k)}
+  {${de(n).k}}
   C=mix(C,K,mz);mzE=(mzE*mz+L*bord*lev)*force*(1.-.55*uZ.z);mzM*=mz;mzH=(mzH+.0012*smoothstep(0.,.005,e))*mz;plN*=mz;cloth*=1.-mz;
 }`;
 // relief : la pente de mzH, prise à l'écran, bornée pour ne jamais faire d'étincelles
@@ -262,6 +265,7 @@ export function contamine(A, style, stade, dt, vise = 0) {
   if (on && z.y !== m) {
     // autre matière : l'ancienne se retire d'abord
     if (z.x > 0.02 && z.y) return void (z.x = Math.max(0, z.x - dt * 0.7));
+    if (!A.userData.variante(m)) return void (z.x = 0); // la nouvelle se prépare encore : elle gagnera la main dès qu'elle est prête
     z.y = m;
   }
   const but = !on ? 0 : stade > 2 ? ENTIERE : PALIERS[stade];
