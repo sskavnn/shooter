@@ -1,3 +1,4 @@
+import { ESSAIS } from './essais.js';
 import { COVER } from './config.js';
 // Préférences du joueur : touches, viseur, tenue, façon de plonger. Gardées sur cet ordinateur, jamais des avantages de jeu.
 // sub : corps ; shell : haut ; boot : chaussures, casque et col ; pat : 1 rayures, 2 écharpe, 3 pois, 4 dégradé (en accent)
@@ -32,6 +33,7 @@ export const ACTS = [
   ['KeyC', 'S’accroupir, glisser'],
   ...(COVER ? [['KeyZ', 'Se mettre à couvert']] : []),
   ['KeyF', 'Ralenti'],
+  ...(ESSAIS.grappin ? [['KeyZ', 'Grappin']] : []),
   ['KeyQ', 'Changer d’épaule'],
   ['KeyB', 'Changer de vue'],
   ['Mouse0', 'Tirer'],
@@ -383,6 +385,7 @@ export function createPrefs({ store, $, onSkin, onCross, onBind, onOpt, onReset,
           'Partie',
           [
             ['KeyT', 'Lancer l’exercice de la zone'],
+            ...(ESSAIS.grappin ? [['KeyZ', 'Grappin (essai) : tire vers le mur visé, à 24 m au plus. Sauter ou rappuyer lâche et garde l’élan ; une balle reçue le coupe']] : []),
             ['KeyG', 'Se dire prêt, en ligne. En mode Mallette : lancer la mallette'],
             ['Tab', 'Scores en ligne ; réglages avancés en solo'],
           ],

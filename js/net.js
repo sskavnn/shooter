@@ -19,11 +19,14 @@ import { FINISH } from './skins.js';
 import { MAL, neuve, pas as pasMal, vol, lance, code as codeMal, decode as decodeMal } from './mallette.js';
 import * as RG from './ring.js';
 import * as VG from './vagues.js';
+import { ESSAIS } from './essais.js';
+import { MODE as BALLE } from './balle.js';
 export const MODES = {
   elim: { n: 'Élimination', d: 'Une vie par manche, premier à 5', target: 5, time: 100 },
   // solo : pas d'équipe, chacun a son propre numéro de camp (0 à 9)
   ffa: { n: 'Chacun pour soi', d: 'FFA, tous contre tous : retour en 3 s, premier à 15 éliminations', target: 15, time: 420, back: 1, solo: 1 },
   tdm: { n: 'Mêlée par équipe', d: 'Retour en 3 s, premier à 25', target: 25, time: 420, back: 1 },
+  ...(ESSAIS.balle ? { balle: BALLE } : {}),
   mal: {
     n: 'Mallette',
     d: 'Un point par seconde à l’équipe qui tient la mallette, pistolet seulement pour le porteur. Rester sur place arrête les points. Première à 100',
@@ -967,6 +970,8 @@ export function createNet(g) {
   N.inspecte = () => N.on && push(ev, 10, ['i']);
   // signaler un adversaire (id) ou un endroit à son équipe ; au hub, tout le groupe le voit
   N.signale = (p, id) => push(ev, 10, ['p', r2(p.x), r2(p.y), r2(p.z), id || '']);
+  // grappin : où il s'est planté, ou rien quand il lâche
+  N.grappin = (p) => N.on && push(ev, 10, p ? ['g', r2(p.x), r2(p.y), r2(p.z)] : ['g']);
   N.fight = () => N.on && (N.M.ph === 'play' || !!N.adv);
 
   // ---------- réception ----------
@@ -1134,6 +1139,7 @@ export function createNet(g) {
           else if (a[1] === 'q' && typeof a[2] === 'string')
             g.paree(r.bot, a[2], a[2] === me ? N.fight() && (N.adv ? p.peer === N.adv : (N.M.tm[p.peer] ?? -1) !== N.team) : BT.moi && a[2].startsWith('B:'));
           else if (a[1] === 'i') r.bot && (r.bot.insT = 0); // il inspecte son arme
+          else if (a[1] === 'g') r.bot && (r.bot.gr = a.slice(2, 5).every(Number.isFinite) && a.length > 4 ? { p: { x: num(a[2], -90, 90), y: num(a[3], -20, 60), z: num(a[4], -90, 90) }, t: 0 } : null);
           else if (a[1] === 'p') {
             if (!ailleurs(p.peer) && a.slice(2, 5).every(Number.isFinite) && (!N.live || (!N.solo() && N.M.tm[p.peer] === N.team)))
               g.signal(p.peer, r.name, { x: num(a[2], -90, 90), y: num(a[3], -20, 60), z: num(a[4], -90, 90) }, typeof a[5] === 'string' ? a[5] : '');

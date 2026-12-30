@@ -37,6 +37,10 @@ import {
 } from './level.js';
 import { RING } from './ring.js';
 import * as VG from './vagues.js';
+import { ESSAIS } from './essais.js';
+import * as GR from './grappin.js';
+import { REB, ricoche, renvoie, createApercu } from './rebond.js';
+import { createBalle } from './balle.js';
 import { CARTES, carte } from './maps-vagues.js';
 import { MAPS, FORMATS, buildMap } from './maps.js';
 import {
@@ -1649,6 +1653,7 @@ function player(dt, pd) {
     P.lentT = Math.max(0, (P.lentT || 0) - pd);
     if (hit.has('Dash') && P.lame && dash(dir, wl, f)) return;
   }
+  if (ESSAIS.grappin && !NPC && grappin(w, pd)) return;
   const jump = hit.has('KeyE'),
     crouch = hit.has('KeyC'),
     dive = hit.has('Space');
@@ -3084,6 +3089,7 @@ const wallSnd = (e, d) => wallN++ < 3 && heard(e, () => S.wall(d));
 function swap(i, lam = false) {
   if ((i === P.w && lam === !!P.lame) || (P.lame && P.parT < PARADE.duree)) return; // garde levée ou ouverte : on finit d'abord
   if (!NPC && porteMal() && (i || lam)) return feed('Mallette en main : pistolet seulement');
+  if (!NPC && uneBalle() && (i || lam)) return feed('Une balle : pistolet seulement');
   if (lam) M2 = false;
   if (i === P.w) {
     // pistolet et lame partagent la même main : l'un sort quand l'autre rentre
@@ -3113,7 +3119,7 @@ function swap(i, lam = false) {
 }
 function reload() {
   const w = wpn();
-  if (w.lame) return;
+  if (w.lame || (!NPC && uneBalle())) return;
   if (w.single || P.rel > 0 || P.ammo[P.w] >= w.mag) return;
   if (P.st === 'hang') return feed('Suspendu : impossible de recharger');
   P.rel = 1;
@@ -3628,12 +3634,19 @@ function bullets(dt, mine) {
       Fx.burst(e, 4, '#e0d6c2', 1.7, { nx: n[0], ny: n[1], nz: n[2] });
       if (Math.random() < 0.5) Fx.burst(e, 2, '#ffcf85', 3.5, { nx: n[0], ny: n[1], nz: n[2], s: 0.016 });
       wallSnd(e, dist);
+      if (ESSAIS.rebond && !s.reb && ricoche(s.wid, n, s.d)) {
+        // la même balle repart, une seule fois ; chez les autres joueurs, le même calcul la montre
+        const v = renvoie(n, s.d);
+        Fx.burst(e, 3, '#ffe9a0', 4, { nx: v.x, ny: v.y, nz: v.z, s: 0.018 });
+        shots.push({ ...s, p: e.clone().addScaledVector(v, 0.02), d: v, reb: true, dmg: s.dmg * REB.perte, life: REB.reste, beam: null, p0: s.p0 && e.clone(), wz: false });
+      }
     }
   }
 }
 function hurt(d, by, dir, part) {
   if (NPC) return void (P.hp = Math.max(5, P.hp - d)); // chute d'un bot : il s'en relève toujours
   if (P.inv > 0 || P.st === 'dead') return;
+  if (by) lacheGrappin(); // une balle reçue coupe le câble
   P.hp -= d;
   P.hurtT = 0;
   P.flow = 0;
@@ -3737,6 +3750,7 @@ function tp([x, y, z, a]) {
   P.slideTo = null;
   P.over = P.skip = P.leapT = null;
   P.rel = 0;
+  if (P.gr) lacheGrappin();
   P.melT = P.parT = 9;
   P.sonT = 0;
   P.flow = P.heavy = P.tuck = P.lrT = 0;
@@ -4172,6 +4186,7 @@ function reward(name, head, st, net) {
 // Joueur distant : je décide de l'impact, il applique les dégâts
 // une balle en tête suffit ; au pompe, il faut deux plombs du même tir : la tête se vise, elle ne se gagne pas à la loterie
 function headTap(s, b) {
+  if (s.reb) return false; // après un rebond, la tête n'est plus mortelle d'un coup
   if (!s.grp) return s.wid !== 'pompe';
   const n = (s.grp.get(b) || 0) + 1;
   s.grp.set(b, n);
@@ -4208,7 +4223,7 @@ function hitNet(b, s, part, e) {
   }
   if (!b.alive || !NET.fight() || b.away) return Fx.burst(e, 4, '#f0a070', 2);
   const z = ZONE[part],
-    oneTap = s.melee ? s.dos : s.wp.one || (part === 'head' && headTap(s, b)),
+    oneTap = uneBalle() || (s.melee ? s.dos : s.wp.one || (part === 'head' && headTap(s, b))),
     d = oneTap ? 200 : s.melee ? s.dmg : s.dmg * falloff(s.wp, s.gone) * z.k;
   if (part === 'head' && !oneTap) knock(b.m, s.d);
   else flinch(b.m, s.d, part === 'head' ? 1.3 : 0.8, part);
@@ -5655,6 +5670,7 @@ export function tick(dt) {
   if (NET.on && hit.has('KeyG')) NET.toggleOk();
   NET.step();
   mallette();
+  balle();
   vagues(dt);
   if (REEL) {
     // film de fin de match : la partie s'arrête derrière, le reste de la page suit le film
@@ -5935,7 +5951,7 @@ function gauge(dt, w) {
   if (e.className !== k) e.className = k;
   if (!k) return;
   e.style.setProperty('--u', u);
-  put('#rl b', k === 'rch' ? fr(P.rel * w.reload) : k === 'vide' ? X.key('KeyR') + ' · recharger' : '');
+  put('#rl b', k === 'rch' ? fr(P.rel * w.reload) : k === 'vide' ? (uneBalle() ? X.key('KeyX') + ' · crosse' : X.key('KeyR') + ' · recharger') : '');
 }
 function hud(dt) {
   const w = wpn(),
@@ -6107,6 +6123,8 @@ export function render(dt) {
   slowAmt += ((film ? REEL.slow * 0.75 : P.bt > 0 ? 1 : 0) - slowAmt) * (1 - Math.exp(-9 * dt));
   caughtAmt += ((P.caught && !film ? 1 : 0) - caughtAmt) * (1 - Math.exp(-9 * dt));
   dessineMal(dt);
+  dessineGrappin(dt);
+  dessineRebond();
   if (!film) hud(dt);
   if (SCENE && !film && !$('#menu').hidden) {
     TPS.value = (performance.now() / 1000) % 3600;
@@ -6364,6 +6382,132 @@ function tags() {
    Il reste où l'adversaire a été vu, sans le suivre : c'est une information, pas une vue à travers les murs. */
 const SIG = new Map();
 let sigAt = -9;
+/* ---------- prototype : le grappin (grappin.js) ---------- */
+const CABLES = ESSAIS.grappin ? GR.createCables(scene) : null,
+  sansGrappin = () => porteMal() || run.on || (NET.live && NET.frozen); // ni avec la mallette, ni pendant le parcours chronométré
+const buste = () => ({ x: P.p.x, y: P.p.y + P.h * 0.65, z: P.p.z });
+function lacheGrappin() {
+  if (!P.gr) return;
+  P.gr = null;
+  P.grCd = GR.GRAP.repos;
+  NET.grappin();
+}
+// vrai quand la traction a mené le pas entier : le reste du mouvement attend
+function grappin(w, pd) {
+  P.grCd = Math.max(0, (P.grCd || 0) - P.dtR);
+  if (P.gr && (P.sonT > 0 || sansGrappin() || !['move', 'wallrun', 'slide'].includes(P.st))) lacheGrappin();
+  if (hit.has('KeyZ')) {
+    hit.delete('KeyZ');
+    if (P.gr) {
+      lacheGrappin();
+      return false;
+    }
+    if (P.sonT > 0 || !['move', 'wallrun', 'slide'].includes(P.st)) return false;
+    if (sansGrappin()) feed(run.on ? 'Pas de grappin pendant le chrono' : 'Mallette en main : pas de grappin');
+    else if (P.grCd > 0) feed('Grappin prêt dans ' + Math.ceil(P.grCd) + ' s');
+    else {
+      const a = GR.vise(buste(), aimPoint().pt);
+      if (!a) feed('Rien à accrocher par là');
+      else {
+        P.gr = GR.lance(a);
+        P.inv = NET.live || NET.enDuel ? 0 : P.inv;
+        NET.grappin(a.p);
+        S.woosh();
+      }
+    }
+  }
+  const g = P.gr;
+  if (!g) return false;
+  if (!g.tire) {
+    if ((g.t += pd) < g.vol) return false;
+    // planté : on décolle
+    Object.assign(g, { t: 0, tire: true });
+    S.wall(4);
+    Fx.burst(V(g.p.x, g.p.y, g.p.z), 5, '#e0d6c2', 2);
+    setH(1.8);
+    P.crouch = P.inCov = false;
+    P.tuck = 0;
+    P.g = false;
+    P.coy = 0;
+    P.v.y = Math.max(P.v.y, 3);
+    go('move');
+    fig('grappin', 0.2);
+  }
+  // sauter ou plonger lâche le câble, et l'élan reste ; le plongeon part comme d'habitude
+  if (hit.has('KeyE')) {
+    hit.delete('KeyE');
+    P.v.y = Math.max(P.v.y, C.jump * 0.75);
+    S.cloth();
+    lacheGrappin();
+    return false;
+  }
+  if (hit.has('Space')) {
+    lacheGrappin();
+    return false;
+  }
+  if (GR.tire(g, buste(), P.v, w, pd)) {
+    lacheGrappin();
+    return false;
+  }
+  P.style = 0.6;
+  P.styleN = 'grappin';
+  move(P, pd);
+  P.wrCd = Math.max(P.wrCd, 0.1);
+  if (P.g && g.t > 0.3) lacheGrappin();
+  return true;
+}
+let grE = null,
+  grN = 0,
+  grOk = false;
+function dessineGrappin(dt) {
+  if (!CABLES) return;
+  if (P.st === 'dead') lacheGrappin();
+  if (P.gr && P.st !== 'dead') CABLES.trace('moi', pm.b.haL.position, P.gr.p, P.gr.tire ? 1 : P.gr.t / P.gr.vol);
+  for (const b of bots) {
+    if (!b.gr) continue;
+    b.gr.t += dt;
+    const h = b.m.b.haL.position;
+    if (!b.alive || b.gr.t > 6) b.gr = null;
+    else CABLES.trace(b.id, h, b.gr.p, (b.gr.t * GR.GRAP.vol) / (h.distanceTo(b.gr.p) || 1));
+  }
+  CABLES.balaie();
+  // sous le viseur : un losange quand le mur visé est à portée, les secondes quand il se repose
+  if (!grE) {
+    grE = document.createElement('i');
+    grE.id = 'grap';
+    grE.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,26px);font:700 13px "Istok Web","Segoe UI",sans-serif;color:#d9ff5c;text-shadow:0 1px 3px #06396f;pointer-events:none;z-index:3';
+    document.body.append(grE);
+  }
+  if (++grN % 6 === 0) grOk = P.st !== 'dead' && !sansGrappin() && !!GR.vise(buste(), aimPoint().pt);
+  const t = !playing || P.st === 'dead' || P.gr || REEL?.on || (NET.on && NET.frozen) ? '' : P.grCd > 0 ? String(Math.ceil(P.grCd)) : grOk ? '◇' : '';
+  if (grE.textContent !== t) grE.textContent = t;
+}
+/* ---------- prototype : la balle à rebond (rebond.js) ---------- */
+const APERCU = ESSAIS.rebond ? createApercu(scene) : null;
+function dessineRebond() {
+  if (!APERCU) return;
+  APERCU.cache();
+  if (!(P.bt > 0) || !M2 || P.st === 'dead' || P.lame || wpn().id !== 'pistolet' || P.ammo[0] <= 0 || REEL?.on) return;
+  const o = pm.muzzle[0].clone(),
+    d = aimPoint().pt.sub(o).normalize(),
+    h = trace(o, d, 100, P);
+  if (!h.box || h.who || h.prop || h.tgt) return;
+  const e = o.addScaledVector(d, h.t),
+    n = boxNormal(e, h.box);
+  if (!ricoche('pistolet', n, d)) return;
+  const v = renvoie(n, d);
+  e.addScaledVector(v, 0.02);
+  const q = trace(e, v, REB.reste * wpn().speed, P);
+  APERCU.montre(e, e.clone().addScaledVector(v, q.t), !!(q.who || q.tgt));
+}
+/* ---------- prototype : le mode « Une balle » (balle.js) ---------- */
+const BALLE = createBalle(),
+  uneBalle = () => !!ESSAIS.balle && !!NET?.on && NET.live && NET.M.mode === 'balle';
+function balle() {
+  if (!uneBalle()) return;
+  if (P.st !== 'dead' && (P.w !== 0 || P.lame)) swap(0);
+  BALLE.pas(P, P.st === 'dead' || NET.M.ph !== 'play');
+}
 function signaler() {
   if (!NET.on || NET.srv || now - sigAt < 0.6) return;
   if (NET.live && NET.solo()) return toast('Chacun pour soi', 'Pas d’équipe à prévenir');
@@ -6823,6 +6967,7 @@ const NET = createNet({
     S.kill(legDe(pm, P.w), STASH.combo().n + 1);
     feelKill(head);
     if (P.lame) P.daC = 0; // une élimination rend le dash
+    if (uneBalle() && P.st !== 'dead') BALLE.gagne(P);
     reward(b?.name || 'Adversaire', head, b?.style, NET.live); // un duel au hub ne compte pas comme un match
   },
 });
@@ -7333,6 +7478,11 @@ if (TEST)
       world,
       get map() {
         return map;
+      },
+      essais: {
+        cables: () => CABLES?.n() || 0,
+        apercu: () => APERCU?.vu,
+        touche: (b, part) => hitNet(b, { d: fwd(yaw), wp: wpn(), wid: 'pistolet', dmg: 42, gone: 5 }, part, V(b.p.x, b.p.y + 0.5, b.p.z)),
       },
       fpv,
       get scoped() {

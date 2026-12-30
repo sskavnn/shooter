@@ -18,6 +18,14 @@ Au hub, le **ring 1 contre 1** occupe l'attente entre deux matchs : **T** fait e
 
 Dans l’arène, **T** lance les **vagues de bots**, seul ou à quatre au plus ; on y entre aussi depuis le menu. Elles ont leurs trois cartes : *Le Fort* (une plateforme attaquée des quatre coins), *Les Trois Lignes* (on recule de ligne en ligne) et *La Boucle* (un anneau de toits). La carte change à chaque partie, ou se choisit dans les réglages. Les bots entrent par les portes rouges, dont certaines n’ouvrent qu’à partir d’une vague donnée ; ceux du groupe qui ne jouent pas restent au camp. Cinq vagues, de plus en plus nombreuses et difficiles, avec 15 s de pause entre deux. Un joueur à terre regarde les autres et revient à la vague suivante ; si tout le monde tombe, c’est perdu. Les règles et les réglages sont dans `js/vagues.js` (`VAG`), les cartes dans `js/maps-vagues.js`. Après un changement de carte, `node outils/figures.mjs` réapprend leurs figures aux bots (quelques minutes).
 
+### Essais
+
+Trois prototypes, à garder ou à retirer un par un dans `js/essais.js` (mettre `0`). Tout le groupe doit avoir la même version.
+
+- **Grappin** (**W**) : un crochet se plante dans le mur visé, à 24 m au plus, et te tire vers lui. Sauter lâche le câble en gardant l'élan. Quatre secondes de repos ; une balle reçue le coupe. Interdit avec la mallette et pendant le parcours chronométré.
+- **Balle à rebond** : une balle de pistolet qui frôle un mur (moins de 50°) ricoche une fois, avec un quart de dégâts en moins et sans tête mortelle. Au ralenti, en visant, sa trajectoire s'affiche.
+- **Une balle**, un mode de match : tous contre tous, une seule balle, toute touche élimine et chaque élimination en rend une.
+
 Touches, viseur, tenue et direction du shootdodge se règlent dans **Options**.
 
 ## Lancer sur son ordinateur
@@ -66,6 +74,7 @@ Dans **Settings → Pages**, choisis **Deploy from a branch**, branche `main`, d
 | `js/physics.js` | corps désarticulés et caisses (Jolt) |
 | `js/net.js` | règles du multijoueur : groupe, prêt, manches, scores |
 | `js/mallette.js`, `js/porte.js` | mode Mallette : ses règles, et l'objet affiché |
+| `js/essais.js` | les prototypes à essayer, à couper d'un chiffre : `grappin.js`, `rebond.js`, `balle.js` |
 | `js/p2p.js` | liaison directe entre les navigateurs |
 | `js/lobby.js` | menu du groupe et tableau des scores |
 
