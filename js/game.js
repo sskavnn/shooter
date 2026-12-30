@@ -88,7 +88,7 @@ import { createMenu } from './menu.js';
 import { createSceneMenu } from './scene-menu.js';
 import { createHud } from './hud.js';
 import { sillage, balaie, theme } from './secret.js';
-import { createReel } from './reel.js';
+import { fauxClip, createReel } from './reel.js';
 import { showHit, warm, lod } from './body.js';
 let S = A.S;
 const $ = (s) => document.querySelector(s),
@@ -565,6 +565,7 @@ const STASH = createStash({
   snap: snapGun,
   perso: { portrait: (cb) => snapMan(SECRET, cb), nom: () => SKINS[SECRET].n, met: () => tenue(SECRET) },
   solo: () => !NET?.on,
+  revoir: (w) => revoirFin(w),
   musique: (calme) => A.music?.((ac, to) => theme(ac, to, calme ? 0.4 : 5, 7)),
   onLv(w, a, b) {
     majLv();
@@ -5844,6 +5845,7 @@ function pose(pd) {
     wr = mode === 'wallrun';
   /* À la première personne, le corps se tient droit derrière l'arme et la tête, où se trouve l'œil, n'est pas dessinée.
      Ce n'est que pour moi : ce qui part sur le réseau garde l'animation normale. */
+  pm.charge = P.ammo[P.w] / (wpn().mag || 1); // un certain skin montre ce qu'il reste au chargeur
   poseMan(pm, fpv.s?.on ? { ...lastS, combat: true } : lastS, pd);
   pm.b.head.scale.setScalar(fpv.on ? 0.001 : 1);
   pm.b.neck.scale.setScalar(fpv.on ? 0.001 : 1);
@@ -5921,7 +5923,7 @@ export function tick(dt) {
       NET.reelAt = 0;
       if (started && NET.clips.length) filmIn();
     }
-    if (REEL.on && (!NET.on || NET.M.ph !== 'over' || hit.has('Space'))) {
+    if (REEL.on && ((!REEL.apercu && (!NET.on || NET.M.ph !== 'over')) || hit.has('Space'))) {
       hit.clear();
       REEL.stop();
     }
@@ -7379,7 +7381,36 @@ const NET = createNet({
   },
 });
 /* ---------- film de fin de match ---------- */
-const filmIn = () => {
+/* Revoir sa propre fin de match depuis l'équipement : le même film, avec un mannequin, là où l'on se trouve. */
+function revoirFin(w) {
+  if (NET.on || !window.ready || enRoute || REEL.on || P.st === 'dead') return false;
+  // la direction la plus dégagée autour de soi
+  let best = null;
+  const o = { x: P.p.x, y: P.p.y, z: P.p.z };
+  for (let k = 0; k < 24; k++) {
+    const y = yaw + (k / 24) * Math.PI * 2,
+      f = fwd(y),
+      r = rgt(y),
+      l = Math.min(...[-0.5, 0, 0.5].map((s) => ray(V(o.x + r.x * s, o.y + 0.9, o.z + r.z * s), V(f.x, 0, f.z), 12).t));
+    if (!best || l > best.l + 0.5) best = { l, y };
+  }
+  if (best.l < 3) return false;
+  const kit = w ? [w, [1, 2, 3].find((i) => i !== w)] : [P.kit[1] || 1, P.kit[2] || 2];
+  X.show(false);
+  $('#menu').hidden = true;
+  A.start();
+  playing = true; // les touches répondent : Espace pour revenir
+  filmIn([fauxClip({ o, yaw: best.y, d: Math.min(8, best.l - 1), T: Math.round(performance.now()), w, kit: kit[0] * 100 + kit[1] * 10 + kit[0], nom: NET.name || 'Toi', sk: X.skin, gs: finsJeu(), team: NET.team || 0 })], true);
+  return true;
+}
+function finRevue() {
+  playing = false;
+  letGo();
+  $('#menu').hidden = false;
+  SCENE?.ouvre();
+  MENU.go('equip');
+}
+const filmIn = (clips = NET.clips, apercu) => {
     Fx.clearBeams();
     shots.length = 0;
     pm.root.visible = false;
@@ -7388,7 +7419,7 @@ const filmIn = () => {
     $('#score').hidden = $('#scope').hidden = $('#cross').hidden = $('#adsd').hidden = true;
     P.v.x = P.v.z = 0;
     scoped = false;
-    REEL.start(NET.clips);
+    REEL.start(clips, apercu);
   },
   REEL = createReel({
     $,
@@ -7435,6 +7466,7 @@ const filmIn = () => {
     },
     place: () => MAPS[NET.M.map].n,
     hint(suite) {
+      if (REEL.apercu) return say('{Space} revenir au menu');
       const q = NET.hud();
       return say((suite ? '{Mouse0} suivant   ' : '') + '{Space} passer') + (q.ok ? '   ' + q.ok : '');
     },
@@ -7530,6 +7562,7 @@ const filmIn = () => {
     },
     lunFov: champLun,
     back() {
+      if (REEL.apercu) finRevue();
       for (const b of bots) if (b.alive) b.m.root.visible = true;
       P.t = 0;
       hudS['#clock'] = null;

@@ -126,7 +126,7 @@ const irise = memo(() => {
   const m = new THREE.MeshStandardMaterial({ color: '#0c0d14', roughness: 0.32, metalness: 0.4, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
     s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  { float f = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition))); vec3 c = vec3(0.32, 0.26, 0.55) + vec3(0.32, 0.26, 0.38) * cos(6.2832 * (vec3(1.0, 1.0, 0.9) * (f * 1.3) + vec3(0.1, 0.55, 0.25))); totalEmissiveRadiance += c * c * (0.12 + 0.8 * pow(f, 1.5)); }`);
+  { float f = max(0.0, 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)))); vec3 c = vec3(0.32, 0.26, 0.55) + vec3(0.32, 0.26, 0.38) * cos(6.2832 * (vec3(1.0, 1.0, 0.9) * (f * 1.3) + vec3(0.1, 0.55, 0.25))); totalEmissiveRadiance += c * c * (0.12 + 0.8 * pow(f, 1.5)); }`);
   };
   m.customProgramCacheKey = () => 'irise';
   return m;
@@ -174,7 +174,7 @@ const corps = (nom, base, code) => () => {
 float hz3(vec3 p) { p = fract(p * vec3(0.1031, 0.103, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float bz3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(hz3(i), hz3(i + vec3(1, 0, 0)), f.x), mix(hz3(i + vec3(0, 1, 0)), hz3(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(hz3(i + vec3(0, 0, 1)), hz3(i + vec3(1, 0, 1)), f.x), mix(hz3(i + vec3(0, 1, 1)), hz3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
 void main() {`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n{ vec3 lE = vec3(0.0); float bF = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition))); ${code} totalEmissiveRadiance += lE; }`);
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n{ vec3 lE = vec3(0.0); float bF = max(0.0, 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)))); ${code} totalEmissiveRadiance += lE; }`);
   };
   a.customProgramCacheKey = () => 'corps-' + nom;
   a.userData.U = U;

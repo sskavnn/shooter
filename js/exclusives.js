@@ -2,6 +2,7 @@
    Ici : le dessin, la lumière et les pièces ajoutées au modèle. Les gestes et les effets sont dans styles.js.
    arme : la seule arme qui peut la porter. sur : le modèle imposé, arme par arme (rien : celui choisi par le joueur).
    Les pièces ajoutées ne touchent ni la bouche, ni la visée, ni les prises de main. Centimètres : f vers l'avant, y vers le haut. */
+import { pieces } from './secret.js';
 const PI2 = Math.PI * 2,
   rng = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647,
   OR = [0.2, 0.9, 0],
@@ -271,6 +272,7 @@ diffuseColor.rgb *= 0.8 + 0.3 * pe + 0.12 * va; diffuseColor.rgb = mix(diffuseCo
 // ---------- pièces ajoutées au modèle ----------
 const deux = (x, fn) => [-1, 1].forEach((s) => fn(s * x, s));
 export const PLUS = {
+  ultime: (K, id, I) => pieces(K, id, I),
   /* Un jeton de casino monté sous le canon : il tourne d'un cran à chaque tir. */
   as(K, id, I) {
     K.in('fixe');

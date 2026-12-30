@@ -252,6 +252,33 @@ function builder() {
       g.scale(0.01, 0.01, 0.01);
       put(slot, g, true);
     },
+    /* Pour poser une pièce sur n'importe quel modèle : flanc rend la demi-largeur en (f, y), du côté s, ou 0 s'il n'y a rien ;
+       rayon, la distance la plus grande à l'axe du canon (hauteur y) entre f1 et f2. */
+    flanc(f, y, s) {
+      let m = 0;
+      for (const g of ['fixe', 'slide'])
+        for (const L of Object.values(parts[g] || {}))
+          for (const { attributes: { position: p } } of L) // prettier-ignore
+            for (let i = 0; i < p.count; i += 3) {
+              const F = [0, 1, 2].map((k) => [-p.getZ(i + k) * 100 - f, p.getY(i + k) * 100 - y, p.getX(i + k) * 100 * s]),
+                d = [0, 1, 2].map((k) => { const a = F[(k + 1) % 3], b = F[(k + 2) % 3]; return a[0] * b[1] - a[1] * b[0]; }), // prettier-ignore
+                D = d[0] + d[1] + d[2];
+              if (Math.abs(D) < 1e-6 || d.some((q) => q * D < 0)) continue;
+              m = Math.max(m, (d[0] * F[0][2] + d[1] * F[1][2] + d[2] * F[2][2]) / D);
+            }
+      return m;
+    },
+    rayon(f1, f2, y) {
+      let m = 0;
+      for (const L of Object.values(parts.fixe || {}))
+        for (const { attributes: { position: p } } of L) // prettier-ignore
+          for (let i = 0; i < p.count; i += 3)
+            for (let k = 0; k < 3; k++) {
+              const a = i + k, b = i + ((k + 1) % 3), fa = -p.getZ(a) * 100, fb = -p.getZ(b) * 100, r = (q) => Math.hypot(p.getX(q) * 100, p.getY(q) * 100 - y); // prettier-ignore
+              if (Math.max(fa, fb) >= f1 && Math.min(fa, fb) <= f2) m = Math.max(m, Math.abs(fa - fb) < 1 ? Math.max(r(a), r(b)) : Math.min(r(a), r(b)));
+            }
+      return m;
+    },
     done() {
       const o = {};
       for (const g in parts) {

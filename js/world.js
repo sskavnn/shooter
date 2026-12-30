@@ -617,7 +617,7 @@ export function build(scene, base) {
       depthWrite: false,
       fog: false,
       vertexShader: 'varying vec3 n,v;void main(){vec4 p=modelViewMatrix*instanceMatrix*vec4(position,1.);n=normalize(mat3(modelViewMatrix)*mat3(instanceMatrix)*normal);v=normalize(-p.xyz);gl_Position=projectionMatrix*p;}', // prettier-ignore
-      fragmentShader: 'varying vec3 n,v;void main(){float f=pow(1.-abs(dot(n,v)),2.4);vec3 c=mix(vec3(.75,.95,1.),vec3(1.,.85,1.),.5+.5*sin(n.y*5.+n.x*3.));float s=smoothstep(.965,.985,dot(n,normalize(vec3(-.45,.6,.65))))+.5*smoothstep(.97,.985,dot(n,normalize(vec3(.5,-.5,.6))));gl_FragColor=vec4(c+s,clamp(f*.75+.04+s,0.,1.));}', // prettier-ignore
+      fragmentShader: 'varying vec3 n,v;void main(){float f=pow(max(0.,1.-abs(dot(n,v))),2.4);vec3 c=mix(vec3(.75,.95,1.),vec3(1.,.85,1.),.5+.5*sin(n.y*5.+n.x*3.));float s=smoothstep(.965,.985,dot(n,normalize(vec3(-.45,.6,.65))))+.5*smoothstep(.97,.985,dot(n,normalize(vec3(.5,-.5,.6))));gl_FragColor=vec4(c+s,clamp(f*.75+.04+s,0.,1.));}', // prettier-ignore
     }),
     BN,
   );
