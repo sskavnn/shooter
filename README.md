@@ -79,7 +79,8 @@ Dans **Settings → Pages**, choisis **Deploy from a branch**, branche `main`, d
 | `js/level.js` | map d'entraînement et collisions |
 | `js/maps.js` | les sept cartes de match (dont trois à étages) et leurs versions cloisonnées |
 | `js/guns.js` | modèles et finitions des armes |
-| `js/nouveautes.js`, `js/nouveautes-2.js`, `js/styles-lot.js` | finitions de décembre 2026 : premier lot, exclusives de chaque modèle, puis gestes et effets des trois légendaires |
+| `js/nouveautes.js`, `js/nouveautes-2.js`, `js/nouveautes-3.js` | finitions de décembre 2026 : premier lot, exclusives de chaque modèle, puis une légendaire par modèle qui n'en avait pas |
+| `js/styles-lot.js`, `js/styles-lot2.js` | gestes, effets et éliminations de ces légendaires |
 | `js/stash.js` | pièces, caisses et inventaire |
 | `js/body.js` | forme du personnage et zones touchées, calées dessus |
 | `js/main-forme.js` | forme des mains de la figurine |

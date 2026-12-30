@@ -5,12 +5,13 @@ import { MODELES, repos } from './contretemps.js';
 import { modele as varie } from './modeles.js';
 import { PLUS as PLUS_EX } from './exclusives.js';
 import { PLUS_LOT } from './nouveautes.js';
+import { PLUS_LOT3 } from './nouveautes-3.js';
 import { REELLES, DEFAUT, modDe } from './reelles.js';
 import { couronne, compagnon } from './secret.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export { FINISH, RARITY } from './skins.js';
-const PLUS = { ...PLUS_EX, ...PLUS_LOT };
+const PLUS = { ...PLUS_EX, ...PLUS_LOT, ...PLUS_LOT3 };
 const DEFAULT = {
   pistolet: { skin: '#2a2f36', sub: '#15181c', acc: '#ffffff', metal: 0.6, rough: 0.34 },
   fusil: { skin: '#f4fbff', sub: '#1b3f6b', acc: '#38cdf2' },

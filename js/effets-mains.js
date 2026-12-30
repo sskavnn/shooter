@@ -124,6 +124,58 @@ const PEAU = {
     k: `float n=bz(q*46.+vec3(0.,uT*.22,0.)),la=smoothstep(.56,.6,n)*(1.-smoothstep(.62,.7,n)),ro=smoothstep(.7,.73,bz(q*30.+vec3(4.,-uT*.1,1.)));
         K=mix(vec3(.007,.007,.012),vec3(.62,.56,.46),la*.75);K=mix(K,vec3(.62,.02,.015),ro);L=vec3(.22,.24,.34);lev=.3;mzR=.09;mzM=0.;mzE=vec3(.3,.36,.6)*pow(1.-nv,3.)*.5+vec3(.7,.02,.01)*ro*.25;mzH=.0014*smoothstep(0.,.005,e);`,
   },
+  // le dragon : des écailles de jade, larges et courtes, une lueur de braise qui passe dessous
+  dragon: {
+    e: `ec=ecaille(q,d,A,.0135,.021,1.,.15);e0=e=ec.x;`,
+    k: `float ar=1.-smoothstep(.04,.12,abs(ec.z)),bo=smoothstep(.8,.97,abs(ec.z)),f=max(1.-nv,0.),vg=pow(max(0.,sin(d*42.-uT*2.1+q.z*20.)),6.);
+        K=mix(vec3(.004,.12,.07),vec3(.02,.42,.22),ec.w*.6+.4*ec.y);K=mix(K,vec3(.95,.42,.06),max(bo*.7,ar*.2));L=vec3(1.,.5,.1);lev=.5;mzR=mix(.24,.34,ec.w);mzM=.12;plN=vec3(0.,0.,ec.z*.5);
+        mzE=vec3(1.,.28,.03)*bo*(.12+1.*vg)+vec3(.05,.9,.45)*pow(f,3.)*.45;`,
+  },
+  // les spectres : la peau devient brume, des visages passent dessous
+  spectre: {
+    e: `e0=e=A-d+(bz(q*vec3(60.,34.,60.)+vec3(0.,uT*.6,0.))-.5)*.05+(bz(q*150.)-.5)*.012;`,
+    k: `float f=max(1.-nv,0.),n=bz(q*vec3(44.,26.,44.)+vec3(0.,uT*.4,uT*.12)),v=pow(max(0.,1.-abs(n*2.-1.)),5.);vec2 g=vec2(q.z+q.x*.75,q.y)/.024;g.x+=.5*mod(floor(g.y),2.);vec2 i=floor(g),c=fract(g)-.5;
+        float h=hz(vec3(i,cote+2.)),vi=.5+.5*sin(uT*1.3+h*40.);c+=(vec2(h,hz(vec3(i,8.)))-.5)*.25;float te=1.-smoothstep(.24,.36,length(c*vec2(1.,.82))),oe=1.-smoothstep(.055,.075,length(vec2(abs(c.x)-.11,(c.y-.06)*.7))),bo=1.-smoothstep(.04,.06,length(vec2(c.x,(c.y+.13)*.6)));
+        float vg=step(.45,h)*vi*te;K=mix(vec3(.004,.02,.025),vec3(.01,.1,.1),n);L=vec3(.35,1.,.9);lev=.5;mzR=.35;mzM=0.;mzE=vec3(.16,.95,.8)*(v*.5+pow(f,2.)*.8+vg*.75*(1.-max(oe,bo)));`,
+  },
+  // les cubes : la main se change en blocs, rangée après rangée, du jaune au violet
+  voxel: {
+    e: `vec3 g=q/.0092,i=floor(g);float dc=d+q.y-(i.y+.5)*.0092,h=hz(i+cote*7.);ne=(A-dc)/.0092-h*1.8;e=(step(0.,ne)-.5)*.02;ec=vec4(fract(g)-.5,h);`,
+    k: `vec3 a=abs(ec.xyz),nq=abs(normalize(cross(dFdx(q),dFdy(q))));vec2 b=nq.x>nq.y&&nq.x>nq.z?a.yz:nq.y>nq.z?a.xz:a.xy;float ar=smoothstep(.4,.47,max(b.x,b.y)),g=floor(clamp((d-.0)/.2*5.+ec.w*1.3-.4,0.,4.99)),neuf=exp(-max(ne,0.)*.9)*(1.-smoothstep(.24,.27,A));
+        K=g<1.?vec3(1.,.5,.05):g<2.?vec3(1.,.13,.04):g<3.?vec3(.85,.02,.1):g<4.?vec3(.32,.015,.36):vec3(.08,.015,.32);K*=(.7+.5*ec.w)*(1.-.6*ar);L=vec3(0.);mzR=.35;mzM=0.;plN=(vec3(ec.w,fract(ec.w*7.),fract(ec.w*13.))-.5)*.5;
+        mzE=K*(.1+.9*step(.86,fract(ec.w+uT*.35)))+vec3(1.,.85,.5)*neuf*.5;`,
+  },
+  // l'atome : les traces d'une chambre à brouillard, bulles et spirales qui s'allument
+  atome: {
+    e: `e0=e=A-d-abs(sin(q.z*90.+q.x*60.))*.012;`,
+    k: `float zc=q.z+q.x*.75,li=0.,tt=0.;vec2 g=vec2(zc,q.y)/.03,ig=floor(g);for(float x=-1.;x<=1.;x++)for(float y=-1.;y<=1.;y++){vec2 c=ig+vec2(x,y);float h=hz(vec3(c,cote+1.));vec2 p=g-c-.5-(vec2(h,hz(vec3(c,6.)))-.5)*.6;float r=length(p),a=atan(p.y,p.x)*(h<.5?1.:-1.),s=fract(a/6.2832+log(max(r,.02))*1.35+h);
+          float w=(1.-smoothstep(.02,.055,abs(s-.5)*r*1.4))*(1.-smoothstep(.55,.72,r))*step(.05,r);li=max(li,w);tt=max(tt,w*smoothstep(.85,1.,sin(r*9.-uT*3.+h*30.)));}
+        float dr=1.-smoothstep(.0,.0007,abs(fract((zc*.8+q.y*.6)/.017+.12*sin(q.y*40.))-.5)*.017);float pt=.55+.45*step(.35,bz(q*700.));
+        K=mix(vec3(.006,.012,.045),vec3(.015,.05,.13),bz(q*30.));L=vec3(.35,.85,1.);mzR=.18;mzM=.2;lev=.5;mzE=vec3(.3,.8,1.)*li*pt*.8+vec3(1.,.35,.65)*dr*pt*.45+vec3(1.)*tt*1.1+vec3(.1,.35,1.)*pow(max(1.-nv,0.),3.)*.6;`,
+  },
+  // le givre : des fougères de glace poussent en avant du bord, la peau gèle derrière
+  blizzard: {
+    e: `float zc=q.z+q.x*.75,s=zc/.011,c=floor(s),x=abs(s-c-.5-(bz(vec3(q.y*60.,c,cote))-.5)*.5)*.011,av=A+(hz(vec3(c,2.,cote))-.4)*.045-d,br=abs(fract((q.y+x*.9)/.0052)-.5)*.0052,l=clamp(av*.3,0.,.0065);
+        float fo=max(min(av,.0011-x),av>0.?min(l-x,.0008-br):-1.);e0=e=max(fo,A-d-.022+(bz(q*70.)-.5)*.02);trait=max(step(0.,.0011-x),step(br,.0008)*step(x,l))*step(0.,av);`,
+    k: `float n=bz(q*vec3(90.,60.,90.)),fi=1.-smoothstep(0.,.05,abs(bz(q*38.+5.)-.5)),f=max(1.-nv,0.),sc=pow(hz(floor(q*900.)+floor(uT*2.)),40.);
+        K=mix(mix(vec3(.012,.13,.32),vec3(.08,.42,.72),n),vec3(.85,.95,1.),max(trait*.8*smoothstep(.45,.6,bz(q*26.+9.)+.25*step(d,A)*smoothstep(.05,.0,A-d)),fi*.55));L=vec3(.75,.95,1.);lev=.5;mzR=mix(.08,.5,trait);mzM=.05;mzH=(n-.5)*.0025+trait*.0012;mzE=vec3(.06,.42,.85)*(.08+pow(f,2.)*.7)+vec3(.8,.95,1.)*sc*1.2;`,
+  },
+  // le tombeau : la peau devient grès et or, les signes s'allument l'un après l'autre
+  pharaon: {
+    e: `e0=e=A-d+(bz(q*55.)-.5)*.03+(hz(floor(q*520.))-.5)*.014;`,
+    k: `vec2 g=vec2(q.z+q.x*.75,q.y)/vec2(.0125,.0145),i=floor(g),f=fract(g);float h=hz(vec3(i,cote+2.)),n=bz(q*260.),ba=step(.8,hz(vec3(i.y,3.,cote))),ca=step(.1,f.x)*step(f.x,.9)*step(.12,f.y)*step(f.y,.88);vec2 c=f-.5;
+        float si=h<.2?abs(length(c)-.2):h<.36?min(max(abs(c.x)-.02,abs(c.y)-.3),abs(length(c-vec2(0.,.18))-.1)):h<.52?abs(c.y-.09*sin(c.x*24.)):h<.68?min(abs(length(c*vec2(.75,1.5))-.2),length(c)-.05):h<.84?abs(abs(c.x)+abs(c.y)-.23):max(abs(abs(c.x)-.12),abs(c.y)-.26);
+        float gr=(1.-smoothstep(.02,.055,si))*ca,li=1.-smoothstep(.0,.05,min(f.y,1.-f.y));K=mix(vec3(.62,.36,.12)*(.75+.5*n),vec3(1.,.62,.16),ba);K*=1.-.6*max(gr,li*.7);L=vec3(1.,.75,.3);lev=.35;mzR=mix(.75,.22,ba);mzM=.65*ba;mzH=-gr*.0009;
+        mzE=vec3(.06,1.,.82)*gr*(.18+1.1*pow(max(0.,cos(uT*1.4-h*9.-i.y*.7)),8.))+vec3(1.,.6,.15)*ba*.06;`,
+  },
+  // les ailes : des écailles bleues, irisées selon l'angle, des nervures noires et un liseré de points blancs
+  morpho: {
+    e: `float zc=q.z+q.x*.75,s=zc/.026,c=floor(s),x=abs(s-c-.5)*2.,av=A+(hz(vec3(c,4.,cote))-.5)*.03-d;e0=e=min(av-x*x*.018,.03);ec=vec4(x,c,av,s);`,
+    k: `float f=max(1.-nv,0.),bd=smoothstep(.017,.012,e),n1=1.-smoothstep(.0004,.0014,abs(fract((q.z+q.x*.75)/.013+.22*sin(q.y*34.))-.5)*.013),n2=1.-smoothstep(.0,.0007,abs(bz(q*46.+3.)-.5)*.022),no=max(bd,max(n1,n2*.8));
+        vec3 pl=q*900.;float gr=.85+.3*hz(floor(pl));K=mix(vec3(.0,.035,.42),vec3(.01,.4,.95),smoothstep(.1,.75,f+.25*sin(q.y*60.+uT*.6)))*gr;K=mix(K,vec3(.006,.007,.016),no);
+        vec2 pp=vec2(fract((q.z+q.x*.75)/.0052)-.5,(e-.006)/.0052);float pt=1.-smoothstep(.24,.32,length(pp));K=mix(K,vec3(.9,.96,1.),pt*bd);L=vec3(.3,.7,1.);lev=.25;mzR=.26;mzM=.45;
+        mzE=(vec3(.0,.18,1.)*.14+vec3(.1,.7,1.)*pow(f,1.8)*.65)*(1.-no)*(.8+.35*sin(uT*1.6+q.y*50.))+vec3(.7,.85,1.)*pt*bd*.4;`,
+  },
   /* L'ombre de la lune : un grand bord rond gagne la main, précédé des filets de la couronne. Derrière lui, le ciel de la totalité :
      un couchant orange au ras du bord, violet, puis la nuit, où des étoiles se relient en constellations. */
   ultime: {
@@ -441,6 +493,107 @@ const N = 40,
             POIGNET(_a, a, 1.38, 0.012 * Math.sin(a * 1.5 + t));
             mets(I, i, _a, [0.0034 * w, 0.0052 * w, 0.0085 * w], 0, -a);
           }
+        }
+      },
+    },
+    dragon: {
+      forme: () => FORMES.vertebre(),
+      mat: () => FORMES.matVivante(),
+      teinte: () => '#ffffff',
+      vit(I, D, { t, k, sd, calme }) {
+        // un petit dragon s'enroule deux fois au poignet, sa queue remonte sur le dos de la main ; des épines sur les phalanges
+        for (let i = 0; i < N; i++) {
+          const q = i / (N - 1), a = q * 11 - t * 1.3, s = 0.0076 * Math.sin(Math.PI * Math.min(1, q * 0.82 + 0.14)) * k[3] * (0.6 + 0.4 * calme); // prettier-ignore
+          POIGNET(_a, a, 1.3, -0.006 + 0.03 * q + 0.003 * Math.sin(t * 3 + q * 9));
+          mets(I, i, _a, [s, s, s * 1.15], 0, -a + 0.1);
+        }
+      },
+    },
+    spectre: {
+      forme: () => FORMES.ame(),
+      mat: () => FORMES.matAme(),
+      teinte: () => '#ffffff',
+      vit(I, D, { t, k, bas, bouts, calme }) {
+        // des feux follets s'échappent des doigts, d'autres tournent au poignet
+        for (let i = 0; i < N; i++) {
+          if (i > 12) { I.setMatrixAt(i, NUL); continue; } // prettier-ignore
+          if (i < 5) { const u = (t * (0.35 + 0.12 * h1(i)) + h1(i * 7)) % 1; mets2(I, i, _a.copy(bouts[i]).addScaledVector(bas, -0.006 - 0.045 * u), 0.0052 * k[0] * Math.sin(Math.PI * u) * calme, 0.0052 * k[0] * Math.sin(Math.PI * u) * calme, _b.copy(bas).negate()); continue; } // prettier-ignore
+          const w = i % 2 ? 1 : -1, a = i * 1.7 + w * t * (0.9 + 0.3 * h1(i)); // prettier-ignore
+          POIGNET(_a, a, 1.5 + 0.3 * h1(i + 3), 0.012 * Math.sin(t * 1.6 + i * 2) + 0.008);
+          mets(I, i, _a, 0.0088 * k[i < 8 ? 2 : 3] * (0.4 + 0.6 * calme), 0.5, -a + 1.57, 0);
+        }
+      },
+    },
+    voxel: {
+      forme: () => FORMES.cube(),
+      mat: () => FORMES.matCube(),
+      teinte: (i) => ['#ffb42a', '#ff5a2a', '#f0204f', '#9a1aa0', '#4a1c98', '#ffe45a'][(i * 5) % 6],
+      vit(I, D, { t, k, jointures, sd, calme }) {
+        // des cubes sortent des phalanges et du dos de la main cran par cran ; une bague de cubes au poignet
+        const p = 0.0046, r = (v) => Math.round(v / p) * p, c = 0.5 + 0.5 * calme; // prettier-ignore
+        for (let i = 0; i < N; i++) {
+          const q = (t * 0.35 + h1(i * 7)) % 1, m = Math.sin(Math.PI * q); // prettier-ignore
+          if (i < 8) mets(I, i, _a.copy(jointures[1 + (i % 4)][i >> 2]).add(_b.set(-sd * (0.009 + p * Math.floor(2 * m)), 0, 0)), 0.0062 * k[i < 4 ? 2 : 1] * c);
+          else if (i < 18) mets(I, i, _a.set(-sd * (0.032 + p * Math.floor(2.6 * m)), r(-0.012 + 0.052 * h1(i)), r((h1(i * 3) - 0.5) * 0.05)), 0.0064 * k[2] * c);
+          else { const a = ((i - 18) / 22) * PI2 + (Math.floor(t * 4) * PI2) / 88; POIGNET(_a, a, 1.28 + 0.18 * (i % 2) * (0.5 + 0.5 * Math.sin(Math.floor(t * 4) + i)), i % 2 ? 0.006 : -0.001); mets(I, i, _a, 0.0074 * k[3] * c, 0, -a); } // prettier-ignore
+        }
+      },
+    },
+    atome: {
+      forme: goutte,
+      mat: () => FORMES.matVive(),
+      teinte: (i) => ['#59dcff', '#ff6ab8', '#ffe066'][i % 3],
+      vit(I, D, { t, k, sd, calme }) {
+        // trois orbites penchées autour du poignet, un électron et sa traîne chacune ; une quatrième sur le dos de la main
+        for (let i = 0; i < N; i++) {
+          const o = i % 4, j = i >> 2, w = o % 2 ? -1 : 1, a = w * t * (2.4 + o * 0.5) + o * 2 - w * j * 0.17, s = 0.0034 * (1 - j / 10) * (0.5 + 0.5 * calme); // prettier-ignore
+          if (o < 3) { POIGNET(_a, a, 1.42 + 0.08 * o, 0.006 + 0.02 * Math.sin(a + o * 2.1)); mets(I, i, _a, s * k[3]); } // prettier-ignore
+          else mets(I, i, _a.set(-sd * (0.042 + 0.004 * Math.sin(a * 2)), 0.014 + 0.017 * Math.cos(a), -0.006 + 0.02 * Math.sin(a)), s * 0.85 * k[2]);
+        }
+      },
+    },
+    blizzard: {
+      forme: () => FORMES.echarde(),
+      mat: () => FORMES.matGlace(),
+      teinte: (i) => (i % 3 ? '#ffffff' : '#9fe0ff'),
+      vit(I, D, o) {
+        // des lames de glace sur le dos de la main et au poignet, des éclats qui flottent autour
+        let n = piquants(I, o, { dos: 9, tour: 15, w: 1, l: 0.017, axeZ: true, souffle: 0 });
+        for (let i = 0; n < N; i++) {
+          const a = h1(i) * PI2 + o.t * (0.5 + 0.4 * h1(i + 2)), u = (o.t * 0.25 + h1(i * 7)) % 1; // prettier-ignore
+          POIGNET(_a, a, 1.4 + 0.6 * h1(i + 3), 0.03 * (h1(i + 4) - 0.3)).addScaledVector(o.bas, 0.03 * u);
+          mets(I, n++, _a, 0.0048 * Math.sin(Math.PI * u) * o.k[3] * o.calme, o.t + i, a, i);
+        }
+      },
+    },
+    pharaon: {
+      forme: () => FORMES.scarabee(),
+      mat: () => FORMES.matScarabee(),
+      teinte: () => '#ffffff',
+      vit(I, D, { t, k, jointures, sd, calme }) {
+        // une bague en scarabée à chaque doigt, un grand au dos de la main, une ronde au poignet
+        const c = 0.6 + 0.4 * calme;
+        const pose = (i, p, s) => I.setMatrixAt(i, _m.compose(p, _q.setFromRotationMatrix(_m.makeBasis(_b.set(0, 0, sd).clone(), V(-sd, 0, 0), V(0, -1, 0))), _s.setScalar(Math.max(1e-6, s))));
+        for (let i = 0; i < N; i++) {
+          if (i < 4) pose(i, _a.copy(jointures[i + 1][0]).setX(jointures[i + 1][0].x - sd * 0.0105), 0.0062 * k[1]);
+          else if (i === 4) pose(i, _a.set(-sd * 0.0355, 0.012, -0.005), 0.0165 * sm(k[2]));
+          else if (i < 13) { const a = ((i - 5) / 8) * PI2 + t * 0.55; POIGNET(_a, a, 1.24, 0.002 * Math.sin(t * 9 + i)); mets(I, i, _a, 0.0072 * k[3] * c, 0, -a + Math.PI, Math.PI / 2); } // prettier-ignore
+          else I.setMatrixAt(i, NUL);
+        }
+      },
+    },
+    morpho: {
+      forme: () => FORMES.papillon(),
+      mat: () => FORMES.matPapillon(),
+      teinte: () => '#ffffff',
+      vit(I, D, { t, k, jointures, sd, calme }) {
+        // un papillon posé au dos de la main, un sur l'index, d'autres qui tournent au poignet
+        const pose = (i, p, s) => I.setMatrixAt(i, _m.compose(p, _q.setFromRotationMatrix(_m.makeBasis(V(0, 0, sd), V(-sd, 0, 0), V(0, -1, 0))), _s.setScalar(Math.max(1e-6, s))));
+        for (let i = 0; i < N; i++) {
+          if (i > 8) { I.setMatrixAt(i, NUL); continue; } // prettier-ignore
+          if (!i) pose(i, _a.set(-sd * 0.039, 0.014, -0.005), 0.025 * sm(k[2]) * (0.6 + 0.4 * calme));
+          else if (i < 3) pose(i, _a.copy(jointures[i * 2 - 1][1]).setX(jointures[i * 2 - 1][1].x - sd * 0.012), 0.011 * k[1] * (0.5 + 0.5 * calme));
+          else { const w = i % 2 ? 1 : -1, a = i * 1.05 + w * t * (0.8 + 0.4 * h1(i)); POIGNET(_a, a, 1.6 + 0.4 * h1(i + 3), 0.014 * Math.sin(t * 2 + i * 2)); mets(I, i, _a, 0.0125 * k[3] * (0.3 + 0.7 * calme), 0.3, -a + (w > 0 ? Math.PI : 0), 0); } // prettier-ignore
         }
       },
     },
