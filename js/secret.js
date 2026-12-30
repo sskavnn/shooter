@@ -44,6 +44,32 @@ vec3 astre(vec2 p, float off, float ecl, float k, float t, out float noir) {
 `;
 const FIN = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
 
+// ---------- le ciel du hub ----------
+/* Quand un joueur présent le possède, une éclipse passe au-dessus du hub. Le ciel de world.js reçoit ce dessin en plus du sien :
+   nuit : 0 jour, 1 totalité ; off, ecl, k : voir ASTRE. */
+export const CIEL = {
+  U: { nuit: { value: 0 }, off: { value: 2.1 }, ecl: { value: 0 }, k: { value: 0 }, get uT() { return TPS; } }, // TPS n’existe pas encore ici : skins.js nous charge
+  glsl: `uniform float nuit, off, ecl, k, uT; ${BRUIT} ${ASTRE}
+vec3 eclipse(vec3 c, vec3 e, vec3 s) {
+  float la = smoothstep(0.0, 0.06, nuit), h = max(e.y, 0.0); // au tout début, le disque blanc prend la place du soleil
+  if (la <= 0.0) return c;
+  // un couchant tout autour de l'horizon, la nuit au-dessus, des nuages qu'on devine encore
+  vec3 q = mix(mix(vec3(1.0, 0.47, 0.2), vec3(0.5, 0.17, 0.36), smoothstep(0.0, 0.16, h)), mix(vec3(0.1, 0.07, 0.3), vec3(0.012, 0.018, 0.09), smoothstep(0.3, 0.8, h)), smoothstep(0.1, 0.36, h));
+  q += q * smoothstep(0.55, 1.0, c.r) * 0.55;
+  vec3 g = e * 60.0, i = floor(g); float v = fract(sin(dot(i, vec3(12.98, 78.23, 37.72))) * 43758.5453);
+  q += vec3(0.85, 0.9, 1.0) * step(0.975, v) * smoothstep(0.32, 0.0, length(fract(g) - 0.5)) * (0.6 + 0.4 * sin(uT * 2.0 + v * 900.0)) * smoothstep(0.12, 0.4, h) * 1.4;
+  c = mix(c, q, nuit * 0.94);
+  vec3 S = normalize(mix(s, vec3(-0.52, 0.47, 0.5), nuit)), r = normalize(cross(vec3(0.0, 1.0, 0.0), S)), u = cross(S, r); float z = dot(e, S);
+  if (z > 0.3) {
+    vec2 p = vec2(-dot(e, r), dot(e, u)) / z / mix(0.05, 0.13, nuit); float n; vec3 a = astre(p, off, ecl, k, uT, n), sol = a * smoothstep(9.0, 3.0, length(p));
+float op = n * max(smoothstep(0.0, 0.3, nuit), la * smoothstep(1.0, 0.97, length(p))); // de jour, la lune ne se voit que devant le soleil
+    c = c * (1.0 - op) + mix(sol, sol * op, n) * la;
+  }
+  return c;
+}
+`,
+};
+
 // ---------- la peinture ----------
 /* Un vide : on regarde dedans, des étoiles y dérivent avec l'angle. La lumière ne vit que sur le bord. */
 export const PEINTURE = {

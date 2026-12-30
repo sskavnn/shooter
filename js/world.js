@@ -445,7 +445,7 @@ function fenetres(parent, L) {
     parent.add(m);
   } // prettier-ignore
 }
-export function build(scene, base) {
+export function build(scene, base, ecl) {
   blocks(base, [...B, ...grass(B)]);
   blocks(base, DECO);
   ivy(base, B);
@@ -453,7 +453,7 @@ export function build(scene, base) {
   coins(base, ANG0);
   soude(base);
   fenetres(base, FACADES);
-  scene.add(makeSky());
+  scene.add(makeSky(ecl));
   scene.fog = new THREE.Fog('#bfe6fa', 110, 380);
   let sd = 7;
   const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
@@ -880,17 +880,18 @@ export function live(t) {
   bub.instanceMatrix.needsUpdate = true;
 }
 // ciel : azur profond, horizon laiteux, nuages ronds, soleil blanc
-export function makeSky() {
+// ecl : un dessin en plus par-dessus, avec ses réglages (voir CIEL dans secret.js)
+export function makeSky(ecl) {
   return new THREE.Mesh(
     new THREE.SphereGeometry(450, 40, 24),
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: { s: { value: new THREE.Vector3(-0.5, 0.62, 0.46).normalize() } },
+      uniforms: { s: { value: new THREE.Vector3(-0.5, 0.62, 0.46).normalize() }, ...ecl?.U },
       vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', // prettier-ignore
       fragmentShader: `varying vec3 d;uniform vec3 s;
-        float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+        ${ecl ? ecl.glsl : 'float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}'}
         float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y);}
         float fb(vec2 p){float a=.5,r=0.;for(int i=0;i<5;i++){r+=a*ns(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return r;}
         void main(){
@@ -900,7 +901,7 @@ export function makeSky() {
           if(h>0.){vec2 p=e.xz/(h+.16)*1.15;float n=fb(p*1.5+3.);float m=smoothstep(.5,.68,n)*smoothstep(.0,.1,h);
             float lit=smoothstep(.45,.8,fb(p*1.5+3.+vec2(-.14,.12)));c=mix(c,mix(vec3(1.),vec3(.74,.88,.98),lit*.75),m*.95);}
           else c=mix(vec3(.72,.92,1.),vec3(.1,.5,.82),smoothstep(0.,-.25,h));
-          float k=max(dot(e,s),0.);c+=vec3(.55,.7,.8)*pow(k,14.)*.5+vec3(2.2)*smoothstep(.9982,.9992,k)+vec3(.8)*pow(k,220.);
+          float k_=max(dot(e,s),0.);${ecl ? 'c+=vec3(.55,.7,.8)*pow(k_,14.)*.5*(1.-nuit);if(nuit<.06)c+=(vec3(2.2)*smoothstep(.9982,.9992,k_)+vec3(.8)*pow(k_,220.))*(1.-smoothstep(0.,.06,nuit));c=eclipse(c,e,s);' : 'c+=vec3(.55,.7,.8)*pow(k_,14.)*.5+vec3(2.2)*smoothstep(.9982,.9992,k_)+vec3(.8)*pow(k_,220.);'}
           gl_FragColor=vec4(c,1.);}`,
     }),
   );

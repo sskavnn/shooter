@@ -87,7 +87,7 @@ import * as Pas from './traces.js';
 import { createMenu } from './menu.js';
 import { createSceneMenu } from './scene-menu.js';
 import { createHud } from './hud.js';
-import { sillage, balaie, theme } from './secret.js';
+import { sillage, balaie, theme, CIEL } from './secret.js';
 import { fauxClip, createReel } from './reel.js';
 import { showHit, warm, lod } from './body.js';
 let S = A.S;
@@ -145,7 +145,8 @@ rd.toneMappingExposure = 1.0;
   scene.environment = pm.fromScene(env, 0, 0.1, 1000).texture;
   scene.environmentIntensity = 0.7;
 }
-scene.add(new THREE.HemisphereLight('#f4fbff', '#d6f2dc', 1.35));
+const hemi = new THREE.HemisphereLight('#f4fbff', '#d6f2dc', 1.35);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff6e2', 2.6),
   SUN = V(-0.5, 0.78, 0.46).normalize();
 sun.castShadow = true;
@@ -6382,10 +6383,51 @@ function prepareEffets() {
   rd.setRenderTarget(t);
 }
 let ombreN = true; // cette image garde les ombres de la précédente
+/* L'éclipse du hub : elle passe dès qu'un joueur présent la possède, et se retire quand il s'en va. Jamais pendant un match ni une visite de carte.
+   Le décor s'assombrit sans perdre sa lisibilité : on s'entraîne et on se bat aussi ici. */
+const ECLIPSE = { u: 0, qui: null, vu: 0, dit: false, map: false },
+  JOUR = { sun: new THREE.Color('#fff6e2'), ciel: new THREE.Color('#f4fbff'), sol: new THREE.Color('#d6f2dc'), fog: new THREE.Color('#bfe6fa') },
+  NUIT = { sun: new THREE.Color('#ffb27a'), ciel: new THREE.Color('#a9a6ff'), sol: new THREE.Color('#ffb996'), fog: new THREE.Color('#9a5f78') };
+function eclipseHub(dt) {
+  const D = ECLIPSE,
+    U = CIEL.U;
+  if ((D.vu -= dt) <= 0) {
+    D.vu = 0.5;
+    const p = NET.on ? NET.players().find((q) => q.ok && q.ec) : STASH.aSecret() ? { me: true } : null;
+    D.qui = p && (p.me ? 'toi' : p.n);
+  }
+  const ici = !map && started;
+  if (!ici) D.map ||= !!map;
+  else if (D.map) ((D.map = false), (D.u = D.dit && D.qui ? 1 : 0)); // de retour au hub : elle est déjà là
+  const u = !ici ? 0 : (D.u = cl(D.u + dt * (D.qui ? 1 / 11 : -1 / 6), 0, 1)),
+    n = sm((u - 0.02) / 0.8);
+  if (ici && !D.qui && u === 0) D.dit = false;
+  if (ici && D.qui && u > 0.45 && !D.dit) {
+    D.dit = true;
+    toast('Éclipse', D.qui === 'toi' ? 'Le ciel s’assombrit pour toi' : 'Le ciel s’assombrit pour ' + D.qui);
+  }
+  // le soleil perle au bord à la totalité, puis de temps en temps
+  const t = now % 38,
+    eclat = u < 1 ? sm((u - 0.8) / 0.07) * (1 - sm((u - 0.9) / 0.1)) : sm(t / 1.2) * (1 - sm((t - 1.8) / 2.5));
+  U.nuit.value = n;
+  U.off.value = 2.1 * (1 - sm((u - 0.05) / 0.8));
+  U.ecl.value = eclat;
+  U.k.value = 1.15 * sm((u - 0.35) / 0.55);
+  if (D.n === n) return;
+  D.n = n;
+  sun.intensity = mix(2.6, 1.25, n);
+  sun.color.lerpColors(JOUR.sun, NUIT.sun, n);
+  hemi.intensity = mix(1.35, 0.85, n);
+  hemi.color.lerpColors(JOUR.ciel, NUIT.ciel, n);
+  hemi.groundColor.lerpColors(JOUR.sol, NUIT.sol, n);
+  scene.environmentIntensity = mix(0.7, 0.34, n);
+  scene.fog.color.lerpColors(JOUR.fog, NUIT.fog, n);
+}
 export function render(dt) {
   TPS.value = now % 3600;
   takeShots();
   const film = !!REEL?.on;
+  if (!film) eclipseHub(dt);
   for (const m of [pm, ...bots.map((b) => b.m)]) showHit(m, X.hit && !NET.on && started);
   optM = null;
   film ? REEL.cam(dt) : camera(dt);
@@ -7200,6 +7242,7 @@ const NET = createNet({
   key: (c) => X.key(c),
   skin: () => X.skin,
   fins: () => finsJeu(),
+  eclipse: () => STASH.aSecret(),
   scoped: () => scoped,
   swung(b) {
     b.melT = 0.001;
@@ -7747,7 +7790,7 @@ async function boot() {
   try {
     await Promise.race([document.fonts.load('700 100px "Istok Web"'), new Promise((r) => setTimeout(r, 2500))]);
   } catch {}
-  W.build(scene, base);
+  W.build(scene, base, CIEL);
   SCENE = createSceneMenu({ rd, env: scene.environment, skins: SKINS, calme: () => calmeV.matches, moi: monTour, amis: () => (NET.on ? NET.players().filter((p) => !p.me && p.ok).map(tourAmi) : []) });
   SCENE.va(MENU.s);
   MENU.mesure();
@@ -7841,6 +7884,10 @@ if (TEST)
       bots,
       tick,
       render,
+      eclipse: eclipseHub,
+      get nuit() {
+        return CIEL.U.nuit.value;
+      },
       get REEL() {
         return REEL;
       },
