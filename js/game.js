@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAME, NOMS as LAMES, DUREE as LINSP, CLACS, geste as gesteLame, axes as axesLame, vie as vieLame, trainee, vitrine, chezAutre } from './lame.js';
+import { LAME, PARADE, NOMS as LAMES, DUREE as LINSP, CLACS, geste as gesteLame, axes as axesLame, vie as vieLame, trainee, vitrine, chezAutre } from './lame.js';
 import { C, COVER, DEF, NETDEF, TUNE, WEAPONS, arme as armeDe, PRESETS, POMPE_HEAD, ZONE, NBOTS, NIVEAUX, falloff, gerbe, kitOk } from './config.js';
 import { createCerveaux } from './bots.js';
 import { createCarnet } from './carnet.js';
@@ -59,7 +59,7 @@ import * as W from './world.js';
 import * as Ph from './physics.js';
 import * as Fx from './fx.js';
 import * as A from './audio.js';
-import { createNet } from './net.js';
+import { createNet, MELEE } from './net.js';
 import { createPorte } from './porte.js';
 import { createLobby } from './lobby.js';
 import { createPrefs, sensRow, SKINS } from './prefs.js';
@@ -205,6 +205,8 @@ const neuf = () => ({
   wait: [],
   melT: 9,
   melCd: 0,
+  parT: 9, // parade à la lame (voir PARADE)
+  sonT: 0, // sonné par la parade d'un autre : temps qui reste
   chT: 0,
   style: 0,
   styleN: '',
@@ -1541,6 +1543,8 @@ function player(dt, pd) {
   P.inv -= dt;
   P.hurtT += dt;
   P.slowT = (P.slowT || 0) - pd;
+  // sonné : ni coup, ni esquive, ni saut
+  if (P.sonT > 0 && (P.sonT = Math.max(0, P.sonT - pd)) > 0) for (const k of ['KeyX', 'KeyE', 'KeyC', 'KeyV', 'Space', 'Dash']) hit.delete(k);
   P.shakeT = (P.shakeT || 0) - pd;
   headKnockTick(pd);
   P.cover = null;
@@ -1583,7 +1587,7 @@ function player(dt, pd) {
     if (hit.has('Digit4')) prendLame();
     if (P.avecL && hit.has('Digit3')) (hit.delete('Digit3'), swap(0, true));
     lameTick(dt);
-    if (P.lame && hit.has('KeyX')) (hit.delete('KeyX'), (M0p = true));
+    if (P.lame && hit.has('KeyX')) (hit.delete('KeyX'), (P.parQ = 0.18)); // un appui donné un peu tôt n'est pas perdu
   }
   if (hit.has('KeyR')) reload();
   // appui gauche / droite gardé un court instant, pour enchaîner les roulades au sol
@@ -2759,7 +2763,7 @@ function player(dt, pd) {
     }
   }
   if (!P.tuck) glideH(P.crouch || (low && !over) ? P.riseH || LOW : over ? 1.5 : STAND, pd);
-  const limp = (P.slowT > 0 ? 0.68 : 1) * (P.heavy > 0 ? 0.42 : 1);
+  const limp = (P.sonT > 0 ? PARADE.lent : P.slowT > 0 ? 0.68 : 1) * (P.heavy > 0 ? 0.42 : 1);
   // omni-mouvement : même allure dans toutes les directions, à peine moins vite de côté et en arrière
   const ahead = w.x * f.x + w.z * f.z,
     omni = ahead >= 0 ? mix(C.omniSide, 1, Math.min(1, ahead / 0.7)) : mix(C.omniSide, C.omniBack, -ahead);
@@ -3076,7 +3080,7 @@ let gerR = 60,
 // une décharge de pompe dans un mur : trois impacts suffisent à l'oreille
 const wallSnd = (e, d) => wallN++ < 3 && heard(e, () => S.wall(d));
 function swap(i, lam = false) {
-  if (i === P.w && lam === !!P.lame) return;
+  if ((i === P.w && lam === !!P.lame) || (P.lame && P.parT < PARADE.duree)) return; // garde levée ou ouverte : on finit d'abord
   if (!NPC && porteMal() && (i || lam)) return feed('Mallette en main : pistolet seulement');
   if (lam) M2 = false;
   if (i === P.w) {
@@ -3186,7 +3190,7 @@ function lameTick(dt) {
 }
 /* Dash de la lame : cinq mètres dans la direction tenue, au sol comme en l'air. En l'air et vers l'avant, le regard donne la pente. */
 function dash(dir, wl, f) {
-  if (P.daC > 0 || !['move', 'slide', 'wallrun', 'vault', 'dive', 'roll', 'flip', 'corner', 'barre'].includes(P.st)) return false;
+  if (P.daC > 0 || P.parT < PARADE.duree || !['move', 'slide', 'wallrun', 'vault', 'dive', 'roll', 'flip', 'corner', 'barre'].includes(P.st)) return false;
   if (P.st === 'dive' || P.st === 'slide' || P.st === 'roll') {
     // couché ou plié : il faut la place de se déplier
     if (!free(P.p.x, P.p.y + 0.02, P.p.z, 1.2)) return false;
@@ -3219,6 +3223,65 @@ function dash(dir, wl, f) {
   Fx.dust(P.p, 8, 1.6);
   return true;
 }
+/* La parade. Celui qui reçoit le coup décide : si sa garde est levée et qu'il fait face, il ne sent rien et le dit à l'attaquant,
+   qui se retrouve sonné. Une balle ne se pare pas. parade(q) : l'horloge du geste, celle qui part aussi sur le réseau. */
+const parade = (q) => (!q.lame ? -1 : q.sonT > 0 ? 2 + PARADE.sonne - q.sonT : q.parT < 2 ? q.parT : -1),
+  deFace = (q, y, o) => {
+    const x = o.x - q.x,
+      z = o.z - q.z,
+      l = Math.hypot(x, z),
+      f = fwd(y);
+    return l < 0.25 || (x * f.x + z * f.z) / l > PARADE.face;
+  };
+function parTick(pd) {
+  if (!P.lame || P.st === 'dead') return void ((P.parT = 9), (P.parQ = 0));
+  const t0 = P.parT;
+  if (t0 < 2) {
+    P.parT += pd;
+    if (t0 < PARADE.fenetre && P.parT >= PARADE.fenetre) P.lentT = Math.max(P.lentT || 0, PARADE.duree - PARADE.fenetre); // rien n'est venu : ouvert
+    if (P.parT >= (t0 < 1 ? PARADE.duree : 1 + PARADE.riposte)) P.parT = 9;
+  }
+  P.parQ = Math.max(0, (P.parQ || 0) - pd);
+  if (!(P.parQ > 0) || P.parT < 1 || P.sonT > 0 || P.lamU < LAME.a || ['dash', 'mantle', 'over', 'hang', 'wheel', 'wallclimb'].includes(P.st)) return;
+  P.parQ = P.parT = P.lamQ = 0;
+  P.lamU = 9;
+  P.lamI = -1;
+  P.combat = Math.max(P.combat, 1.2);
+  S.cloth();
+}
+const eclat = (e) => {
+  Fx.star(e, e.distanceTo(cam.position), '#fff2c0', 0.13);
+  Fx.burst(e, 14, '#ffe9a8', 4.5, { s: 0.02 });
+};
+// je reçois un coup de mêlée de b : paré ?
+function pare(b) {
+  if (!P.lame || !(P.parT < PARADE.fenetre) || P.sonT > 0 || !b?.p || !deFace(P.p, yaw, b.p)) return false;
+  P.parT = 1;
+  P.cd = 0; // la riposte peut partir tout de suite
+  P.adr = Math.min(100, P.adr + C.adrHit);
+  const f = fwd(yaw),
+    e = V(P.p.x + f.x * 0.6, P.p.y + P.h * 0.78, P.p.z + f.z * 0.6);
+  S.pare();
+  eclat(e);
+  num(e, 'Paré', 'crit');
+  shake = Math.max(shake, 0.3);
+  punch = Math.max(punch, 1.6);
+  NET.pare(b.id);
+  return true;
+}
+// quelqu'un a paré mon coup
+function sonne(par) {
+  if (P.st === 'dead') return;
+  P.sonT = PARADE.sonne;
+  P.lamU = P.melT = P.parT = 9;
+  P.lamQ = P.parQ = P.rq = 0;
+  if (par?.p) flinch(pm, V(P.p.x - par.p.x, 0, P.p.z - par.p.z).normalize(), 1.4, 'body');
+  if (NPC) return;
+  shake = Math.max(shake, 0.5);
+  camRollV += Math.random() < 0.5 ? -1 : 1;
+  toast('Paré', 'Tu es sonné');
+  toastT = 0.9;
+}
 /* Coup de lame : une fois par cible et par geste, à travers personne ni aucun mur. */
 const lamHit = new Set();
 let ruban = null;
@@ -3236,11 +3299,12 @@ function coupLame(pd) {
   if (!P.lame) return void (P.lamU = 9);
   P.lamQ = Math.max(0, (P.lamQ || 0) - pd);
   if (M0p) P.lamQ = 0.18; // un clic donné un peu tôt n'est pas perdu
-  if (P.lamQ > 0 && P.cd <= 0 && !['dead', 'mantle', 'over', 'hang', 'wheel', 'wallclimb'].includes(P.st)) {
+  if (P.lamQ > 0 && P.cd <= 0 && P.parT >= 1 && !(P.sonT > 0) && !['dead', 'mantle', 'over', 'hang', 'wheel', 'wallclimb'].includes(P.st)) {
     P.lamQ = 0;
     P.lamN = (P.lamT2 > 0 ? P.lamN + 1 : 0) || 0; // enchaînés, les coups alternent
     P.lamT2 = 1;
     P.lamU = 0;
+    P.parT = 9;
     P.cd = LAME.repos;
     P.combat = Math.max(P.combat, 1.2);
     lamHit.clear();
@@ -3363,6 +3427,7 @@ const vidange = (m, v) => {
   m.ptE = m.pt;
 };
 const peutTirer = () =>
+  !(P.sonT > 0) &&
   P.cd <= 0 &&
   P.rel <= 0 &&
   P.melT >= 1 &&
@@ -3669,7 +3734,8 @@ function tp([x, y, z, a]) {
   P.slideTo = null;
   P.over = P.skip = P.leapT = null;
   P.rel = 0;
-  P.melT = 9;
+  P.melT = P.parT = 9;
+  P.sonT = 0;
   P.flow = P.heavy = P.tuck = P.lrT = 0;
   P.qs = 0;
   if (a != null) {
@@ -4072,11 +4138,13 @@ function hitNet(b, s, part, e) {
     (b.att ||= []).push({ e: e.clone(), melee: s.melee });
     if (b.att.length > 12) b.att.shift();
     if (s.melee) NET.crosse(b.id);
-    NET.hit(b.id, d, part, WEAPONS.indexOf(s.wp), s.d); // sans effet en ligne avec serveur : compté dans les essais
+    NET.hit(b.id, d, part, s.melee ? MELEE : WEAPONS.indexOf(s.wp), s.d); // sans effet en ligne avec serveur : compté dans les essais
     return;
   }
-  touche(b, s, part, e, d, oneTap);
-  NET.hit(b.id, d, part, WEAPONS.indexOf(s.wp), s.d);
+  // il a la garde levée face à moi : on attend sa réponse avant d'annoncer la touche
+  if (s.melee && b.lam?.par >= 0 && b.lam.par < PARADE.fenetre && deFace(b.p, b.yaw, P.p)) b.doute = { t: 0.3, f: () => touche(b, s, part, e, d, oneTap) };
+  else touche(b, s, part, e, d, oneTap);
+  NET.hit(b.id, d, part, s.melee ? MELEE : WEAPONS.indexOf(s.wp), s.d);
 }
 // force de l'impact qui emporte le corps à la mort, selon l'arme
 const RAGK = { pistolet: 0.9, lame: 1.2, fusil: 1, pompe: 1.35, sniper: 1.6 };
@@ -4331,6 +4399,10 @@ function crosseBot(b) {
     d = Math.hypot(x, z);
   if (d > R * 2 + C.meleeReach + 0.15 || Math.abs(P.p.y - b.p.y) > 1.3 || (d > 0.4 && (-Math.sin(b.yaw) * x - Math.cos(b.yaw) * z) / d < 0.7) || !los(head(b), head(P))) return; // prettier-ignore
   b.melF = true;
+  if (P.inv <= 0 && pare(b)) {
+    if (!b.net) incarne(b, () => sonne(MOI)); // sinon, celui qui le fait jouer s'en charge
+    return;
+  }
   S.butt();
   // même règle pour eux : seulement dans le dos d'un coup, et jamais aux niveaux où ils ne tuent pas d'une balle
   hurt(nivBots().tete ? (deDos(P, b, fwd(yaw)) ? 200 : C.meleeFace) : 55, b, V(x / (d || 1), 0, z / (d || 1)), 'body');
@@ -4348,7 +4420,7 @@ function hitNpc(b, s, part, e) {
   b.style = styleNow();
   stats.hit++;
   touche(b, s, part, e, d, oneTap);
-  if (b.net) NET.hit(b.id, d, part, WEAPONS.indexOf(s.wp), s.d);
+  if (b.net) NET.hit(b.id, d, part, s.melee ? MELEE : WEAPONS.indexOf(s.wp), s.d);
   else blesse(b, d, part, s.d, monId(), s.wid);
 }
 function blesse(b, d, part, dir, by, wid) {
@@ -5224,11 +5296,12 @@ function eyeFP(dt) {
   if (w.lame) {
     // la lame : même geste que vu de dehors, posé devant l'œil
     const da = (f.da = (f.da || 0) + ((st === 'dash' ? 1 : 0) - (f.da || 0)) * (1 - Math.exp(-(st === 'dash' ? 40 : 9) * dt))),
-      G = gesteLame(P.lamU ?? 9, P.lamN || 0, da, null, pm.lameN || 0, (f.vieL = vieLame(pm.lameN || 0, P.lamT || 0, P.lamI ?? -1, P.lamK || 0, run, P.lamU < 1 ? P.lamU : -1, P.lamN || 0, da))),
+      G = gesteLame(P.lamU ?? 9, P.lamN || 0, da, null, pm.lameN || 0, (f.vieL = vieLame(pm.lameN || 0, P.lamT || 0, P.lamI ?? -1, P.lamK || 0, run, P.lamU < 1 ? P.lamU : -1, P.lamN || 0, da, parade(P)))),
       libre = 1 - G.k,
       e = 1 - sm(P.lamT / 0.17),
       L = f.vieL,
-      vif = P.lamU < 0.62 || st === 'dash' ? 1 : P.lamI >= 0 ? (pm.lameN === 2 ? 0.5 : 0.12) : 0,
+      pr_ = parade(P),
+      vif = P.lamU < 0.62 || st === 'dash' || (pr_ >= 0 && (pr_ > 1 ? pr_ % 1 < 0.12 : pr_ < PARADE.fenetre + 0.1)) ? 1 : P.lamI >= 0 ? (pm.lameN === 2 ? 0.5 : 0.12) : 0,
       vf = (f.lvf = vif > (f.lvf || 0) ? vif : (f.lvf || 0) + (vif - (f.lvf || 0)) * (1 - Math.exp(-7 * dt))),
       calme = libre * (P.lamI >= 0 ? 0.55 : 1),
       tt = f.t,
@@ -5413,7 +5486,7 @@ function etat(pd, vue) {
     empty: !wpn().single && P.ammo[P.w] <= 0,
     bolt: wpn().bolt ? P.boltT / BOLT : 0,
     mel: P.melT,
-    lame: P.lame ? { u: P.lamU ?? 9, n: P.lamN || 0, da: P.st === 'dash' ? 1 : 0, m: pm.lameN || 0, insp: P.lamI ?? -1, vie: vieLame(pm.lameN || 0, P.lamT || 0, P.lamI ?? -1, P.lamK || 0, cl((hsp() - 6) / 2.5, 0, 1), P.lamU < 1 ? P.lamU : -1, P.lamN || 0, P.st === 'dash' ? 1 : 0) } : null,
+    lame: P.lame ? { u: P.lamU ?? 9, n: P.lamN || 0, da: P.st === 'dash' ? 1 : 0, m: pm.lameN || 0, insp: P.lamI ?? -1, par: parade(P), vie: vieLame(pm.lameN || 0, P.lamT || 0, P.lamI ?? -1, P.lamK || 0, cl((hsp() - 6) / 2.5, 0, 1), P.lamU < 1 ? P.lamU : -1, P.lamN || 0, P.st === 'dash' ? 1 : 0, parade(P)) } : null,
     dash: P.st === 'dash',
     tuck: mode === 'air' ? P.tuck || 0 : 0,
     sh: P.sh,
@@ -5584,7 +5657,7 @@ export function tick(dt) {
     const can = peutTirer();
     // Quick scope : un clic donné pendant que la lunette s'ouvre part dès qu'elle est ouverte, pas au jugé
     let shoot = !w.lame && (w.auto ? M0 : M0p) && can;
-    if (!NPC) coupLame(pd);
+    if (!NPC) (parTick(pd), coupLame(pd));
     if (w.lame) P.rq = 0;
     else if (!w.scope || P.blind) {
       // un clic donné un rien trop tôt n'est pas perdu
@@ -5652,6 +5725,10 @@ export function tick(dt) {
   for (const b of bots) {
     if (b.dummy) continue;
     if (b.npc) crosseBot(b);
+    if (b.doute && (b.doute.t -= dt) <= 0) {
+      if (b.alive) b.doute.f();
+      b.doute = null;
+    }
     if (b.npc && !b.net) {
       const rl = b.alive && b.rel > 0;
       if (rl && !b.rl0) {
@@ -5673,7 +5750,7 @@ export function tick(dt) {
       vidange(b.m, b.v);
       if (b.s.lame || b.ruban) (b.ruban ||= trainee(scene))(b.m.gun[0], !!b.s.lame && b.s.lame.u >= 0.14 && b.s.lame.u < 0.62, b.pdt, b.m.lameN);
       b.sph = hitSpheres(b.m);
-      b.m.A.emissive.set(b.flash > 0 ? '#fff' : b.prot ? (Math.sin(now * 14) > 0 ? '#3fd6c8' : '#0d4a45') : b.caught ? '#8a2408' : b.bt > 0 ? '#5a2aa8' : '#000'); // prettier-ignore
+      b.m.A.emissive.set(b.flash > 0 ? '#fff' : b.prot ? (Math.sin(now * 14) > 0 ? '#3fd6c8' : '#0d4a45') : b.son || b.sonT > 0 ? '#a87a10' : b.caught ? '#8a2408' : b.bt > 0 ? '#5a2aa8' : '#000'); // prettier-ignore
       b.m.A.emissiveIntensity = b.flash > 0 ? 0.8 : 0.55;
     } else b.m.A.emissive.set('#000');
   // traînée d'un certain skin, à la place des rubans de vitesse
@@ -6627,15 +6704,30 @@ const NET = createNet({
   // position refusée par le serveur
   replace: (p) => tp([...p, yaw]),
   // hp : vie qu'il me reste d'après le serveur, qui a le dernier mot
-  damaged(d, part, r, dir, hp) {
+  damaged(d, part, r, dir, hp, mel) {
     if (hp != null) P.inv = 0;
     if (P.st === 'dead' || P.inv > 0) return;
+    if (mel && pare(r?.bot)) return;
     const z = ZONE[part];
     if (z.slow) P.slowT = z.slow * 0.7;
     if (z.shake) P.shakeT = z.shake;
     if (hp > 0) P.hp = hp + d;
     hurt(hp === 0 ? 999 : d, r, V(dir.x, 0, dir.z), part);
     if (part === 'head' && P.st !== 'dead') headKnock(dir);
+  },
+  parade,
+  // par a paré le coup de « id » ; moi : c'est à moi de sonner la cible
+  paree(par, id, moi) {
+    if (par?.alive) {
+      eclat(par.m.b.haR.position.clone());
+      heard(par.p, S.pare, 1.2);
+    }
+    const b = bots.find((q) => q.id === id);
+    if (id === NET.moi) {
+      if (par) par.doute = null;
+      if (moi) sonne(par);
+    } else if (b?.npc && !b.net) moi && b.alive && incarne(b, () => sonne(par));
+    else if (b?.alive && par) flinch(b.m, V(b.p.x - par.p.x, 0, b.p.z - par.p.z).normalize(), 1.4, 'body');
   },
   killed(b, head) {
     mark('kill');

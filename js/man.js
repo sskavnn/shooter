@@ -3243,6 +3243,7 @@ export function poseMan(m, s, dt) {
       T.v.pel = T.v.pel.clone().addScaledVector(H, 0.12 * Math.max(0, t));
       lf = at(-0.3, -0.05, 0.05 + 0.15 * t);
     }
+    if (L.par >= 0) rate = 34; // la garde se lève d'un coup sec
     if (L.da > 0) {
       // dash : le corps se jette derrière la pointe
       const H = V(s.dd.x, 0, s.dd.z),

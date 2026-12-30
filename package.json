@@ -5,7 +5,7 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "postinstall": "playwright install chromium",
-    "test": "node --test tests/mallette.test.js tests/ring.test.js tests/vagues.test.js tests/manche.test.js tests/mallette-en-ligne.test.js"
+    "test": "node --test tests/mallette.test.js tests/ring.test.js tests/vagues.test.js tests/manche.test.js tests/mallette-en-ligne.test.js tests/parade.test.js"
   },
   "devDependencies": {
     "jolt-physics": "1.1.2",
