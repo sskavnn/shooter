@@ -146,10 +146,15 @@ test('parade entre deux joueurs, sur le ring', { timeout: 240000 }, async (t) =>
     f();
   });
   // une parade donnée d'avance, comme le ferait un joueur qui lit le coup
-  await A.evaluate(() => (G.press('KeyX'), G.release('KeyX')));
-  await B.waitForFunction(() => G.bots.some((b) => b.lam?.par >= 0 && b.lam.par < 0.2), null, { polling: 'raf', timeout: 20000 });
-  await frappe();
+  // garde et coup partent ensemble : le coup arrive au milieu du quart de seconde. Frapper après avoir vu la garde le faisait arriver juste à la limite.
+  await B.evaluate(() => {
+    window.garde = false; // l'attaquant voit la garde se lever
+    const f = () => (requestAnimationFrame(f), (garde ||= G.bots.some((b) => b.lam?.par >= 0)));
+    f();
+  });
+  await Promise.all([A.evaluate(() => (G.press('KeyX'), G.release('KeyX'))), frappe()]);
   await B.waitForFunction(() => G.P.sonT > 0, null, { polling: 'raf', timeout: 5000 });
+  assert.equal(await B.evaluate(() => garde), true, 'l’attaquant voit la garde');
   assert.equal((await etat(A)).hp, 100, 'aucun dégât chez celui qui pare');
   await A.waitForFunction(() => vu, null, { timeout: 5000 });
   // sans parade, le même coup touche
