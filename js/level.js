@@ -37,6 +37,11 @@ export const COL = {
   place: '#f4fbff',
   ring: '#0f5fae',
   haie: '#74c52f',
+  // parcours : l'herbe en bas, la ligne à suivre, les raccourcis
+  gazon: '#8ed843',
+  pale: '#d9f3ff',
+  ligne: '#ffe14a',
+  risque: '#8b5cff',
   bois: '#e9c48f',
 };
 
@@ -123,7 +128,7 @@ const peint = (x1, x2, z1, z2, c, y2 = 0.03) => DECO.push({ x1, x2, z1, z2, y1: 
     PORTES.push({ ax, at: at + sens * 0.37, sens, n, sub });
   };
 porte('x', -12.6, 'gParcours', 1, 'Parcours', 'Dix étapes, par les toits');
-porte('x', 12.3, 'gStand', -1, 'Stand de tir', 'Cibles à 10, 20, 35 et 50 m');
+porte('x', 12.3, 'gStand', -1, 'Stand de tir', 'Une rue au chrono, deux couloirs');
 porte('z', 13.7, 'gArene', -1, 'Arène', 'Trois hauteurs, bots');
 porte('z', -12.8, 'gAtelier', 1, 'Atelier', 'Un module par mouvement');
 peint(-12, 12, -12.4, 13.3, 'place', 0.02);
@@ -187,6 +192,27 @@ mur('z', 17.8, -26, -18, 4.5, 3.2, [[-24.6, -19.4, 'f']]);
 immeuble(22, 30, -27, -17, 3, 'toitA');
 bx(-9.5, -9, -19, -14, 0, 1.1, 'low');
 bx(2, 2.5, -17.6, -14, 0, 1.1, 'low');
+// deux raccourcis : un mur à courir qui évite le grand tour de l'ouest, une poutre de 50 cm qui évite la barre rouge
+bx(-25.6, -25, -20, -8, 0, 7.6, 'run');
+bx(-8, 7.6, -23.75, -23.25, 5.2, 5.5, 'plat', { c: 'risque' });
+for (const x of [-3, 3]) bx(x - 0.2, x + 0.2, -23.7, -23.3, 0, 5.2, 'high', { c: 'mur' });
+// rubans : jaune pour la ligne, violet pour les raccourcis. [x1, x2, z1, z2, y1, y2] ; sans y2, posé à plat
+peint(-53.9, 31, -51.9, -14, 'gazon', 0.02);
+peint(-53.9, -12.7, -14, 14, 'gazon', 0.02);
+peint(-35, -13, -4, 4, 'place', 0.03);
+peint(-5, 30, -16.6, -14, 'place', 0.03);
+for (const [c, L] of [
+  ['ligne', [
+    [-37, -13.2, -0.3, 0.3, 0.03], [-37, -36.95, -0.3, 0.3, 0, 3], [-46.8, -37, -0.3, 0.3, 3], [-46.8, -46.2, -8, -0.3, 3],
+    [-48, -47.95, -20, -8, 4.1, 4.7], [-46.8, -46.2, -26.3, -20, 3], [-46.2, -36.6, -26.3, -25.7, 3], [-28, -17, -26.3, -25.7, 4.5],
+    [-17.05, -17, -26.3, -25.7, 4.5, 8.4], [-17, -8, -28.3, -27.7, 8.4], [-5, 2, -30.8, -30.2, 6], [7.6, 17.6, -22.3, -21.7, 4.5],
+    [22, 26.3, -22.3, -21.7, 3], [25.7, 26.3, -21.7, -17, 3], [25.7, 26.3, -17, -16.95, 0, 3], [25.7, 26.3, -17, -15.6, 0.03], [4.6, 26.3, -15.6, -15, 0.03],
+  ]],
+  ['risque', [
+    [-34.2, -33.6, -4, -3.95, 0, 3.4], [-34.2, -33.6, -5.7, -4, 3.4], [-34.2, -24.3, -6.3, -5.7, 3.4], [-24.9, -24.3, -8, -6.3, 3.4], [-25, -24.95, -20, -8, 4.9, 5.5], [-24.9, -24.3, -25.7, -20, 4.5],
+    [-10.3, -9.7, -27.7, -23.7, 8.4], [-9.7, -8, -24.3, -23.7, 8.4],
+  ]],
+]) for (const [x1, x2, z1, z2, y1, y2 = y1 + 0.05] of L) DECO.push({ x1, x2, z1, z2, y1, y2, t: 'plat', c }); // prettier-ignore
 
 // --- atelier : un module par mouvement (nord-est)
 bx(33, 60.6, -45.6, -45, 0, 5, 'wall');
@@ -210,14 +236,54 @@ mur('z', 54.4, -42.4, -36.4, 0, 3.2, [[-41.4, -37.4, 'f']]); // vitre : coup de 
 bx(13, 74, -13.6, -13, 0, 3.4, 'wall');
 bx(13, 74, 13, 13.6, 0, 3.4, 'wall');
 bx(73.4, 74, -13, 13, 0, 5, 'wall');
-for (const z of [-10, -5, 0, 5, 10]) bx(18, 18.6, z - 1.7, z + 1.7, 0, 1.2, 'counter');
-for (const z of [-7.5, -2.5, 2.5, 7.5]) bx(16, 19, z - 0.12, z + 0.12, 0, 2.4, 'block');
-for (const [x, z] of [
-  [40, -4],
-  [40, 6],
-  [55, 1],
-])
-  bx(x, x + 0.6, z - 1.5, z + 1.5, 0, 0.9, 'block');
+// la rue : on tire en avançant, au chrono. À droite, deux couloirs pour régler son arme
+peint(13.1, 73.3, -12.9, 4, 'place', 0.02);
+peint(13.1, 20, 4, 12.9, 'place', 0.02);
+peint(20, 73.3, 4.4, 12.9, 'pale', 0.02);
+for (const d of [10, 20, 35, 50]) peint(18 + d - 0.12, 18 + d + 0.12, 4.4, 12.9, 'gStand', 0.04);
+peint(20, 73.3, 8.72, 8.88, 'dalle', 0.04);
+bx(20, 73.4, 4, 4.4, 0, 3.2, 'block', { c: 'mur' });
+for (const z of [6.7, 10.9]) bx(18, 18.6, z - 1.5, z + 1.5, 0, 1.1, 'counter');
+for (const [x, c] of [[20.6, 'gStand'], [70, 'gArene']]) {
+  bx(x - 0.3, x + 0.3, -9.3, -8.6, 0, 3.7, 'high', { c });
+  bx(x - 0.3, x + 0.3, 0.1, 0.8, 0, 3.7, 'high', { c });
+  bx(x - 0.3, x + 0.3, -9.3, 0.8, 3.7, 5, 'high', { c });
+  peint(x - 0.6, x + 0.6, -8.6, 0.1, c, 0.05);
+} // prettier-ignore
+peint(21.2, 69.4, -8.5, -8.3, 'gStand', 0.05);
+peint(21.2, 69.4, -0.2, 0, 'gStand', 0.05);
+immeuble(24, 33, -13, -8.6, 3.2, 'toitA');
+immeuble(24, 30, 0.1, 4, 3.2, 'toitB');
+bx(28.5, 29, -8.5, -4.4, 0, 1.1, 'low');
+bx(33.4, 33.9, -3.6, 0, 0, 1.1, 'low');
+bx(31.2, 32.6, 1.4, 2.8, 0, 1.2, 'low', { c: 'bois' });
+immeuble(36.5, 42, -13, -8.6, 6.2, 'toitB');
+immeuble(36.5, 42, 0.1, 4, 3.2, 'toitC');
+bx(38.6, 39.6, -8.6, 0.1, 1.2, 2.3, 'beam'); // glissade
+mur('z', 45.5, -13, 4, 0, 3.2, [[-11.6, -9.4, 'p'], [-6.6, -2, 'f']], 'toitC'); // porte, ou plongeon dans la vitre
+immeuble(49, 58, -13, -8.6, 3.2, 'toitC');
+immeuble(48.5, 53, 0.1, 4, 6.2, 'toitA');
+bx(54, 62.5, 0.1, 0.8, 0, 6.2, 'run');
+dalle(49, 53.5, -8.6, -6.4, 3.2);
+bx(53.1, 53.5, -6.8, -6.4, 0, 2.9, 'high', { c: 'mur' });
+bx(56.5, 57, -8.5, -4.6, 0, 1.1, 'low');
+bx(61.5, 62, -4.4, 0, 0, 1.1, 'low');
+immeuble(60.5, 67, -13, -8.6, 3.2, 'toitB');
+bx(65, 65.6, -5.6, -3, 0, 2.3, 'high', { c: 'mur' });
+/* La rue : elle part au premier portique et finit au second. cibles : [x, z, y], amis : cibles vertes à épargner.
+   Une cible se lève quand on arrive à portee mètres. rate, ami : secondes de pénalité. */
+export const RUE = {
+  at: [18.2, 0, -4.2, -Math.PI / 2],
+  x1: 20.6,
+  x2: 70,
+  z1: -13,
+  z2: 4,
+  portee: 15,
+  rate: 2,
+  ami: 3,
+  cibles: [[30.4, -6.4, 0], [27, 1.6, 3.2], [32.2, 2.1, 1.2], [35, -1.4, 0], [39.4, -9.1, 6.2], [41, 1.2, 3.2], [47.6, -8, 0], [51, -7.6, 3.2], [50, -4.2, 0], [58.4, -6.6, 0], [56, -9.2, 3.2], [63.4, -2.2, 0], [67.2, -1.6, 0], [64, -10, 3.2]],
+  amis: [[30, -10.4, 3.2], [36, -7, 0], [47.8, -3.2, 0], [59.6, -4.6, 0]],
+}; // prettier-ignore
 
 // --- arène (sud), symétrique par rotation autour de (0, 33) : trois voies, trois hauteurs (sol, 3,2 m, 6,2 m, tours à 9 m)
 const arene0 = B.length,
@@ -331,7 +397,7 @@ export function setWorld(map) {
 }
 
 export const ZONES = [
-  { id: 'stand', name: 'Stand de tir', x1: 12, x2: 74, z1: -13.6, z2: 13.6, prompt: '{KeyT} · série de 30 s' },
+  { id: 'stand', name: 'Stand de tir', x1: 12, x2: 74, z1: -13.6, z2: 13.6, prompt: '{KeyT} · départ de la rue' },
   { id: 'parcours', name: 'Parcours', x1: -54, x2: -12.4, z1: -14, z2: 10, prompt: '{KeyT} · reprendre au départ' },
   { id: 'parcours', name: 'Parcours', x1: -54, x2: 31, z1: -44, z2: -13.6, prompt: '{KeyT} · reprendre au départ' },
   { id: 'atelier', name: 'Atelier', x1: 31, x2: 61, z1: -46, z2: -13.6, prompt: 'Un module par mouvement' },
@@ -348,14 +414,18 @@ export const COURSE = [
   { n: 'Départ', box: [-14.6, -13.2, -4, 4, 0, 3], y: 0, g: [-14.6, -13.2, -4, 4, 0, 3], at: [-12.3, 0, 0, Math.PI / 2], tip: 'Sprinte : {ShiftLeft}' },
   pas('Murets', -30.5, -29, -4, 4, 0, [-30.5, -29, -4, 4, 0, 3], 'Garde {ShiftLeft} : les murets se passent en speed vault'),
   pas('Poutre', -36.6, -35, -8, 8, 0, [-36.6, -35, -4, 4, 0, 3], 'Glisse dessous avec {KeyC}, ou passe par-dessus'),
-  pas('Climb up', -48, -30, -12, -6.5, 3, [-48, -37.5, -8.6, -7.6, 3, 6], 'Climb up : {ShiftLeft} et {KeyE} face au mur, puis vise le mur vert'),
+  pas('Climb up', -48, -30, -12, -6.5, 3, [-48, -37.5, -8.6, -7.6, 3, 6], 'Climb up : {ShiftLeft} et {KeyE} face au mur, ou grimpe à droite sur le ruban violet'),
   pas('Wallrun', -54, -30, -24, -21, 3, [-48, -38.4, -23, -21, 3, 6], 'Saute contre le mur vert et garde la direction'),
   pas('Barre orange', -27.5, -25.5, -40, -9, 4.5, [-27.5, -25.5, -32, -20, 4.5, 7.5], 'Saute vers la barre orange, elle te lance'),
   pas('Course verticale', -15.5, -13.5, -40, -9, 8.4, [-15.5, -13.5, -33, -23, 8.4, 11.4], 'Cours droit dans le mur et maintiens {KeyE}'),
-  pas('Corner swing', 8.4, 10, -40, -14, 4.5, [8.4, 10, -26, -18, 4.5, 7.5], 'Descends, saute vers la barre rouge, puis {KeyE} pour te lancer'),
+  pas('Corner swing', 8.4, 10, -40, -14, 4.5, [8.4, 10, -26, -18, 4.5, 7.5], 'Descends jusqu’à la barre rouge et {KeyE}, ou file sur la poutre violette'),
   pas('Plongeon', 22.4, 24.4, -40, -14, 3, [22.4, 24.4, -27, -17, 3, 6], 'Sprinte dans la vitre : le pied la casse. {Space} pour plonger en tirant'),
   pas('Arrivée', -4.5, 4.5, -16.4, -14.2, 0, [-4.5, 4.5, -16.4, -14.2, 0, 3], 'Descends et sprinte jusqu’à la porte nord du hub'),
 ];
+
+/* Raccourci du mur : après les murets (de), traversé au bout du mur violet, il valide d'un coup les étapes jusqu'à « Barre orange ».
+   La poutre n'a besoin de rien : elle rejoint l'étape suivante. */
+export const RACCOURCI = { box: [-27, -23.6, -20, -16.5, 2.6, HA], de: 2, a: 6 };
 
 // --- collisions du personnage
 export const R = 0.32;
