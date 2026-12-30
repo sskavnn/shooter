@@ -558,48 +558,76 @@ export function groundAt(x, z, top) {
 }
 
 // --- rayons
-export function rayBox(o, d, b) {
+/* Appelé des milliers de fois par image quand un bot choisit où aller : aucun objet créé en route, et un rayon qui ne sert
+   qu'à savoir si l'on voit (los) s'arrête au premier obstacle. */
+const sur1 = (e) => (Math.abs(e) < 1e-9 ? 0 : 1 / e);
+// distance jusqu'à la boîte, ou -1 ; ix, iy, iz : inverses de la direction, 0 si elle est nulle sur cet axe
+function perce(o, ix, iy, iz, b) {
   let a = 0,
-    c = 1e9;
-  for (const [k, lo, hi] of [
-    ['x', b.x1, b.x2],
-    ['y', b.y1, b.y2],
-    ['z', b.z1, b.z2],
-  ]) {
-    const q = o[k],
-      e = d[k];
-    if (Math.abs(e) < 1e-9) {
-      if (q < lo || q > hi) return null;
-      continue;
-    }
-    let t1 = (lo - q) / e,
-      t2 = (hi - q) / e;
-    if (t1 > t2) [t1, t2] = [t2, t1];
-    if (t1 > a) a = t1;
-    if (t2 < c) c = t2;
-    if (a > c) return null;
+    c = 1e9,
+    t1,
+    t2;
+  if (ix === 0) {
+    if (o.x < b.x1 || o.x > b.x2) return -1;
+  } else {
+    t1 = (b.x1 - o.x) * ix;
+    t2 = (b.x2 - o.x) * ix;
+    if (t1 > t2) ((a = t2 > a ? t2 : a), (c = t1 < c ? t1 : c));
+    else ((a = t1 > a ? t1 : a), (c = t2 < c ? t2 : c));
+    if (a > c) return -1;
+  }
+  if (iz === 0) {
+    if (o.z < b.z1 || o.z > b.z2) return -1;
+  } else {
+    t1 = (b.z1 - o.z) * iz;
+    t2 = (b.z2 - o.z) * iz;
+    if (t1 > t2) ((a = t2 > a ? t2 : a), (c = t1 < c ? t1 : c));
+    else ((a = t1 > a ? t1 : a), (c = t2 < c ? t2 : c));
+    if (a > c) return -1;
+  }
+  if (iy === 0) {
+    if (o.y < b.y1 || o.y > b.y2) return -1;
+  } else {
+    t1 = (b.y1 - o.y) * iy;
+    t2 = (b.y2 - o.y) * iy;
+    if (t1 > t2) ((a = t2 > a ? t2 : a), (c = t1 < c ? t1 : c));
+    else ((a = t1 > a ? t1 : a), (c = t2 < c ? t2 : c));
+    if (a > c) return -1;
   }
   return a;
 }
+export function rayBox(o, d, b) {
+  const t = perce(o, sur1(d.x), sur1(d.y), sur1(d.z), b);
+  return t < 0 ? null : t;
+}
 export function ray(o, d, max) {
+  const ix = sur1(d.x),
+    iy = sur1(d.y),
+    iz = sur1(d.z);
   let t = max,
     box = null;
-  for (const b of B) {
-    const r = rayBox(o, d, b);
-    if (r !== null && r < t) {
+  for (let i = 0; i < B.length; i++) {
+    const r = perce(o, ix, iy, iz, B[i]);
+    if (r >= 0 && r < t) {
       t = r;
-      box = b;
+      box = B[i];
     }
   }
   return { t, box };
 }
 export function los(a, b) {
-  const d = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z },
-    l = Math.hypot(d.x, d.y, d.z) || 1;
-  d.x /= l;
-  d.y /= l;
-  d.z /= l;
-  return ray(a, d, l).t >= l - 0.02;
+  const x = b.x - a.x,
+    y = b.y - a.y,
+    z = b.z - a.z,
+    l = Math.hypot(x, y, z) || 1,
+    ix = sur1(x / l),
+    iy = sur1(y / l),
+    iz = sur1(z / l);
+  for (let i = 0; i < B.length; i++) {
+    const r = perce(a, ix, iy, iz, B[i]);
+    if (r >= 0 && r < l - 0.02) return false;
+  }
+  return true;
 }
 export function boxNormal(p, b) {
   let best = 1e9,
