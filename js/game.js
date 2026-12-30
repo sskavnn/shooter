@@ -7,6 +7,8 @@ import {
   B,
   R,
   COURSE,
+  RACCOURCI,
+  RUE,
   GLASS0,
   ZONES,
   zoneAt,
@@ -794,10 +796,10 @@ function startAt(z) {
   } else if (z === 'arene' || z === 'vagues') {
     tp([0, 0, 16.2, Math.PI]);
     VQ.veut = z === 'vagues';
-  } else tp([14.2, 0, 0, -Math.PI / 2]);
+  } else tp([14.2, 0, -3, -Math.PI / 2]);
   pitch = 0;
   play();
-  if (z === 'stand') toast('Stand de tir', say('{KeyT} lance une série de 30 s'));
+  if (z === 'stand') toast('Stand de tir', 'Passe sous « La rue » pour lancer le chrono');
 }
 // visite d'une carte de match, seul : {KeyT} fait le tour des points de départ
 let visit = null,
@@ -3669,6 +3671,7 @@ function hurt(d, by, dir, part) {
     toast('À terre', [by.name, WEAPONS[k.wi] && wpnM(k, k.wi).name, Math.max(1, Math.round(d)) + ' m', part === 'head' && 'balle en tête'].filter(Boolean).join(' · '));
   } else toast('À terre', by?.name || '');
   if (run.on) run.on = false;
+  if (rue.on) finRue();
   if (by?.npc) {
     arena.lost++;
     if (NET.bots.moi) CERV.elimine(by);
@@ -3754,20 +3757,18 @@ function tp([x, y, z, a]) {
 
 // ---------- cibles ----------
 const targets = [];
-for (const z of [-10, -5, 0, 5, 10])
-  for (const d of [10, 20, 35, 50])
-    if (!(d === 20 && z === 5) && !(d === 35 && z === 0))
-      targets.push(W.target(base, 18 + d, 0, z + { 10: -1.4, 20: 1.4, 35: -0.5, 50: 0.5 }[d], { zone: 'stand', d }));
-for (const [x, z, a] of [
-  [33, 0, 6.5],
-  [46, 0, 8],
-])
-  targets.push(W.target(base, x, 0, z, { zone: 'stand', rail: a, d: x - 18 }));
+// couloirs de réglage : acier fixe à gauche, mannequins à droite, et une cible mobile chacun
+for (const [d, z] of [[10, 5.9], [20, 7.5], [35, 6], [50, 7.4], [28, 10], [50, 11.6]]) targets.push(W.target(base, 18 + d, 0, z, { zone: 'stand', d })); // prettier-ignore
+targets.push(W.target(base, 44, 0, 6.6, { zone: 'stand', rail: 1.6, d: 26 }), W.target(base, 60, 0, 10.9, { zone: 'stand', rail: 1.5, d: 42 }));
+for (const [L, ami] of [[RUE.cibles, false], [RUE.amis, true]]) for (const [x, z, y] of L) targets.push(W.target(base, x, y, z, { zone: 'rue', d: 8, ami })); // prettier-ignore
 for (const z of [-24.6, -22, -19.4]) targets.push(W.target(base, 29.3, 3, z, { zone: 'parcours', d: 8 }));
 const stats = { shot: 0, hit: 0 },
-  drill = { on: false, t: 0, pts: 0, shot0: 0, hits: 0, react: [], next: 0, best: store.get('stand', 0) };
+  drill = { on: false, t: 0, pts: 0, shot0: 0, hits: 0, react: [], next: 0, best: store.get('stand2', 0) };
+/* La rue : chrono du premier portique au second. Cible oubliée ou cible verte touchée : des secondes en plus. */
+const rue = { on: false, t: 0, hits: 0, amis: 0, shot0: 0, x: 0, best: store.get('rue', 0) };
 function hitTarget(q, pts, e, s) {
   if (q.want === 0) return;
+  if (q.zone === 'rue') return toucheRue(q, pts, e);
   q.swv += pts === 10 ? 9 : 6;
   q.flash = 0.12;
   stats.hit++;
@@ -3795,6 +3796,84 @@ function hitTarget(q, pts, e, s) {
     }
   }
 }
+function toucheRue(q, pts, e) {
+  q.swv += 8;
+  q.flash = 0.12;
+  q.want = 0;
+  q.back = 2;
+  if (!q.ami) stats.hit++;
+  heard(e, () => S.steel());
+  mark(pts === 10 ? 'head' : 'hit');
+  Fx.burst(e, 8, q.ami ? '#a8e070' : '#ffd08a', 3, { nx: -1, s: 0.018 });
+  if (!rue.on) return;
+  q.vu = true;
+  if (q.ami) {
+    rue.amis++;
+    S.fail();
+    feed('Cible verte : +' + RUE.ami + ' s', 'bad');
+  } else {
+    rue.hits++;
+    P.adr = Math.min(100, P.adr + 4);
+  }
+}
+const ciblesRue = targets.filter((q) => q.zone === 'rue');
+function finRue() {
+  rue.on = false;
+  for (const q of ciblesRue) q.want = 1;
+}
+function goRue() {
+  drill.on = false;
+  finRue();
+  tp(RUE.at);
+}
+function updRue(dt) {
+  const p = P.p,
+    x0 = rue.x,
+    ici = p.z > RUE.z1 && p.z < RUE.z2;
+  rue.x = p.x;
+  // le portique franchi vers l'est lance le chrono ; le repasser le relance
+  if (ici && x0 <= RUE.x1 && p.x > RUE.x1 && p.x - x0 < 2) {
+    drill.on = false;
+    Object.assign(rue, { on: true, t: 0, hits: 0, amis: 0, shot0: stats.shot });
+    for (const q of ciblesRue) {
+      q.want = q.up = 0;
+      q.vu = false;
+    }
+    P.ammo = pleins();
+    P.wait = [];
+    P.chT = 0;
+    mkGlass();
+    S.gate();
+    toast('C’est parti', 'Orange : tire. Vert : épargne.');
+    return;
+  }
+  if (!rue.on) return;
+  rue.t += dt;
+  for (const q of ciblesRue)
+    if (!q.vu && q.x - p.x < RUE.portee) {
+      q.vu = true;
+      q.want = 1;
+      q.t = 0;
+      S.pop();
+    }
+  if (!ici && p.x < RUE.x2) return finRue(); // sorti par le côté
+  if (!ici || p.x < RUE.x2) return;
+  const n = RUE.cibles.length,
+    oubli = n - rue.hits,
+    T = rue.t + oubli * RUE.rate + rue.amis * RUE.ami,
+    tirs = stats.shot - rue.shot0,
+    rec = !rue.best || T < rue.best;
+  if (rec) store.set('rue', (rue.best = T));
+  finRue();
+  S.win();
+  result(rec ? 'Nouveau record' : 'Rue terminée', [
+    [fr(T, 2) + ' s', 'temps final'],
+    [rue.hits + ' / ' + n, 'cibles, +' + RUE.rate + ' s par oubli'],
+    [rue.amis, 'vertes touchées, +' + RUE.ami + ' s'],
+    [(tirs ? Math.min(100, Math.round((rue.hits / tirs) * 100)) : 0) + ' %', 'précision'],
+    [fr(rue.best, 2) + ' s', 'record'],
+  ]);
+}
 function updTargets(dt) {
   for (const q of targets) {
     q.t += dt;
@@ -3808,12 +3887,13 @@ function updTargets(dt) {
       q.piv.position.z = q.z;
     }
     if (!drill.on || q.zone !== 'stand') {
-      if (q.want === 0 && (q.back -= dt) <= 0 && !(q.zone === 'parcours' && run.on)) q.want = 1;
+      if (q.want === 0 && (q.back -= dt) <= 0 && !(q.zone === 'parcours' && run.on) && !(q.zone === 'rue' && rue.on)) q.want = 1;
     }
     q.m.emissive.set(q.flash > 0 ? '#ff7a3c' : '#000');
   }
 }
 function startDrill() {
+  if (rue.on) finRue();
   drill.on = true;
   drill.t = 30;
   drill.pts = drill.hits = 0;
@@ -3854,7 +3934,7 @@ function updDrill(dt) {
       acc = n ? (drill.hits / n) * 100 : 0,
       re = drill.react.length ? drill.react.reduce((a, b) => a + b) / drill.react.length : 0,
       rec = drill.pts > drill.best;
-    if (rec) store.set('stand', (drill.best = drill.pts));
+    if (rec) store.set('stand2', (drill.best = drill.pts));
     S.win();
     result(rec ? 'Nouveau record' : 'Série terminée', [
       [drill.pts, 'points'],
@@ -3866,10 +3946,10 @@ function updDrill(dt) {
 }
 
 // ---------- parcours chronométré ----------
-const run = { on: false, t: 0, i: 0, bonus: 0, best: store.get('course2', 0), rec: [], split: [] },
-  gates = COURSE.map((c) => W.gate(base, c.g));
+const run = { on: false, t: 0, i: 0, bonus: 0, best: store.get('course3', 0), rec: [], split: [] },
+  gates = COURSE.map((c, i) => W.gate(base, c.g, i));
 let ghost = null,
-  gData = store.get('ghost2', null);
+  gData = store.get('ghost3', null);
 const inBox = (b, p = P.p) => p.x > b[0] - 0.3 && p.x < b[1] + 0.3 && p.z > b[2] && p.z < b[3] && p.y >= b[4] - 0.1 && p.y < b[5];
 function resetRun() {
   run.on = false;
@@ -3907,6 +3987,12 @@ function course(dt) {
       ]);
     }
   }
+  if (run.on && run.i < RACCOURCI.de && inBox(RACCOURCI.box)) toast('Raccourci non compté', 'Passe d’abord les murets de la rue');
+  else if (run.on && run.i < RACCOURCI.a && inBox(RACCOURCI.box)) {
+    run.i = RACCOURCI.a;
+    S.gate();
+    toast('Raccourci · ' + fr(run.t, 2) + ' s', say(COURSE[run.i].tip));
+  }
   const c = COURSE[run.i];
   if (c && inBox(c.box)) {
     if (run.i === 0) {
@@ -3933,9 +4019,9 @@ function course(dt) {
       const T = Math.max(0, run.t - run.bonus),
         rec = !run.best || T < run.best;
       if (rec) {
-        store.set('course2', (run.best = T));
+        store.set('course3', (run.best = T));
         gData = run.rec;
-        store.set('ghost2', gData);
+        store.set('ghost3', gData);
       }
       S.win();
       result(rec ? 'Nouveau record' : 'Parcours terminé', [
@@ -4185,9 +4271,9 @@ function setDummies(on) {
   delBots('stand');
   if (on)
     [
-      [25, 0.7, 8],
-      [37, -5.2, 20],
-      [52, 5.4, 35],
+      [26, 11.4, 8],
+      [38, 10.4, 20],
+      [53, 11, 35],
     ].forEach(([x, z, d], i) => {
       const b = Object.assign(netBot('stand' + i), { net: false, dummy: true, zone: 'stand', name: 'Mannequin ' + d + ' m', p: { x, y: 0, z }, yaw: Math.PI / 2, g: true, st: 'move', dd: { x: 1, z: 0 } });
       trash(b.m);
@@ -5777,6 +5863,7 @@ export function tick(dt) {
     updTargets(pd);
     updDrill(dt);
     course(dt);
+    updRue(dt);
   }
   Ph.step(pd, P.st === 'dead' ? { x: 0, y: -40, z: 0 } : P.p, P.h);
   Fx.update(pd, dt, shots);
@@ -5794,13 +5881,13 @@ export function tick(dt) {
       if (z.id === 'stand') setDummies(true);
       if (o === 'stand') setDummies(false);
       if (z.id === 'arene' || o === 'arene') arena.k = arena.lost = 0;
-      if (o === 'stand') ((drill.on = false), targets.forEach((q) => (q.want = 1)));
+      if (o === 'stand') ((drill.on = rue.on = false), targets.forEach((q) => (q.want = 1)));
       if (o === 'parcours' && z.id !== 'parcours' && run.i < COURSE.length) resetRun();
       if (z.id !== 'arene')
         toast(
           z.name,
           {
-            stand: say('{KeyT} lance une série de 30 s'),
+            stand: 'Passe sous « La rue » pour lancer le chrono',
             parcours: 'Passe le portique pour lancer le chrono',
             atelier: 'Un module par mouvement',
             hub: 'Adrénaline rechargée',
@@ -5816,7 +5903,7 @@ export function tick(dt) {
   }
   if (hit.has('KeyT') && P.st !== 'dead') {
     if (NET.enDuel || (zone === 'hub' && NET.on)) NET.veutRing();
-    else if (zone === 'stand') startDrill();
+    else if (zone === 'stand') P.p.z > RUE.z2 ? startDrill() : goRue();
     else if (visit) visitSpot();
     else if (zone === 'parcours') {
       resetRun();
@@ -5929,7 +6016,9 @@ function hud(dt) {
     s = (z && sayK(z.prompt)) || 'Choisis une porte. Le ring s’ouvre en groupe';
   if (visit) s = sayK('{KeyT} autre point de départ');
   else if (zone === 'stand') {
-    if (drill.on) (time = fr(Math.max(0, drill.t)) + ' s'), (sub = drill.pts + ' points');
+    if (rue.on) (time = fr(rue.t, 2)), (sub = rue.hits + ' / ' + RUE.cibles.length + ' cibles'), (s = 'Orange : tire. Vert : épargne.');
+    else if (P.p.z < RUE.z2) s += rue.best ? ' · record ' + fr(rue.best, 2) + ' s' : '';
+    else if (((s = sayK('{KeyT} · série de 30 s')), drill.on)) (time = fr(Math.max(0, drill.t)) + ' s'), (sub = drill.pts + ' points');
     else if (drill.best) s += ' · record ' + drill.best;
   } else if (zone === 'parcours') {
     if (run.on) (time = fr(run.t, 2)), (sub = run.best ? 'record ' + fr(run.best, 2) + ' s' : 'secondes');
@@ -6219,7 +6308,7 @@ function world(m) {
   Pas.vide();
   shots.length = 0;
   for (const q of new Set(bots.filter((b) => !b.net).map((b) => b.zone))) delBots(q);
-  drill.on = run.on = false;
+  drill.on = run.on = rue.on = false;
   if (ghost) ghost.root.visible = false;
   for (const q of targets) q.want = 1;
   zone = null;
@@ -6638,7 +6727,7 @@ const NET = createNet({
     solo = { ...C };
     Object.assign(C, DEF);
     for (const z of new Set(bots.map((b) => b.zone))) delBots(z);
-    drill.on = run.on = false;
+    drill.on = run.on = rue.on = false;
     zone = null;
     $('#res').classList.remove('v');
     netSpawn();
@@ -7174,6 +7263,7 @@ if (TEST)
       run,
       arena,
       drill,
+      rue,
       targets,
       panes,
       trace,
