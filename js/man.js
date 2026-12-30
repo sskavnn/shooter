@@ -163,16 +163,30 @@ function plan(m, a, b, old) {
     if (c) G[c] = [0, 0.42];
     G[b] = [0.5, 1];
     return side(b) === 'bR'
-      ? { G, R: [[0, 0.3, P], [0.5, 1, b]], L: [[0, 0.4, c], [0.88, 1, b]] } // prettier-ignore
-      : { G, R: [[0, 0.3, P], [0.85, 1, b]], L: [[0, 0.36, c], [0.5, 1, b]] }; // prettier-ignore
+      ? { G, R: [[0, 0.3, P], [0.65, 1, b]], L: [[0, 0.32, c], [0.88, 1, b]] } // prettier-ignore
+      : { G, R: [[0, 0.3, P], [0.85, 1, b]], L: [[0, 0.3, c], [0.65, 1, b]] }; // prettier-ignore
   }
   G[a] = [0, 0.46];
   G[b] = [0.42, 1];
   return side(b) === 'bR'
-    ? { G, R: [[0, 0.05, a], [0.42, 1, b]], L: [[0, 0.44, a], [0.85, 1, b]] } // prettier-ignore
-    : { G, R: [[0, 0.44, a], [0.82, 1, b]], L: [[0, 0.05, a], [0.42, 1, b]] }; // prettier-ignore
+    ? { G, R: [[0, 0.05, a], [0.6, 1, b]], L: [[0, 0.34, a], [0.85, 1, b]] } // prettier-ignore
+    : { G, R: [[0, 0.34, a], [0.82, 1, b]], L: [[0, 0.05, a], [0.6, 1, b]] }; // prettier-ignore
 }
 const WID = ['pistolet', 'fusil', 'pompe', 'sniper'];
+/* Où en est une main pendant le changement (L : ses moments, voir plan) : l'arme qu'elle quitte, celle qu'elle va prendre (ou null),
+   e : le chemin fait entre les deux. */
+const trajet = (L, u) => {
+  let k = 0;
+  while (k < L.length - 1 && u >= L[k + 1][0]) k++;
+  const N = L[k + 1];
+  return N && u > L[k][1] ? { a: L[k][2], b: N[2], e: (u - L[k][1]) / (N[0] - L[k][1]) } : { a: L[k][2], b: null, e: 0 };
+};
+// à quel point une arme longue est portée à bout de bras dans la gauche, de 0 à 1
+const porteeG = (m, w, id, u) => {
+  const h = w.G[id] ? sm((u - w.G[id][0]) / (w.G[id][1] - w.G[id][0])) : 1;
+  const la = where(m, id);
+  return la === 'L' ? h : w.old[id] !== 'L' ? 0 : la === 'R' ? 1 - h : 1; // rangée dans le dos : elle garde sa prise jusqu'au bout
+};
 
 // --- os et cinématique inverse
 function bone(g, a, dir, front) {
@@ -3973,11 +3987,27 @@ export function poseMan(m, s, dt) {
         presse = 1 - sm((m.pt - 0.05) / 0.08),
         appui = ['cover', 'vault', 'mantle', 'over', 'hang', 'corner', 'barre', 'wheel', 'wallclimb', 'wallrun'].includes(mode),
         libre = rec_?.mag || rec_?.mag2 ? 'saisie' : ins?.o > 0.5 || (m.short && G) ? 'saisie' : m.plat > 0.3 ? 'mur' : appui ? 'plat' : 'repos';
-      if (G?.dd) D.maj(...G.dd, dt, 1.2);
+      // changement d'arme vu de dehors : chaque main reste refermée sur ce qu'elle tient, s'ouvre en route et se referme en arrivant
+      const w = !FE && !G && m.sw,
+        change = (M, S) => {
+          const u = cl((w.t + dt) / w.T, 0, 1),
+            { a, b, e } = trajet(w[S], u),
+            id = e > 0.5 ? b : a;
+          if (!id || enLame(m, id)) return false;
+          const P = prises(m.guns[id][0].userData.cle);
+          const l = S === 'L' && P.P ? porteeG(m, w, id, u) : 0;
+          M.maj('plat', S === 'R' ? P.R.main : (l > 0.5 ? P.P : P.L).main, (e > 0.5 ? sm((e - 0.78) / 0.22) : 1 - sm(e / 0.14)) * (1 - 0.8 * Math.sin(Math.PI * l)), dt, 4, null, 0.12);
+          return true;
+        },
+        cR_ = w && change(D, 'R'),
+        cL_ = w && change(L, 'L');
+      if (cR_);
+      else if (G?.dd) D.maj(...G.dd, dt, 1.2);
       else if (mv) D.maj(...mv.dd, dt, 2);
       else if (bh > 0.02) D.maj(PR.R.main, 'pince', sm(bh * 2), dt, 1.3);
       else D.maj(PR.R.main, PR.R.tir, 0, dt, 1.6, (d) => (d === 1 ? presse : 0), 0.12);
-      if (G?.dg) L.maj(...G.dg, dt, rec_ ? 1.9 : 1.2, null, mix(1, 0.12, serre));
+      if (cL_);
+      else if (G?.dg) L.maj(...G.dg, dt, rec_ ? 1.9 : 1.2, null, mix(1, 0.12, serre));
       else if (FE?.tient && m.guns[FE.tient]) L.maj(prises(m.guns[FE.tient][0].userData.cle).L.main, 'repos', 0, dt, 1.2, null, 0.12); // changement d'arme à l'œil : elle ne la lâche pas
       else if (porteG) L.maj(prises(m.guns[m.lw][0].userData.cle)[FE ? 'L' : 'P'].main, 'repos', 0, dt, 1, null, 0.12);
       else if (m.mal && m.short && !G && !(m.tucked > 0.5)) L.maj('poing', 'repos', 0.12, dt, 1.4, null, 0.12);
@@ -4037,7 +4067,7 @@ const _q1 = new THREE.Quaternion(),
 const _b1 = new THREE.Box3(),
   _b2 = new THREE.Box3(),
   _m1 = new THREE.Matrix4();
-function floorGun(g, y0) {
+function boiteArme(g) {
   let b = g.userData.box;
   if (!b) {
     g.updateMatrixWorld(true);
@@ -4049,6 +4079,25 @@ function floorGun(g, y0) {
     });
     b = g.userData.box = { a: _b1.min.z, b: _b1.max.z, y: [_b1.min.y, _b1.max.y], x: (_b1.max.x - _b1.min.x) / 2 };
   }
+  return b;
+}
+/* Main en route : elle contourne l'arme par le côté où elle est arrivée, au lieu de passer au travers.
+   t : le poignet ; hq : le sens de la main ; k : 0 à 1 ; cote : le côté retenu pour ce trajet, par arme. */
+const _cq = new THREE.Quaternion();
+function contourne(g, t, hq, k, cote, id) {
+  const b = boiteArme(g),
+    gx = V(1, 0, 0).applyQuaternion(g.quaternion).applyQuaternion(_cq.copy(hq).invert()), // la largeur de l'arme, vue de la main
+    c = V(0, 0.08, 0).applyQuaternion(hq).add(t).sub(g.position).applyQuaternion(_cq.copy(g.quaternion).invert()), // milieu de la main, dans le repère de l'arme
+    pres = (v, a, z, m) => sm(cl((v - a) / m + 1, 0, 1)) * sm(cl((z - v) / m + 1, 0, 1)),
+    f = k * pres(c.y, b.y[0], b.y[1], 0.08) * pres(c.z, b.a, b.b, 0.08),
+    d = b.x + 0.012 + 0.025 * Math.abs(gx.x) + 0.1 * Math.abs(gx.y) + 0.05 * Math.abs(gx.z); // la main couchée contre l'arme passe plus près
+  if (f <= 0) return void delete cote[id];
+  const s = (cote[id] ||= c.x < 0 ? -1 : 1),
+    e = d - s * c.x;
+  if (e > 0) t.add(V(s * e * f, 0, 0).applyQuaternion(g.quaternion));
+}
+function floorGun(g, y0) {
+  const b = boiteArme(g);
   const X = V(1, 0, 0).applyQuaternion(g.quaternion).y,
     Y = V(0, 1, 0).applyQuaternion(g.quaternion).y,
     th = Math.min(Y * b.y[0], Y * b.y[1]) - Math.abs(X) * b.x, // épaisseur sous l'axe
@@ -4226,51 +4275,68 @@ function carry(m, s, dt, { p, B, sR, sL, cR, cB, dn, F, FE, poignet, torsion }) 
   }
   ((m.lastG = Z), (m.lastC = { p: C.position.clone(), q: C.quaternion.clone() }));
   if (!m.sw || s.fp) return;
-  // mains : posées sur l'arme qu'elles tiennent, en route entre deux
+  // mains : posées sur l'arme qu'elles tiennent, exactement comme en jeu (prises.js), en route entre deux
   const spot = (S, id) => {
     const g = m.guns[id][0],
-      held = w.G[id] ? sm((u - w.G[id][0]) / (w.G[id][1] - w.G[id][0])) : 1,
-      l = m.at[id] === 'L' ? held : w.old[id] === 'L' ? 1 - held : 0;
-    return (S === 'R' ? (enLame(m, id) ? GRIP : prises(g.userData.cle).R.p).clone() : V(-0.05, 0, foreAt(g)).lerp(prises(g.userData.cle).P?.p || V(), l))
-      .applyQuaternion(g.quaternion)
-      .add(g.position);
+      lame = enLame(m, id),
+      P = !lame && prises(g.userData.cle),
+      gq = g.quaternion,
+      a = S === 'R' ? P.R : P.L,
+      r = {
+        p: lame ? GRIP.clone() : a ? a.p.clone() : V(-0.05, 0, foreAt(g)),
+        q: a ? handQ(S, a.y, a.n, gq, new THREE.Quaternion()) : null, // tournée comme la prise : elle ne se retourne pas à la fin
+        n: a ? a.n.clone() : V(S === 'R' ? -1 : 1, 0, 0),
+      },
+      l = S === 'L' && P.P ? porteeG(m, w, id, u) : 0;
+    if (l > 0) {
+      r.p.lerp(P.P.p, l);
+      r.n.lerp(P.P.n, l).normalize();
+      r.p.addScaledVector(r.n, -0.045 * Math.sin(Math.PI * l)); // d'une prise à l'autre, elle se décolle
+      const q = handQ(S, P.P.y, P.P.n, gq, new THREE.Quaternion());
+      r.q = r.q ? r.q.slerp(q, l) : q;
+    }
+    r.p.applyQuaternion(gq).add(g.position);
+    r.n.applyQuaternion(gq);
+    return r;
   };
-  // et tournées comme la prise de cette arme : la main arrive déjà dans le bon sens, elle ne se retourne pas à la fin
-  const sens = (S, id) => {
-    const g = m.guns[id][0];
-    if (enLame(m, id)) return null;
-    const P = prises(g.userData.cle),
-      a = S === 'R' ? P.R : (m.at[id] === 'L' ? P.P : P.L) || P.P;
-    return a ? handQ(S, a.y, a.n, g.quaternion, new THREE.Quaternion()) : null;
-  };
-  for (const [S, L, sho, si] of [
-    ['R', w.R, sR, 1],
-    ['L', w.L, sL, -1],
+  for (const [S, sho, si] of [
+    ['R', sR, 1],
+    ['L', sL, -1],
   ]) {
-    let k = 0;
-    while (k < L.length - 1 && u >= L[k + 1][0]) k++;
-    if (!L[k][2]) continue;
-    const t = spot(S, L[k][2]),
-      N = L[k + 1];
-    let on = L[k][2],
-      hq = sens(S, on);
-    if (N && u > L[k][1]) {
-      const e = sm((u - L[k][1]) / (N[0] - L[k][1]));
-      t.lerp(spot(S, N[2]), e);
+    const { a, b, e: e0 } = trajet(w[S], u);
+    if (!a) continue;
+    const A = spot(S, a),
+      t = A.p,
+      on = b && e0 > 0.5 ? b : a;
+    let hq = A.q;
+    if (b) {
+      const N = spot(S, b),
+        e = sm(e0);
+      t.lerp(N.p, e);
       t.add(dC(si * 0.1 * Math.sin(Math.PI * e), 0, 0));
-      if (e > 0.5) on = N[2];
-      const q2 = sens(S, N[2]);
-      hq = hq && q2 ? hq.slerp(q2, e) : e > 0.5 ? q2 : hq;
+      // elle s'écarte dos en premier, et arrive paume en avant : elle ne traverse ni l'arme quittée ni la nouvelle
+      t.addScaledVector(A.n, -0.09 * Math.sin(Math.PI * Math.min(1, e0 * 1.4)) * (1 - e)).addScaledVector(N.n, -0.09 * Math.sin(Math.PI * Math.min(1, (1 - e0) * 1.4)) * e);
+      hq = hq && N.q ? hq.slerp(N.q, e) : e > 0.5 ? N.q : hq;
+      const libre = t.clone();
+      for (const id of m.kit)
+        if (hq && !enLame(m, id) && m.guns[id][0].visible) contourne(m.guns[id][0], t, hq, id === a ? sm(e0 / 0.25) : id === b ? sm((1 - e0) / 0.25) : sm(e0 / 0.12) * sm((1 - e0) / 0.12), ((w.cote ||= {})[S] ||= {}), id);
+      // le détour se prend et se rend en douceur, dans le repère du buste
+      const iq = C.quaternion.clone().invert(),
+        o = ((w.detour ||= {})[S] ||= V());
+      o.lerp(t.sub(libre).applyQuaternion(iq), 1 - Math.exp(-28 * dt));
+      t.copy(o).multiplyScalar(sm((1 - e0) / 0.12)).applyQuaternion(C.quaternion).add(libre);
     }
     const g = m.guns[on][0],
       D = V(0, 0, -1).applyQuaternion(g.quaternion),
       behind = t.clone().sub(C.position).dot(cB) > 0.05, // main dans le dos : le coude se lève
       pole = behind ? UP.clone().addScaledVector(cR, si * 0.9) : dn.clone().addScaledVector(cR, si * 0.6).addScaledVector(cB, 0.3); // prettier-ignore
+    const vise = t.clone();
     limbS(m, 'e' + S, C.quaternion, dt, 18, B['ua' + S], B['fa' + S], sho, t, LEN.ua, LEN.fa, pole);
+    t.copy(vise);
     B['ha' + S].position.copy(t);
     qUF(t.clone().sub(B['fa' + S].position), S === 'R' ? V(0, 1, 0).applyQuaternion(g.quaternion) : D, B['ha' + S].quaternion);
     if (hq) B['ha' + S].quaternion.copy(hq);
-    qLim(m, 'h' + S, C.quaternion, B['ha' + S].quaternion, 20 * dt);
+    qLim(m, 'h' + S, C.quaternion, B['ha' + S].quaternion, (b ? 34 : 90) * dt); // posée sur une arme, elle tourne avec elle
   }
 }
 /* Volumes touchés par les balles : des capsules calées sur la pose réelle, au plus près du mannequin.
