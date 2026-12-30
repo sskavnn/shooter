@@ -102,6 +102,28 @@ const PEAU = {
     k: `float n=bz(q*60.),re=bz(q*vec3(40.,16.,40.)+vec3(0.,uT*.6,0.));K=mix(vec3(.95,.42,.05),vec3(1.,.66,.2),re);L=vec3(1.,.72,.25);lev=.3;mzR=.12+.1*n;mzM=.75;
         mzE=vec3(1.,.45,.06)*(.14+.6*smoothstep(.62,.8,re))+vec3(1.,.75,.35)*.5*smoothstep(.93,1.,sin(d*32.-uT*1.7+n*2.));mzH=(re-.5)*.003+.0016*smoothstep(0.,.007,e);`,
   },
+  // la forge : une croûte noire gagne la main plaque par plaque, les joints rougeoient
+  forge: {
+    e: `vec3 cf;k=facette(q*58.+vec3(2.,0.,5.),cf);float dc=d+q.y-cf.y/58.;ne=(A-dc)*42.+(k.x-.5)*2.;e=(step(0.,ne)-.5)*.02;`,
+    k: `float jo=1.-smoothstep(.03,.16,k.w),neuf=exp(-max(ne,0.)*.8)*(1.-smoothstep(.24,.27,A)),so=.55+.45*sin(uT*1.7+k.y*20.+d*30.);
+        K=mix(vec3(.022,.02,.022),vec3(.075,.07,.075),k.z)*(1.-.6*jo);L=vec3(0.);mzR=.6;mzM=.45;plN=(k.xyz-.5)*.7;
+        float ch=clamp(jo*(.55+.45*so)+neuf*.8,0.,1.);mzE=mix(vec3(.9,.06,0.),vec3(1.,.55,.12),ch)*ch*1.05+vec3(1.,.2,.02)*step(.86,k.x)*so*.22;`,
+  },
+  // la ruche : les alvéoles se bâtissent une à une, puis se remplissent de miel
+  ruche: {
+    e: `vec2 g=vec2(q.z+q.x*.75,-q.y)/.0125,s=vec2(1.,1.7320508),a=mod(g,s)-s*.5,b=mod(g-s*.5,s)-s*.5,h=dot(a,a)<dot(b,b)?a:b,c=g-h;float dc=d+q.y+c.y*.0125,hh=hz(vec3(floor(c*2.+.5),cote+4.));
+        ne=(A-dc)/.0125+(hh-.5)*1.4;float cr=clamp(ne*1.6,0.,1.),hd=.5-max(dot(abs(h),vec2(.5,.8660254)),abs(h.x));ec=vec4(hd,hh,h);e0=e=(hd-.5*(1.-cr*(2.-cr)))*.0125;`,
+    k: `float mu=1.-smoothstep(.07,.13,ec.x),pl=smoothstep(1.2,3.2,ne),re=smoothstep(.17,.1,length(ec.zw-vec2(-.15,-.18)))*pl;
+        K=mix(mix(vec3(.09,.035,.005),mix(vec3(.7,.24,.01),vec3(.95,.45,.03),ec.y),pl),vec3(.86,.5,.12),mu);L=vec3(1.,.7,.2);lev=.3;mzR=mix(mix(.8,.08,pl),.5,mu);mzM=0.;
+        plN=vec3(0.,-ec.w,ec.z)*.5*(1.-mu);mzE=vec3(1.,.42,.03)*pl*(1.-mu)*(.22+.14*sin(uT*2.+ec.y*30.))+vec3(1.,.85,.5)*re*.45;`,
+  },
+  // l'encre : des taches rondes tombent sur la peau, s'élargissent et se rejoignent
+  encre: {
+    e: `vec2 g=vec2(q.z+q.x*.75,-q.y)/.021,i=floor(g);e=-1.;for(float x=-1.;x<=1.;x++)for(float y=-1.;y<=1.;y++){vec2 c=i+vec2(x,y),o=c+.2+.6*vec2(hz(vec3(c,cote)),hz(vec3(c,cote+9.)));float dc=d+q.y+o.y*.021,R=.0185*sqrt(clamp((A-dc)*22.+(hz(vec3(c,3.))-.4)*.5,0.,1.4));
+        float z=R<=0.?-1.:R-length(g-o)*.021+(bz(q*150.)-.5)*.0035;float m=clamp(.5+.5*(z-e)/.004,0.,1.);e=mix(e,z,m)+.004*m*(1.-m)*step(-.5,min(z,e));}e0=e;`,
+    k: `float n=bz(q*46.+vec3(0.,uT*.22,0.)),la=smoothstep(.56,.6,n)*(1.-smoothstep(.62,.7,n)),ro=smoothstep(.7,.73,bz(q*30.+vec3(4.,-uT*.1,1.)));
+        K=mix(vec3(.007,.007,.012),vec3(.62,.56,.46),la*.75);K=mix(K,vec3(.62,.02,.015),ro);L=vec3(.22,.24,.34);lev=.3;mzR=.09;mzM=0.;mzE=vec3(.3,.36,.6)*pow(1.-nv,3.)*.5+vec3(.7,.02,.01)*ro*.25;mzH=.0014*smoothstep(0.,.005,e);`,
+  },
   ultime: {
     e: `float la=bz(q*vec3(50.,38.,50.)+vec3(0.,uT*.6,0.))*.62+bz(q*vec3(120.,80.,120.)+vec3(0.,uT*1.4,0.))*.38;e0=e=A-d+(la-.5)*.085;`,
     k: `float f=max(1.-nv,0.),n=bz(q*60.);K=vec3(.002,.002,.005);mzR=.75;mzM=0.;vec3 pk=q*135.+vec3(0.,uT*.35,0.);float h=hz(floor(pk));
@@ -358,6 +380,53 @@ const N = 40,
           const a = (i / 8) * PI2 - t * 0.9, s = 0.0135 * (i % 2 ? k[3] : k[2]) * (0.8 + 0.4 * h1(i)) * (0.5 + 0.5 * calme); // prettier-ignore
           POIGNET(_a, a, 1.75 + 0.25 * h1(i + 3), 0.012 + 0.014 * Math.sin(t * 1.4 + i * 2));
           mets(I, i, _a, [s, s * (0.75 + 0.7 * Math.sin(t * 9 + i * 1.7)), s], 0.15 * Math.sin(t + i), -a, 0.25);
+        }
+      },
+    },
+    forge: {
+      forme: () => FORMES.braise(),
+      mat: () => FORMES.matBraise(),
+      teinte: (i) => ['#fff0b0', '#ffb63a', '#ff7a18', '#ff4a0c'][i % 4],
+      vit(I, D, { t, k, bouts, sd, calme }) {
+        // des étincelles sautent des doigts, des braises montent du dos de la main et tournent au poignet
+        for (let i = 0; i < N; i++) {
+          const u = (t * (0.5 + 0.4 * h1(i)) + h1(i * 7)) % 1, s = 0.0021 * (0.6 + 0.8 * h1(i * 3)) * Math.sin(Math.PI * u) * calme; // prettier-ignore
+          if (i < 10) mets(I, i, _a.copy(bouts[i % 5]).add(_b.set((h1(i) - 0.5) * 0.04 * u, 0.022 * u, (h1(i + 3) - 0.5) * 0.04 * u)), [s * k[0], s * k[0], s * 2 * k[0]], u * 5, i);
+          else if (i < 22) mets(I, i, _a.set(-sd * (0.034 + 0.03 * u), -0.01 + 0.055 * h1(i + 70), (h1(i + 80) - 0.5) * 0.06), s * 1.2 * k[2], u * 4, i);
+          else { const a = h1(i) * PI2 + t * 1.3; POIGNET(_a, a, 1.15 + 0.5 * u, 0.03 * (u - 0.4)); mets(I, i, _a, s * 1.2 * k[3], u * 4, a); } // prettier-ignore
+        }
+      },
+    },
+    ruche: {
+      forme: () => FORMES.abeille(),
+      mat: () => FORMES.matAbeille(),
+      teinte: () => '#ffffff',
+      vit(I, D, { t, k, sd, calme }) {
+        // deux abeilles marchent sur le dos de la main, les autres tournent autour du poignet
+        for (let i = 0; i < N; i++) {
+          if (i > 9) { I.setMatrixAt(i, NUL); continue; } // prettier-ignore
+          if (i < 2) { const a = t * 0.5 * (i ? 1 : -1) + i * 3; mets(I, i, _a.set(-sd * 0.039, 0.012 + 0.017 * Math.sin(a), -0.006 + 0.017 * Math.cos(a)), 0.0052 * k[2] * (0.4 + 0.6 * calme), a, 0, sd * 1.57); continue; } // prettier-ignore
+          const w = i % 2 ? 1 : -1, a = (i / 8) * PI2 + w * t * (1.6 + 0.5 * h1(i)); // prettier-ignore
+          POIGNET(_a, a, 1.55 + 0.35 * h1(i + 3), 0.012 * Math.sin(t * 3 + i * 2) + 0.0012 * Math.sin(t * 70 + i));
+          mets(I, i, _a, 0.0056 * k[3] * calme, 0, -a + (w > 0 ? 0 : Math.PI), 0.3 * w);
+        }
+      },
+    },
+    encre: {
+      forme: () => FORMES.goutte(),
+      mat: () => FORMES.matEncre(),
+      teinte: (i) => (i % 9 === 4 ? '#c9241f' : '#0b0b10'),
+      vit(I, D, { t, k, bas, bouts, calme }) {
+        // des gouttes perlent aux doigts ; un trait de pinceau tourne autour du poignet, plein puis délié
+        for (let i = 0; i < N; i++) {
+          if (i < 12) {
+            const u = (t * (0.3 + 0.14 * h1(i)) + h1(i * 7)) % 1, g = sm(u / 0.6), c = cl((u - 0.6) / 0.4), s = 0.0046 * (0.6 + 0.7 * h1(i * 3)) * k[i < 5 ? 0 : 1] * g * (1 - c * c) * calme; // prettier-ignore
+            mets2(I, i, _a.copy(bouts[i % 5]).addScaledVector(bas, 0.011 + 0.16 * c * c), s, s * (1 + 0.8 * Math.sin(Math.PI * cl(u / 0.8))), bas);
+          } else {
+            const q = (i - 12) / 27, a = q * 4.6 + t * 1.2, w = Math.sin(Math.PI * q) ** 0.7 * k[3] * (0.5 + 0.5 * calme); // prettier-ignore
+            POIGNET(_a, a, 1.38, 0.012 * Math.sin(a * 1.5 + t));
+            mets(I, i, _a, [0.0034 * w, 0.0052 * w, 0.0085 * w], 0, -a);
+          }
         }
       },
     },

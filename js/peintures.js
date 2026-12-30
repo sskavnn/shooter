@@ -17,16 +17,16 @@ export const VUE = {
   pompe: { f: 3, y: 3.6, h: 3.1, cr: [-19, 2], av: [29, 3.6], bas: 0.4, haut: 7.8 },
   sniper: { f: -1.4, y: 2, h: 2, cr: [-22, 1.6], av: [32, 1.8], bas: -1.8, haut: 4.4 },
 };
-const biais = (P, a, b, k = 0.35) => (x) => P.poly(x, [[a + k * (P.y0 - 3), P.y0 - 1], [b + k * (P.y0 - 3), P.y0 - 1], [b + k * (P.y1 - 1), P.y1 + 1], [a + k * (P.y1 - 1), P.y1 + 1]]); // bande en biais, centrée vers y = 2
+export const biais = (P, a, b, k = 0.35) => (x) => P.poly(x, [[a + k * (P.y0 - 3), P.y0 - 1], [b + k * (P.y0 - 3), P.y0 - 1], [b + k * (P.y1 - 1), P.y1 + 1], [a + k * (P.y1 - 1), P.y1 + 1]]); // bande en biais, centrée vers y = 2
 // repère local : centre, angle, échelle, sur les deux toiles à la fois
-const pose = (P, f, y, a, s, cb) => {
+export const pose = (P, f, y, a, s, cb) => {
   for (const x of [P.x, P.m]) (x.save(), x.translate(f, y), x.rotate(a), x.scale(s, s)); // prettier-ignore
   cb();
   for (const x of [P.x, P.m]) x.restore();
 };
-const croix = (P, f, y, s, c, w = 0.16) => P.trait((x) => { x.moveTo(f - s, y); x.lineTo(f + s, y); x.moveTo(f, y - s); x.lineTo(f, y + s); }, c, MAT, w); // prettier-ignore
+export const croix = (P, f, y, s, c, w = 0.16) => P.trait((x) => { x.moveTo(f - s, y); x.lineTo(f + s, y); x.moveTo(f, y - s); x.lineTo(f, y + s); }, c, MAT, w); // prettier-ignore
 // texte droit sur le flanc droit ; le flanc gauche est retourné dans la matière (voir « sens »)
-const mot = (P, t, f, y, h, c, m = LAQUE, o = {}) => {
+export const mot = (P, t, f, y, h, c, m = LAQUE, o = {}) => {
   pose(P, f, y, o.a || 0, 1, () => {
     for (const [q, s] of [[P.x, c], [P.m, `rgb(${m.map((v) => Math.round(v * 255)).join()})`]]) {
       q.save();
@@ -41,8 +41,8 @@ const mot = (P, t, f, y, h, c, m = LAQUE, o = {}) => {
     }
   });
 };
-const eclat = (P, f, y, R, r, n, c, t = LAQUE, g = 5) => { const q = rng(g), A = Array.from({ length: n * 2 }, (_, i) => { const a = (i / n) * Math.PI, k = i % 2 ? r : R * (0.82 + 0.36 * q()); return [f + Math.cos(a) * k * 1.25, y + Math.sin(a) * k]; }); P.forme((x) => P.poly(x, A), c, t); }; // prettier-ignore
-const fleur = (P, f, y, s, a, c, coeur, n = 5, t = SATIN) => {
+export const eclat = (P, f, y, R, r, n, c, t = LAQUE, g = 5) => { const q = rng(g), A = Array.from({ length: n * 2 }, (_, i) => { const a = (i / n) * Math.PI, k = i % 2 ? r : R * (0.82 + 0.36 * q()); return [f + Math.cos(a) * k * 1.25, y + Math.sin(a) * k]; }); P.forme((x) => P.poly(x, A), c, t); }; // prettier-ignore
+export const fleur = (P, f, y, s, a, c, coeur, n = 5, t = SATIN) => {
   // tous les pétales en un seul tracé : le repère tourne entre deux
   pose(P, f, y, a, s, () => P.forme((x) => { for (let i = 0; i < n; i++) { x.moveTo(0, 0); x.bezierCurveTo(0.45, -0.75, 1.15, -0.55, 0.92, -0.06); x.lineTo(1.0, 0); x.lineTo(0.92, 0.06); x.bezierCurveTo(1.15, 0.55, 0.45, 0.75, 0, 0); x.rotate(PI2 / n); } }, c, t)); // prettier-ignore
   P.point(f, y, s * 0.2, coeur, t);

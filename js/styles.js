@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { ENSEIGNE } from './exclusives.js';
 import { fond, rapproche, tire } from './recharges.js';
+import { stylesLot, FORMES_LOT } from './styles-lot.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)),
   sm = (t) => ((t = cl(t)), t * t * (3 - 2 * t)),
@@ -729,6 +730,7 @@ export const STYLES = {
     },
   },
 };
+Object.assign(STYLES, stylesLot({ V, cl, sm, part, sort, mix, h1, rien, mets, tend, memo, perle, matVif, corps, base, papier: STYLES.papier, vorace: STYLES.vorace }));
 export const OSF = OS;
 export { cacheArmes, eclair, mets, tend };
-export const FORMES = { plume, irise, petale, matVif, carte, matCarte, grue, matPapier };
+export const FORMES = { ...FORMES_LOT, plume, irise, petale, matVif, carte, matCarte, grue, matPapier };

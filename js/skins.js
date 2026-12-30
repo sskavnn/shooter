@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { PEINTURE } from './secret.js';
 import { COMMUNES, SUITE } from './peintures.js';
 import { EXCLU } from './exclusives.js';
+import { LOT } from './nouveautes.js';
 
 export const RARITY = [
   { n: 'Origine', c: '#7fa6c4' },
@@ -354,6 +355,7 @@ leE += vec3(0.5, 0.95, 1.0) * step(0.8, ph) * smoothstep(0.17, 0.0, length(pf - 
   PEINTURE,
   ...SUITE,
   ...EXCLU,
+  ...LOT,
 ];
 
 // ---------- peinture ----------
@@ -445,8 +447,8 @@ vec4 gemme(vec2 p) { vec4 c = cellule(p); vec2 o = c.xy + vec2(h21(c.xy), h21(c.
 float caustique(vec2 p, float t) { float s = 0.0; vec2 q = p; for (int i = 0; i < 3; i++) { q += vec2(sin(q.y * 1.7 + t), cos(q.x * 1.9 - t * 0.8)) * 0.55; s += abs(sin(q.x * 1.3) * sin(q.y * 1.5)); } return pow(max(0.0, 1.0 - s / 3.0), 5.0); }
 `;
 /* Branche la peinture sur une matière standard. use : usure des arêtes, de 0 à 1 ; decoupe : code du viseur (fusil). */
-export function peau(mat, { mask, fx = '', trouble = '', sens = null, bords = [0, 1], normale = '', lum = 1, use = 1, optique = null, cle = '' }) {
-  const u = { uM: { value: mask }, uT: TPS, uLum: { value: lum }, uUse: { value: use }, uTeinte: { value: mat.color } };
+export function peau(mat, { mask, fx = '', trouble = '', sens = null, bords = [0, 1], normale = '', lum = 1, use = 1, optique = null, cle = '', vif = 0 }) {
+  const u = { uV: { value: vif }, uM: { value: mask }, uT: TPS, uLum: { value: lum }, uUse: { value: use }, uTeinte: { value: mat.color } };
   /* Zones à lire (texte, numéro) : [centre, demi-largeur]. Sur le flanc gauche l'image est vue à l'envers, on la retourne zone par zone.
      Toujours 14 places, celles en trop hors de l'arme : un autre modèle change les valeurs, pas le shader. */
   const Z = (sens || []).slice(0, 14);
@@ -460,7 +462,7 @@ vec2 vz = vMapUv + (vec2(mg, 0.0) + dt) / uBords; diffuseColor.rgb = textureGrad
     s.vertexShader = s.vertexShader
       .replace('void main() {', 'attribute float aE; varying float vE; varying vec2 vCm; varying vec3 vPg;\nvoid main() { vE = aE; vCm = uv * vec2(50.0, 25.0); vPg = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('void main() {', 'uniform sampler2D uM; uniform float uT, uLum, uUse; uniform vec3 uTeinte; varying float vE; varying vec2 vCm; varying vec3 vPg;\n' + (Z.length ? 'uniform vec2 uZones[14], uBords;\n' : '') + OUTILS + 'void main() {')
+      .replace('void main() {', 'uniform sampler2D uM; uniform float uT, uLum, uUse, uV; uniform vec3 uTeinte; varying float vE; varying vec2 vCm; varying vec3 vPg;\n' + (Z.length ? 'uniform vec2 uZones[14], uBords;\n' : '') + OUTILS + 'void main() {')
       .replace('#include <map_fragment>', `#include <map_fragment>
   vec4 mk = texture2D(uM, vMapUv); float leR = mk.r, leM = mk.g, leG = mk.b; vec3 leE = vec3(0.0); vec2 cm = vCm; vec3 nv = normalize(vNormal), vv = normalize(vViewPosition);
   ${fx}
@@ -474,6 +476,7 @@ vec2 vz = vMapUv + (vec2(mg, 0.0) + dt) / uBords; diffuseColor.rgb = textureGrad
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + normale)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += leE + diffuseColor.rgb * leG * uLum;'); // prettier-ignore
   };
+  mat.userData.uV = u.uV;
   mat.customProgramCacheKey = () => 'peau' + cle + (optique ? 'o' : '');
   return mat;
 }
@@ -482,7 +485,7 @@ export function peinture(i, id, B, { petit = false, optique = null } = {}) {
   const f = FINISH[i],
     k = petit ? 0.5 : 1,
     [map, mask] = peindre(f, id, B, (id === 'pistolet' ? 1024 : 2048) * k, (id === 'pistolet' ? 768 : 512) * k, petit),
-    fait = (color) =>
+    fait = (color, vif = f.vif) =>
       peau(new THREE.MeshPhysicalMaterial({ color, map, clearcoat: f.vernis ?? 0.35, clearcoatRoughness: f.vernis ? 0.05 : 0.22 }), {
         mask,
         fx: f.fx,
@@ -494,6 +497,7 @@ export function peinture(i, id, B, { petit = false, optique = null } = {}) {
         use: f.use ?? 1,
         optique,
         cle: '' + i,
+        vif,
       });
-  return { skin: fait('#ffffff'), sub: f.sub ? null : fait(f.teinte || '#8090a4'), map, mask };
+  return { skin: fait('#ffffff'), sub: f.sub ? null : fait(f.teinte || '#8090a4'), map, mask, fait };
 }

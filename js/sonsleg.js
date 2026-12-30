@@ -1,5 +1,5 @@
 // repères de son/legendes.flac, comme sons.js. Fichier généré : sons des armes légendaires, fabriqués pour le jeu
-export const VL = '7a8367aa';
+export const VL = 'ec6e50ab';
 export const IXL = {
   prisme_tir: [[0.02, 1.1]],
   prisme_out: [[1.15, 0.6]],
@@ -71,4 +71,25 @@ export const IXL = {
   papier_fin: [[63.2296, 0.7]],
   papier_sort: [[63.9595, 0.9]],
   papier_elim: [[64.8895, 1.7]],
+  forge_tir: [[66.6196, 1.1]],
+  forge_out: [[67.7496, 0.6]],
+  forge_vol: [[68.3796, 0.75]],
+  forge_in: [[69.1596, 0.7]],
+  forge_fin: [[69.8896, 0.7]],
+  forge_sort: [[70.6196, 0.9]],
+  forge_elim: [[71.5496, 1.7]],
+  ruche_tir: [[73.2796, 1.1]],
+  ruche_out: [[74.4096, 0.6]],
+  ruche_vol: [[75.0396, 0.75]],
+  ruche_in: [[75.8196, 0.7]],
+  ruche_fin: [[76.5496, 0.7]],
+  ruche_sort: [[77.2796, 0.9]],
+  ruche_elim: [[78.2096, 1.7]],
+  encre_tir: [[79.9396, 1.1]],
+  encre_out: [[81.0696, 0.6]],
+  encre_vol: [[81.6996, 0.75]],
+  encre_in: [[82.4796, 0.7]],
+  encre_fin: [[83.2096, 0.7]],
+  encre_sort: [[83.9396, 0.9]],
+  encre_elim: [[84.8696, 1.7]],
 };

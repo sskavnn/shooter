@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { makeMan, setKit, setGun, poseMan, drawTime } from './man.js';
 import { WEAPONS } from './config.js';
 import { STUDIO } from './level.js';
+import { vie as vieLame } from './lame.js';
 
 const cl = (x, a, b) => Math.min(b, Math.max(a, x)),
   vers = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)),
@@ -212,14 +213,14 @@ export function createSceneMenu({ rd, env, skins, moi, amis, calme }) {
     // il regarde le pointeur ; au départ il court vers la caméra
     v.set(souris.x, souris.y, 0.5).unproject(cam).sub(cam.position).normalize().multiplyScalar(R * 0.55).add(cam.position);
     const S = debout(je.p, { gaze: Math.abs(A) < 0.6 && !calme() ? { x: v.x, y: v.y, z: v.z } : null });
-    if (je.m.lame) S.lame = { u: 9, n: 0, da: 0, m: je.m.lameN, insp: -1, vie: 0 };
+    if (je.m.lame) S.lame = { u: 9, n: 0, da: 0, m: je.m.lameN, insp: -1, vie: vieLame(je.m.lameN, 9, -1, 0) };
     if (œil.part) S.v = { x: 0, y: 0, z: -7.5 };
     poseMan(je.m, S, dt);
     je.ombre.position.set(STUDIO, 0.004, 0);
     for (const h of potes.values()) {
       h.p.x = STUDIO + h.x;
       h.p.z = h.z;
-      poseMan(h.m, debout(h.p, h.m.lame ? { lame: { u: 9, n: 0, da: 0, m: h.m.lameN, insp: -1, vie: 0 } } : null), dt);
+      poseMan(h.m, debout(h.p, h.m.lame ? { lame: { u: 9, n: 0, da: 0, m: h.m.lameN, insp: -1, vie: vieLame(h.m.lameN, 9, -1, 0) } } : null), dt);
       h.ombre.position.set(h.p.x, 0.004, h.z);
       v.set(h.p.x, h.z > 1 ? 2.45 : 2.08, h.z).project(cam);
       h.nom.style.maxWidth = ((L.length > 2 ? 0.8 : 1.6) * Hh) / (H * œil.r) + 'px'; // pas plus large que l'écart entre deux voisins

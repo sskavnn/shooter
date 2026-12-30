@@ -2,7 +2,7 @@
    Les pièces se gagnent en jouant, jamais avec de l'argent. Rien ici ne change une partie : c'est de l'apparence. */
 import { WEAPONS, VARIANTES, LONGS, kitOk } from './config.js';
 import { FINISH, RARITY } from './guns.js';
-import { CHOIX, modDe, modMis } from './reelles.js';
+import { CHOIX, modDe, modMis, modNom } from './reelles.js';
 import { eveil as ouvreScene } from './secret.js';
 import { NOMS as LAMES, DITS as LAMES_D } from './lame.js';
 import { SEUILS, GAINS, niveau, EVEIL, STADES } from './mythe.js';
@@ -28,6 +28,18 @@ const el = (t, c, x) => {
   const e = document.createElement(t);
   if (c) e.className = c;
   if (x != null) e.textContent = x;
+  return e;
+};
+/* Finition réservée : le modèle qui seul peut la porter, écrit en toutes lettres partout où on la voit. */
+export const reserve = (w, f) => {
+  const q = FINISH[f];
+  if (!q || q.arme == null || q.secret) return null;
+  const m = q.sur?.[w];
+  return m != null ? { nom: modNom(w, m), dit: 'Exclu à ce modèle' } : { nom: WEAPONS[w].name, dit: 'Exclu à cette arme' };
+};
+const bande = (s) => {
+  const e = el('em', 'res');
+  e.append(el('span', '', s.dit), ' ', s.nom);
   return e;
 };
 export function createStash({ store, $, S, feed, onEquip, onKit, onMel, snap, onLv, musique, perso, solo = () => false }) {
@@ -159,7 +171,10 @@ export function createStash({ store, $, S, feed, onEquip, onKit, onMel, snap, on
       i = el('img');
     i.alt = '';
     snap(w, f, (u) => (i.src = u));
-    c.append(i, el('b', '', FINISH[f].n), el('small', '', WEAPONS[w].name));
+    const s = reserve(w, f);
+    c.append(i);
+    if (s) c.append(bande(s), el('b', '', FINISH[f].n));
+    else c.append(el('b', '', FINISH[f].n), el('small', '', WEAPONS[w].name));
     return c;
   };
   const result = (it, back) => {
@@ -170,7 +185,7 @@ export function createStash({ store, $, S, feed, onEquip, onKit, onMel, snap, on
     const d = el('div');
     d.append(el('strong', '', back ? 'Déjà dans ton inventaire' : R.n + (FINISH[it.f].r > 3 ? ' !' : '')));
     d.append(
-      el('p', '', back ? '+' + back + ' pièces en échange.' : FINISH[it.f].secret ? FINISH[it.f].n + '. Les quatre armes et le personnage ' + perso.nom() + ' sont à toi.' : FINISH[it.f].n + ', ' + WEAPONS[it.w].name.toLowerCase() + '.' + (FINISH[it.f].r === 5 ? ' Le personnage ' + PERSO[FINISH[it.f].leg] + ' est débloqué avec elle.' : '')),
+      el('p', '', back ? '+' + back + ' pièces en échange.' : FINISH[it.f].secret ? FINISH[it.f].n + '. Les quatre armes et le personnage ' + perso.nom() + ' sont à toi.' : FINISH[it.f].n + ', ' + WEAPONS[it.w].name.toLowerCase() + '.' + (reserve(it.w, it.f) ? ' Seul modèle qui peut la porter : ' + reserve(it.w, it.f).nom + '.' : '') + (FINISH[it.f].r === 5 ? ' Le personnage ' + PERSO[FINISH[it.f].leg] + ' est débloqué avec elle.' : '')),
     );
     if (!back) {
       const tout = FINISH[it.f].secret,
@@ -473,7 +488,7 @@ export function createStash({ store, $, S, feed, onEquip, onKit, onMel, snap, on
       mod.append(q);
     });
     const impose = FINISH[Z.fins()[tabW]].sur?.[tabW];
-    if (seul) mod.append(el('p', '', impose != null ? FINISH[Z.fins()[tabW]].n + ' est montée sur ' + CHOIX[tabW][impose][0] + ' et se comporte comme lui. Ton choix revient avec une autre finition.' : FINISH[Z.fins()[tabW]].n + ' a son propre modèle et se comporte comme l’arme d’origine. Ton choix revient avec une autre finition.'));
+    if (seul) mod.append(el('p', '', impose != null ? FINISH[Z.fins()[tabW]].n + ' n’existe que sur ce modèle : ' + modNom(tabW, impose) + '. L’arme se comporte comme lui. Ton choix revient avec une autre finition.' : FINISH[Z.fins()[tabW]].n + ' a son propre modèle et se comporte comme l’arme d’origine. Ton choix revient avec une autre finition.'));
     const box = $('#gfins');
     box.textContent = '';
     // rangées par rareté : les numéros, eux, suivent l'ordre d'arrivée
@@ -493,9 +508,12 @@ export function createStash({ store, $, S, feed, onEquip, onKit, onMel, snap, on
         m = el('img');
       m.alt = '';
       snap(tabW, i, (u) => (m.src = u));
-      q.append(m, el('b', '', f.n), el('small', '', test ? 'À l’essai, en solo' : has ? RARITY[f.r].n : libre ? RARITY[f.r].n + ' · essayer' : RARITY[f.r].n + ', à gagner'));
-      if (f.arme != null) q.append(el('em', '', 'Exclusif'));
-      if (f.leg) q.title = f.arme != null ? 'N’existe que pour cette arme : modèle, recharge et sons uniques' : 'Recharge et sons uniques';
+      const s = reserve(tabW, i);
+      q.append(m);
+      if (s) q.append(bande(s));
+      q.append(el('b', '', f.n), el('small', '', test ? 'À l’essai, en solo' : has ? RARITY[f.r].n : libre ? RARITY[f.r].n + ' · essayer' : RARITY[f.r].n + ', à gagner'));
+      if (f.leg) q.title = s ? 'Seul modèle qui peut la porter : ' + s.nom + '. Recharge et sons uniques' : 'Recharge et sons uniques';
+      else if (s) q.title = 'Seul modèle qui peut la porter : ' + s.nom;
       else if (f.modele) q.title = 'Modèle unique';
       q.setAttribute('aria-pressed', test || (eq[tabW] === i && !(libre && essai?.w === tabW)));
       q.disabled = !has && !libre;
