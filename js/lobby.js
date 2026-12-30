@@ -123,6 +123,8 @@ export function createLobby(N, { play, $, go, bots }) {
       $('#mpswap').hidden = !N.ready || N.solo();
       const F = $('[data-cfg=f]'); // en chacun pour soi, la taille de la carte suit le nombre de joueurs
       F.hidden = F.previousElementSibling.hidden = !!MODES[M.cfg.mode].solo;
+      const K = $('[data-cfg=map]'); // l'Éjection a sa carte à elle
+      if (K) K.hidden = K.previousElementSibling.hidden = M.cfg.mode === 'eject';
       $('#mpcfg').classList.toggle('ro', !boss);
       for (const b of document.querySelectorAll('#mpcfg button'))
         if (b.dataset.k) b.setAttribute('aria-pressed', b.dataset.v === String(M.cfg[b.dataset.k]));

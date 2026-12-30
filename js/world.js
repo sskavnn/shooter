@@ -408,7 +408,7 @@ export function showMap(scene, map) {
   if (map.bars?.length) tubes(cur, map.bars);
   if (map.angles?.length) coins(cur, map.angles);
   soude(cur);
-  for (const k of [1, -1]) {
+  for (const k of map.vide == null ? [1, -1] : []) {
     const m = sign(map.n.toUpperCase(), map.fen ? { w: 7.6, h: 1.9, bg: '#17a9c9' } : { w: 7, h: 1.8 });
     m.position.set(0, map.sy || 4.7, k * (map.lim.z2 - 0.06));
     m.rotation.y = k > 0 ? Math.PI : 0;

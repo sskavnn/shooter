@@ -36,7 +36,7 @@ test('parade contre un bot', { timeout: 180000 }, async (t) => {
       G.press(arme);
       G.release(arme);
       pas(90, dos);
-      Object.assign(G.P, { hp: 100, inv: 0, sonT: 0, parT: 9 });
+      Object.assign(G.P, { hp: 100, inv: 0, sonT: 0, parT: 9, dc: null });
       Object.assign(b, { melT: 9, sonT: 0, melF: false, melCd: 9 });
       if (touche) (G.press('KeyX'), G.release('KeyX'));
       pas(Math.round(avance / dt), dos);

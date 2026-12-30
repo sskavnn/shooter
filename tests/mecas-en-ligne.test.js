@@ -10,7 +10,7 @@ const photo = async (p, n) => process.env.PHOTOS && p.screenshot({ path: process
   meurt = (p, by) => p.evaluate((id) => ((G.P.inv = 0), G.NET.g.damaged(300, 'body', { id, name: 'x', bot: G.bots.find((b) => b.id === id) }, { x: 1, y: 0, z: 0 })), by);
 // tourne sur place jusqu'à trouver un mur où planter le grappin, et le lance pour de vrai
 const accroche = (p) =>
-  p.evaluate(() => {
+  p.evaluate(async () => {
     G.P.grCd = 0;
     // rien n'est dessiné pendant la recherche : des dizaines d'images d'un coup figeraient la page plusieurs secondes, et les autres la croiraient partie
     const gl = WebGL2RenderingContext.prototype,
@@ -23,6 +23,7 @@ const accroche = (p) =>
       G.press('KeyZ');
       G.release('KeyZ');
       G.tick(1 / 60);
+      if (!G.P.gr) await new Promise((ok) => setTimeout(ok)); // sur une machine lente, tout d'un bloc coupait la liaison entre les joueurs
     }
     for (const [n, f] of vrais) gl[n] = f;
     return !!G.P.gr;

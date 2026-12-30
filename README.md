@@ -28,11 +28,18 @@ Au **parcours**, les meilleurs temps du groupe s'affichent au-dessus de la porte
 
 ### Essais
 
-Trois prototypes, à garder ou à retirer un par un dans `js/essais.js` (mettre `0`). Tout le groupe doit avoir la même version.
+Dix prototypes, à garder ou à retirer un par un dans `js/essais.js` (mettre `0`). Tout le groupe doit avoir la même version.
 
 - **Grappin** (**W**) : un crochet se plante dans le mur visé, à 24 m au plus, et te tire vers lui. Sauter lâche le câble en gardant l'élan. Quatre secondes de repos ; une balle reçue le coupe. Interdit avec la mallette et pendant le parcours chronométré.
 - **Balle à rebond** : une balle de pistolet qui frôle un mur (moins de 50°) ricoche une fois, avec un quart de dégâts en moins et sans tête mortelle. Au ralenti, en visant, sa trajectoire s'affiche.
 - **Une balle**, un mode de match : tous contre tous, une seule balle, toute touche élimine et chaque élimination en rend une.
+- **Dernière chance** : touché à mort avec au moins 40 d'adrénaline, le temps ralentit et tu as 2,4 secondes pour éliminer celui qui t'a eu. Réussi, tu survis avec 25 de santé et plus d'adrénaline ; raté, tu tombes.
+- **Retour arrière** (**H**) : tu reviens où tu étais trois secondes plus tôt, contre 30 d'adrénaline. La santé ne revient pas. Interdit avec la mallette, dans le ring et pendant le parcours chronométré.
+- **Sacrifier son arme** (**G** avec une arme longue encore chargée) : grand saut au fusil à pompe, ruée vers l'endroit visé avec les autres. L'arme reste par terre, vide, et ne se ramasse qu'après 5 secondes.
+- **Contagion**, un mode : un contaminé rapide, à la lame, change chaque victime en allié. Le dernier survivant est montré par moments. Contaminer vaut 2 points, abattre un contaminé 1, tenir les 75 secondes 3. Premier à 20.
+- **Manches en chaîne**, un mode : la fin d'une manche décide de la suivante. Victoire simple : le meilleur gagnant devient la cible, et s'il tombe son équipe perd la manche. Dernière balle en tête, ou cible qui a tenu : les gagnants passent au pistolet. Manche nulle : une zone à tenir s'ouvre d'entrée.
+- **Armes au sol**, un mode : les mains vides au départ, un seul chargeur par arme, et **G** pour la lancer. Une arme prise revient après 14 secondes.
+- **Éjection**, un mode sur sa propre carte, Les Plateaux : les tirs poussent au lieu de blesser. Une chute donne le point au dernier qui a poussé.
 
 Touches, viseur, tenue et direction du shootdodge se règlent dans **Options**.
 
@@ -87,7 +94,7 @@ Dans **Settings → Pages**, choisis **Deploy from a branch**, branche `main`, d
 | `js/proie.js` | mode La Proie : ses règles |
 | `js/lancer.js` | l'arme vide lancée : vol, choc, ramassage |
 | `js/temps.js` | temps du groupe au parcours et fantômes échangés |
-| `js/essais.js` | les prototypes à essayer, à couper d'un chiffre : `grappin.js`, `rebond.js`, `balle.js` |
+| `js/essais.js` | les prototypes à essayer, à couper d'un chiffre : `grappin.js`, `rebond.js`, `balle.js`, `derniere-chance.js`, `retour.js`, `sacrifice.js`, `contagion.js`, `suite.js`, `armes-sol.js`, `ejection.js` |
 | `js/p2p.js` | liaison directe entre les navigateurs |
 | `js/lobby.js` | menu du groupe et tableau des scores |
 

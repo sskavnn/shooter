@@ -78,6 +78,12 @@ import { createLobby } from './lobby.js';
 import { createPrefs, sensRow, SKINS } from './prefs.js';
 import { createStash } from './stash.js';
 import { createProfil } from './profil.js';
+import { CHANCE } from './derniere-chance.js';
+import { RETOUR, createRetour } from './retour.js';
+import { SACR, elanDe, eteint } from './sacrifice.js';
+import { CONT } from './contagion.js';
+import { SOL, places as placesSol, createSol } from './armes-sol.js';
+import { EJ, pousse as pousseEj } from './ejection.js';
 import { makeGun, OPT, OEIL, modDe, modEff } from './guns.js';
 import { TPS, FINISH } from './skins.js';
 import { finale, majFinales, TRACE, INSP, GAINS, STADES, nivDe, stadeDe } from './mythe.js';
@@ -257,6 +263,7 @@ function wear() {
 }
 // équipement choisi dans les options : tout de suite hors combat, sinon au prochain retour en jeu
 function takeKit(now) {
+  if (enSol()) return mainsVides();
   const T = NET.armes();
   if (T || P.impose) return impose(T, now);
   const L = voulLame(),
@@ -285,9 +292,10 @@ function impose(T, now) {
   P.avecL = T ? T.lame : voulLame();
   P.kit = T ? AR.kitDe(T) : kitVoulu(P.avecL);
   P.sans = [];
+  P.nu = false;
   P.w = T ? T.long : P.kit[1];
   P.lw = P.kit[1] || 1;
-  P.lame = pm.lame = !!T && !T.pist;
+  P.lame = pm.lame = !!T && !T.pist && T.lame;
   P.rel = P.chT = P.hgW = 0;
   metLame();
   pm.fins = finsJeu();
@@ -641,7 +649,7 @@ let M0 = false,
   started = false,
   scoped = false;
 // Les touches arrivent ici déjà traduites : le jeu ne connaît que les noms d'origine (voir prefs.js)
-const ACT = new Set(['Space', 'Tab', 'ShiftLeft', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyF', 'KeyC', 'KeyR', 'KeyQ', 'KeyX', 'KeyZ', 'KeyT', 'KeyV', 'KeyG', 'KeyB', 'KeyN', 'KeyY', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'WheelUp', 'WheelDown']); // prettier-ignore
+const ACT = new Set(['Space', 'Tab', 'ShiftLeft', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyF', 'KeyC', 'KeyR', 'KeyQ', 'KeyX', 'KeyZ', 'KeyT', 'KeyV', 'KeyG', 'KeyB', 'KeyN', 'KeyY', 'KeyH', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'WheelUp', 'WheelDown']); // prettier-ignore
 function press(c, again) {
   if (c === 'Tab') {
     if (NET.on) tabHeld = true;
@@ -3160,6 +3168,7 @@ let gerR = 60,
 // une décharge de pompe dans un mur : trois impacts suffisent à l'oreille
 const wallSnd = (e, d) => wallN++ < 3 && heard(e, () => S.wall(d));
 function swap(i, lam = false) {
+  if (!NPC && enSol()) return; // une seule arme : celle qu'on a trouvée
   if ((!lam && (P.sans?.includes(i) || (P.impose && (!P.kit.includes(i) || (!i && !P.impose.pist))))) || (i === P.w && lam === !!P.lame) || (P.lame && P.parT < PARADE.duree)) return; // garde levée ou ouverte : on finit d'abord
   if (!NPC && porteMal() && (i || lam)) return feed('Mallette en main : pistolet seulement');
   if (!NPC && uneBalle() && (i || lam)) return feed('Une balle : pistolet seulement');
@@ -3192,9 +3201,13 @@ function swap(i, lam = false) {
 }
 /* ---------- lancer son arme vide ----------
    P.sans : armes longues lancées, qu'on n'a plus. Le reste du jeu garde P.kit, l'équipement complet. */
+const CHEMIN = createRetour(),
+  AU_SOL = createSol(scene),
+  enSol = () => !!NET?.on && NET.est('sol'),
+  enEject = () => !!NET?.on && NET.est('eject');
 const LANCES = createLancer(scene),
   dispo = (i) => P.kit.includes(i) && !P.sans?.includes(i),
-  peutLancer = () => !(NET.on && NET.M.ph === 'over') && P.w > 0 && !P.lame && P.ammo[P.w] <= 0 && !(wpn().single && P.cd < 0.05) && P.melT >= 1 && !(P.sonT > 0) && !['mantle', 'over', 'wallclimb', 'hang', 'dead', 'lroll'].includes(P.st);
+  peutLancer = () => !(NET.on && NET.M.ph === 'over') && (enSol() ? !P.nu : P.w > 0 && P.ammo[P.w] <= 0 && !(wpn().single && P.cd < 0.05)) && !P.lame && P.melT >= 1 && !(P.sonT > 0) && !['mantle', 'over', 'wallclimb', 'hang', 'dead', 'lroll'].includes(P.st);
 // ce que je porte vraiment
 function porte() {
   return P.sans?.length ? P.kit.filter((i) => !P.sans.includes(i)) : P.kit;
@@ -3205,6 +3218,8 @@ function rends() {
     setKit(pm, P.kit, P.lw);
   }
   LANCES.trie((o) => o.qui !== 'moi');
+  P.dc = P.ej = P.pous = null;
+  CHEMIN.vide();
 }
 function lancerArme() {
   const w = P.w,
@@ -3215,13 +3230,14 @@ function lancerArme() {
   const { pt } = aimPoint(),
     v = elanArme(o, pt.distanceTo(o) < 0.8 ? V(o.x + f.x, o.y + Math.sin(pitch), o.z + f.z) : pt);
   P.rel = P.chT = 0;
-  (P.sans ||= []).push(w);
+  if (!enSol()) (P.sans ||= []).push(w);
   P.wait[w] = 0;
   P.lancT = now;
-  LANCES.lance('moi', w, o, v, pm.fins?.[w] || 0, modEff(pm.fins, w), yaw);
+  LANCES.lance('moi', w, o, v, pm.fins?.[w] || 0, modEff(pm.fins, w), yaw).am = P.ammo[w];
   NET.lancer(w, o, v);
   P.combat = Math.max(P.combat, 1);
-  setKit(pm, porte(), P.lw);
+  if (enSol()) mainsVides();
+  else setKit(pm, porte(), P.lw);
   swap(0, !!P.avecL); // on finit à la lame si on en porte une, sinon au pistolet
   S.woosh();
   S.swing();
@@ -3229,7 +3245,7 @@ function lancerArme() {
   shake = Math.max(shake, 0.16);
 }
 function armesLancees(pd) {
-  LANCES.trie((o) => o.qui === 'moi' || bots.some((b) => b.id === o.qui && b.sans?.includes(o.w)) || o.m.t < 0.5);
+  LANCES.trie((o) => o.qui === 'moi' || bots.some((b) => b.id === o.qui && b.sans?.includes(o.w)) || o.m.t < (enSol() ? 4 : 0.5));
   LANCES.pas(pd, (o) => {
     if (o.m.sol) return heard(o.m.p, () => S.butt());
     if (o.qui !== 'moi') return;
@@ -3243,7 +3259,7 @@ function armesLancees(pd) {
       o.m.v = { x: -o.m.v.x * 0.15, y: 2.2, z: -o.m.v.z * 0.15 };
       S.butt();
       shake = Math.max(shake, 0.25);
-      (b.npc ? hitNpc : b.net ? hitNet : hitBot)(b, { d, wp: wpn(), wid: 'crosse', dmg: LANCER.degats, gone: 0, melee: true, lancee: true, dos: false }, 'body', p);
+      (b.npc ? hitNpc : b.net ? hitNet : hitBot)(b, { d, wp: wpn(), wid: 'crosse', dmg: enSol() ? SOL.degats : LANCER.degats, gone: 0, melee: true, lancee: true, dos: false }, 'body', p);
       return;
     }
   });
@@ -3251,7 +3267,13 @@ function armesLancees(pd) {
   if (P.st === 'dead') return;
   for (const o of LANCES.L.values()) {
     const p = o.m.p;
-    if (o.qui !== 'moi' || o.m.e === 2 || now - P.lancT < 1 || Math.hypot(p.x - P.p.x, p.z - P.p.z) > LANCER.ramasse || Math.abs(p.y - P.p.y) > 1.2) continue;
+    if (o.qui !== 'moi' || o.m.e === 2 || now - P.lancT < (o.sacr ? SACR.perdue : 1) || Math.hypot(p.x - P.p.x, p.z - P.p.z) > LANCER.ramasse || Math.abs(p.y - P.p.y) > 1.2) continue;
+    if (enSol()) {
+      if (!P.nu) continue;
+      LANCES.ote('moi:' + o.w);
+      prendSol(o.w, o.am || 0);
+      break;
+    }
     P.sans = P.sans.filter((w) => w !== o.w);
     LANCES.ote('moi:' + o.w);
     setKit(pm, porte(), P.lw);
@@ -3268,6 +3290,10 @@ const assomme = (q) => {
 function reload() {
   const w = wpn();
   if (w.lame || (!NPC && uneBalle())) return;
+  if (!NPC && enSol()) {
+    if (P.nu || P.ammo[P.w] <= 0) if (now - (P.solT ?? -9) > 2.5) ((P.solT = now), feed(P.nu ? 'Mains vides : trouve une arme' : 'Vide : ' + X.key('KeyG') + ' pour la lancer'));
+    return;
+  }
   if (w.single || P.rel > 0 || P.ammo[P.w] >= w.mag) return;
   if (P.st === 'hang') return feed('Suspendu : impossible de recharger');
   P.rel = 1;
@@ -3794,7 +3820,7 @@ function bullets(dt, mine) {
 }
 function hurt(d, by, dir, part) {
   if (NPC) return void (P.hp = Math.max(5, P.hp - d)); // chute d'un bot : il s'en relève toujours
-  if (P.inv > 0 || P.st === 'dead') return;
+  if (P.inv > 0 || P.st === 'dead' || P.dc) return;
   if (by) lacheGrappin(); // une balle reçue coupe le câble
   P.hp -= d;
   P.hurtT = 0;
@@ -3810,6 +3836,11 @@ function hurt(d, by, dir, part) {
     if (P.st === 'hang' && dir) drop(0.7); // touché, il lâche prise
     return;
   }
+  if (peutSurvivre(by)) return derniereChance(by, dir, part);
+  meurs(by, dir, part);
+}
+function meurs(by, dir, part) {
+  P.dc = null;
   P.hp = 0;
   STASH.drop();
   P.st = 'dead';
@@ -4430,7 +4461,7 @@ function hitNet(b, s, part, e) {
   }
   if (!b.alive || !NET.fight() || b.away) return Fx.burst(e, 4, '#f0a070', 2);
   const z = ZONE[part],
-    oneTap = uneBalle() || (s.melee ? s.dos : s.wp.one || (part === 'head' && headTap(s, b))),
+    oneTap = !enEject() && (uneBalle() || (s.melee && NET.pris(NET.moi)) || (s.melee ? s.dos : s.wp.one || (part === 'head' && headTap(s, b)))),
     d = oneTap ? 200 : s.melee ? s.dmg : s.dmg * falloff(s.wp, s.gone) * z.k;
   if (part === 'head' && !oneTap) knock(b.m, s.d);
   else flinch(b.m, s.d, part === 'head' ? 1.3 : 0.8, part);
@@ -4771,6 +4802,7 @@ function mortDeBot(b, by, tete) {
     S.kill(legDe(pm, P.w), STASH.combo().n + 1);
     feelKill(tete);
     reward(b.name, tete, b.style);
+    sauve(b);
     arena.k++;
   } else if (NET.on) feed((bots.find((q) => q.id === by)?.name || 'Un joueur') + ' élimine ' + b.name);
 }
@@ -5854,6 +5886,8 @@ function pose(pd) {
   pm.A.userData.U.uF.value = fpv.on ? (['roll', 'lroll', 'flip', 'wheel', 'land', 'over', 'slide', 'mantle', 'wallclimb'].includes(P.st) ? 2 : 1) : 0; // buste et tête effacés, ombre gardée
   // au pistolet, l'arme longue reste dans la main gauche pendant la course, comme vu de dos
   for (const id in pm.guns) if (id !== pm.wid) pm.guns[id][0].visible = (!fpv.on || (!!fpv.s?.lg && pm.at?.[id] === 'L')) && !!pm.kit?.includes(id); // les armes du dos ne passent pas devant l'œil
+  if (enSol()) cacheArmes(pm, P.w, P.nu);
+  else if (pm.nuVu) montreArmes(pm);
   (ruban ||= trainee(scene))(pm.gun[0], !!P.lame && P.lamU >= 0.14 && P.lamU < 0.62, pd, pm.lameN || 0);
   vidange(pm, P.v);
   pSph = hitSpheres(pm);
@@ -5917,7 +5951,9 @@ export function tick(dt) {
   zoneArmes();
   proieVue(dt);
   if (hit.has('KeyG') && !NET.frozen && peutLancer()) (hit.delete('KeyG'), lancerArme());
+  if (hit.has('KeyG') && !NET.frozen && peutSacrifier()) (hit.delete('KeyG'), sacrifier());
   balle();
+  armesSol(dt);
   vagues(dt);
   if (REEL) {
     // film de fin de match : la partie s'arrête derrière, le reste de la page suit le film
@@ -5970,6 +6006,7 @@ export function tick(dt) {
     for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (ray(o, { x, y: 0, z }, 9).t < 8.9) n++; // prettier-ignore
     A.room(top ? 0.4 + 0.15 * n : n > 3 ? 0.25 : 0);
   }
+  chanceTick(dt);
   if (P.st === 'dead') {
     P.t += dt;
     if (P.killY != null && P.t > 0.12 && P.t < 1.3) {
@@ -5981,7 +6018,9 @@ export function tick(dt) {
       if (NET.mayRespawn(P.t)) netSpawn();
     } else if (P.t > 2.4 && !NET.enDuel && !enVague(VG.COMBAT)) respawn();
   } else {
+    retourArriere(dt);
     player(dt, pd);
+    emporte(pd);
     bordRing();
     unstick(dt);
     if (panes.length) crashGlass(P, P.h, true);
@@ -5994,7 +6033,7 @@ export function tick(dt) {
       }
     }
     P.cd -= dt;
-    if (w.single && P.cd <= 0) P.ammo[P.w] = 1;
+    if (w.single && P.cd <= 0 && !enSol()) P.ammo[P.w] = 1;
     if (P.chT && P.cd <= 0) {
       P.chT = 0;
       rdyT = 0.16;
@@ -6036,7 +6075,7 @@ export function tick(dt) {
     if (visit) {
       if (P.p.y < -5) visitSpot();
     } else if (map) {
-      if (P.p.y < -5) tp(VQ.map ? departV() : NET.spawnAt());
+      if (P.p.y < (map.vide ?? -5)) tombe();
     } else if (P.p.y < -5) tp(ACCUEIL);
   }
   track(P.st === 'dead' ? 'move' : stName(), dt);
@@ -6096,13 +6135,15 @@ export function tick(dt) {
   for (const b of bots)
     if (b.alive && b.s) {
       poseMan(b.m, b.s, b.pdt);
+      if (enSol() && b.net && !b.npc) cacheArmes(b.m, b.wi, b.nu);
+      else if (b.m.nuVu) montreArmes(b.m);
       lod(b.m, (Math.hypot(b.p.x - cam.position.x, b.p.z - cam.position.z) * cam.fov) / 70); // la lunette rapproche
       tracePas(b.m, Math.hypot(b.v.x, b.v.z));
       moveSnd(b);
       vidange(b.m, b.v);
       if (b.s.lame || b.ruban) (b.ruban ||= trainee(scene))(b.m.gun[0], !!b.s.lame && b.s.lame.u >= 0.14 && b.s.lame.u < 0.62, b.pdt, b.m.lameN);
       b.sph = hitSpheres(b.m);
-      b.m.A.emissive.set(b.flash > 0 ? '#fff' : b.prot ? (Math.sin(now * 14) > 0 ? '#3fd6c8' : '#0d4a45') : b.son || b.sonT > 0 ? '#a87a10' : b.caught ? '#8a2408' : b.bt > 0 ? '#5a2aa8' : '#000'); // prettier-ignore
+      b.m.A.emissive.set(b.flash > 0 ? '#fff' : b.dc ? (Math.sin(now * 20) > 0 ? '#ff7a1a' : '#5a2000') : b.prot ? (Math.sin(now * 14) > 0 ? '#3fd6c8' : '#0d4a45') : b.son || b.sonT > 0 ? '#a87a10' : b.caught ? '#8a2408' : b.bt > 0 ? '#5a2aa8' : '#000'); // prettier-ignore
       b.m.A.emissiveIntensity = b.flash > 0 ? 0.8 : 0.55;
     } else b.m.A.emissive.set('#000');
   // traînée d'un certain skin, à la place des rubans de vitesse
@@ -6204,7 +6245,7 @@ function gauge(dt, w) {
   if (e.className !== k) e.className = k;
   if (!k) return;
   e.style.setProperty('--u', u);
-  put('#rl b', k === 'rch' ? fr(P.rel * w.reload) : k === 'vide' ? (uneBalle() ? X.key('KeyX') + ' · crosse' : X.key('KeyR') + ' · recharger') : '');
+  put('#rl b', k === 'rch' ? fr(P.rel * w.reload) : k === 'vide' ? (uneBalle() || P.nu ? X.key('KeyX') + ' · ' + (P.nu ? 'frapper' : 'crosse') : enSol() ? X.key('KeyG') + ' · lancer' : X.key('KeyR') + ' · recharger') : '');
 }
 function hud(dt) {
   const w = wpn(),
@@ -6213,7 +6254,7 @@ function hud(dt) {
   $('#scope').hidden = !scoped;
   $('#scope').classList.toggle('acog', acog(pm));
   HUD.vit({ hp: P.hp, adr: P.adr, on: C.btOn, flow: P.flow > 0.02 ? P.flow : 0, dt });
-  HUD.arm({ sans: P.sans, kit: P.impose && !P.impose.pist ? [null] : P.kit, w: P.w, ammo: P.ammo, rel: P.rel, dt, dash: P.lame ? P.daC / LAME.charge : null, lame: P.avecL ? 'lame' + (pm.lameN || 0) : '', on: up });
+  HUD.arm({ sans: P.sans, kit: enSol() ? [P.nu ? null : P.w] : P.impose && !P.impose.pist ? [null] : P.kit, w: P.w, ammo: P.ammo, rel: P.rel, dt, dash: P.lame ? P.daC / LAME.charge : null, lame: P.avecL ? 'lame' + (pm.lameN || 0) : '', on: up && !P.nu });
   HUD.ret({
     on: up,
     btU: P.caught && peutContrer() ? 1 - P.caT / CONTRE.fenetre : P.bt / (P.btD || 1),
@@ -6441,6 +6482,7 @@ export function render(dt) {
   dessineZone();
   dessineProie();
   dessineGrappin(dt);
+  dessineChance();
   dessineRebond();
   if (!film) hud(dt);
   if (SCENE && !film && !$('#menu').hidden) {
@@ -6651,6 +6693,7 @@ function netSpawn(at = NET.spawnAt()) {
   P.hurtT = 9;
   P.combat = 0;
   P.ammo = pleins();
+  if (enSol()) P.ammo.fill(0);
   P.wait = [];
   P.chT = 0;
   pose(0);
@@ -6731,7 +6774,7 @@ const SIG = new Map();
 let sigAt = -9;
 /* ---------- prototype : le grappin (grappin.js) ---------- */
 const CABLES = ESSAIS.grappin ? GR.createCables(scene) : null,
-  sansGrappin = () => porteMal() || run.on || (NET.live && NET.frozen); // ni avec la mallette, ni pendant le parcours chronométré
+  sansGrappin = () => porteMal() || enEject() || run.on || (NET.live && NET.frozen); // ni avec la mallette, ni pendant le parcours chronométré
 const buste = () => ({ x: P.p.x, y: P.p.y + P.h * 0.65, z: P.p.z });
 function lacheGrappin() {
   if (!P.gr) return;
@@ -6750,7 +6793,7 @@ function grappin(w, pd) {
       return false;
     }
     if (P.sonT > 0 || !['move', 'wallrun', 'slide'].includes(P.st)) return false;
-    if (sansGrappin()) feed(run.on ? 'Pas de grappin pendant le chrono' : 'Mallette en main : pas de grappin');
+    if (sansGrappin()) feed(enEject() ? 'Pas de grappin sur les Plateaux' : run.on ? 'Pas de grappin pendant le chrono' : 'Mallette en main : pas de grappin');
     else if (P.grCd > 0) feed('Grappin prêt dans ' + Math.ceil(P.grCd) + ' s');
     else {
       const a = GR.vise(buste(), aimPoint().pt);
@@ -6847,6 +6890,220 @@ function dessineRebond() {
   const q = trace(e, v, REB.reste * wpn().speed, P);
   APERCU.montre(e, e.clone().addScaledVector(v, q.t), !!(q.who || q.tgt));
 }
+/* ---------- prototype : la dernière chance (derniere-chance.js) ---------- */
+let chanceE = null;
+const cleDe = (by) => by?.id ?? by?.bot?.id;
+function peutSurvivre(by) {
+  const id = cleDe(by);
+  if (!ESSAIS.chance || NPC || !by || id == null || id === monId() || P.adr < CHANCE.adr || run.on || NET.enDuel) return false;
+  if (!NET.on) return !!by.npc;
+  if (NET.srv) return false;
+  return by.npc ? !NET.live : NET.fight() && !['balle', 'cont', 'eject'].includes(NET.live ? NET.M.mode : '');
+}
+function derniereChance(by, dir, part) {
+  P.hp = 1;
+  P.dc = { id: cleDe(by), t: CHANCE.duree, by, dir, part, nom: by.name || 'ton adversaire', n: NET.on ? NET.M.n : 0 };
+  P.rel = 0;
+  P.gr && lacheGrappin();
+  if (P.ammo[P.w] <= 0 && !P.lame && !P.nu) P.ammo[P.w] = 1; // une balle au moins : ce n'est pas un piège
+  if (C.btOn) goSlow(CHANCE.duree, 0);
+  S.bt();
+  shake = Math.max(shake, 0.5);
+  hurtA = 1;
+  const k = by.bot || by;
+  if (k.p) toast('Dernière chance', 'Élimine ' + P.dc.nom + ' pour survivre');
+  toastT = CHANCE.duree;
+}
+// b vient de tomber sous mes coups
+function sauve(b) {
+  if (!P.dc || b.id !== P.dc.id) return;
+  P.dc = null;
+  P.hp = CHANCE.vie;
+  P.adr = P.bt = 0;
+  P.hurtT = 0;
+  P.inv = Math.max(P.inv, 0.8);
+  S.pare();
+  toast('Survécu', 'Plus d’adrénaline');
+}
+function chanceTick(dt) {
+  const q = P.dc;
+  if (!q) return;
+  if (P.st === 'dead') return void (P.dc = null);
+  if (NET.on && NET.live && (NET.M.ph !== 'play' || NET.M.n !== q.n)) {
+    // la manche s'est finie entre-temps : il s'en sort
+    P.dc = null;
+    P.hp = CHANCE.vie;
+    return;
+  }
+  if ((q.t -= dt) <= 0) meurs(q.by, q.dir, q.part);
+}
+function dessineChance() {
+  const q = P.st !== 'dead' && !REEL?.on ? P.dc : null;
+  if (!chanceE) {
+    if (!q) return;
+    chanceE = document.createElement('i');
+    chanceE.id = 'chance';
+    chanceE.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2;box-shadow:inset 0 0 140px 30px #ff5a1fb0';
+    const b = document.createElement('b');
+    b.style.cssText = 'position:absolute;left:50%;top:calc(50% + 64px);width:180px;height:6px;margin-left:-90px;border-radius:3px;background:#ff9a3c;transform-origin:left';
+    chanceE.append(b);
+    document.body.append(chanceE);
+  }
+  chanceE.hidden = !q;
+  chanceE.style.display = q ? 'block' : 'none';
+  if (q) chanceE.firstChild.style.transform = 'scaleX(' + cl(q.t / CHANCE.duree, 0, 1).toFixed(3) + ')';
+}
+/* ---------- prototype : le retour arrière (retour.js) ---------- */
+function retourArriere(dt) {
+  if (!ESSAIS.retour || NPC) return;
+  P.reCd = Math.max(0, (P.reCd || 0) - dt);
+  if (NET.on && NET.frozen) return CHEMIN.vide();
+  CHEMIN.pas(dt, P.p);
+  if (!hit.has('KeyH')) return;
+  hit.delete('KeyH');
+  if (P.sonT > 0 || (NET.on && (NET.srv || NET.M.ph === 'over'))) return;
+  if (run.on) return feed('Pas de retour arrière pendant le chrono');
+  if (porteMal()) return feed('Mallette en main : pas de retour arrière');
+  if (NET.enDuel) return feed('Pas de retour arrière dans le ring');
+  if (P.reCd > 0) return feed('Retour arrière prêt dans ' + Math.ceil(P.reCd) + ' s');
+  if (P.adr < RETOUR.cout) return feed('Il faut ' + RETOUR.cout + ' d’adrénaline pour revenir en arrière');
+  const q = CHEMIN.but();
+  if (!q || !free(q.x, q.y + 0.02, q.z, 1.0)) return feed('Rien où revenir');
+  const ligne = CHEMIN.trace().filter((_, i) => i % 5 === 0).map((o) => V(o.x, o.y + 0.9, o.z)), // prettier-ignore
+    a = V(P.p.x, P.p.y + 0.9, P.p.z),
+    bt = P.bt;
+  P.adr -= RETOUR.cout;
+  P.reCd = RETOUR.repos;
+  Fx.burst(a, 16, '#7fe9ff', 4, { s: 0.022 });
+  tp([q.x, q.y, q.z]);
+  P.bt = bt;
+  P.ej = null;
+  if (!free(P.p.x, P.p.y, P.p.z, 1.8)) ((P.h = 1), (P.crouch = true));
+  CHEMIN.vide();
+  for (let i = 0; i < ligne.length; i++) Fx.beam(ligne[i], ligne[i + 1] || a, '#7fe9ff', 0.02, { l: 0.5, al: 0.7 });
+  Fx.burst(V(q.x, q.y + 0.9, q.z), 16, '#7fe9ff', 4, { s: 0.022 });
+  S.woosh();
+  punch = -4;
+}
+/* ---------- prototype : sacrifier son arme (sacrifice.js) ---------- */
+const peutSacrifier = () =>
+  !!ESSAIS.sacrifice && playing && !enSol() && (!NET.on || (NET.M.ph === 'play' && !NET.srv)) && !run.on && !NET.enDuel && P.w > 0 && !P.lame && P.ammo[P.w] > 0 && P.rel <= 0 && P.cd <= 0 && P.melT >= 1 && !(P.sonT > 0) && !['mantle', 'over', 'wallclimb', 'hang', 'dead', 'lroll'].includes(P.st); // prettier-ignore
+function sacrifier() {
+  const e = elanDe(P.w, yaw, pitch);
+  P.ammo[P.w] = 0; // ramassée, elle est vide
+  const w = P.w;
+  lancerArme();
+  const o = LANCES.L.get('moi:' + w);
+  if (o) o.sacr = true;
+  lacheGrappin();
+  if (P.st !== 'move') go('move');
+  P.g = false;
+  P.coy = 0;
+  P.crouch = P.inCov = false;
+  P.v.y = Math.max(P.v.y, e.y);
+  P.ej = { x: (P.ej?.x || 0) + e.x, z: (P.ej?.z || 0) + e.z };
+  P.style = 0.8;
+  P.styleN = 'arme sacrifiée';
+  fig('arme sacrifiée', 0.3);
+  punch = -5;
+  Fx.dust(P.p, 10, 1.6);
+}
+// la poussée en cours (ruée, tirs de l'Éjection) s'ajoute au déplacement normal
+function emporte(pd) {
+  if (!P.ej) return;
+  if (P.st === 'dead' || ['hang', 'mantle', 'over', 'barre', 'corner'].includes(P.st)) return void (P.ej = null);
+  const o = { p: P.p, h: P.h, g: P.g, v: { x: P.ej.x, y: 0, z: P.ej.z }, skip: P.skip };
+  if (P.g) move(o, pd), (P.g = o.g);
+  else {
+    // en l'air, elle ne porte que vers le côté : la chute reste celle du mouvement normal
+    const y = P.p.y;
+    move(o, pd);
+    if (o.g && P.v.y > 0) P.p.y = Math.max(y, P.p.y);
+  }
+  if (Math.abs(o.v.x) < 0.01) P.ej.x = 0; // un mur l'arrête
+  if (Math.abs(o.v.z) < 0.01) P.ej.z = 0;
+  if (!eteint(P.ej, pd, P.g)) P.ej = null;
+}
+/* ---------- prototype : le mode « Éjection » (ejection.js) ---------- */
+function bouscule(d, dir, r, w) {
+  if (NET.M.ph !== 'play') return;
+  P.ej = pousseEj(P.ej, d, dir);
+  P.pous = { by: r, t: now };
+  if (w === LANCE) assomme(P);
+  if (P.st === 'hang') drop(0.7);
+  if (d >= EJ.leve && !['dive', 'mantle', 'over'].includes(P.st)) {
+    if (P.st !== 'move') go('move');
+    P.v.y = Math.max(P.v.y, EJ.saut);
+    P.g = false;
+    P.coy = 0;
+    P.crouch = false;
+  }
+  flinch(pm, dir, 0.8, 'body');
+  HUD.hit(Math.atan2(-dir.x, -dir.z) + Math.PI, d);
+  S.hurt();
+  shake = Math.max(shake, 0.25);
+}
+// passé sous le terrain
+function tombe() {
+  if (!enEject() || NET.M.ph !== 'play') return tp(VQ.map ? departV() : NET.spawnAt());
+  const q = P.pous && now - P.pous.t < EJ.credit ? P.pous.by : null;
+  S.woosh();
+  meurs(q, { x: 0, y: 0, z: 0 }, 'body');
+}
+/* ---------- prototype : le mode « Armes au sol » (armes-sol.js) ---------- */
+function mainsVides() {
+  P.impose = { n: 'Mains vides', long: 0, pist: true, lame: false };
+  P.kit = [0];
+  P.sans = [];
+  P.nu = true;
+  P.w = 0;
+  P.avecL = P.lame = pm.lame = false;
+  P.rel = P.chT = P.hgW = 0;
+  P.ammo[0] = 0;
+  metLame();
+  pm.fins = finsJeu();
+  setKit(pm, [0], 1);
+  setGun(pm, WEAPONS[0]);
+}
+function prendSol(w, am) {
+  P.impose = { n: 'Armes au sol', long: w, pist: !w, lame: false };
+  P.nu = false;
+  P.kit = w ? [0, w] : [0];
+  P.lw = w || 1;
+  P.w = w;
+  P.ammo[w] = am;
+  P.cd = wpn().draw;
+  P.rel = P.chT = 0;
+  setKit(pm, P.kit, P.lw);
+  setGun(pm, WEAPONS[w]);
+  S.draw(legDe(pm, w));
+  feed(wpn().name + (am ? '' : ', vide'));
+}
+function armesSol(dt) {
+  if (!enSol() || !map) {
+    if (AU_SOL.L.length) AU_SOL.vide();
+    return;
+  }
+  AU_SOL.pose(NET.M.map + ':' + NET.M.f + ':' + NET.M.n, () => placesSol(map, NET.M.n));
+  AU_SOL.pas(dt, now);
+  if (P.st === 'dead' || !P.nu || NET.M.ph !== 'play') return;
+  const i = AU_SOL.pres(P.p);
+  if (i < 0) return;
+  const { w } = AU_SOL.L[i];
+  AU_SOL.prend(i);
+  NET.prendArme(i);
+  prendSol(w, wpnA(w).single ? SOL.coups : wpnA(w).mag);
+}
+// mains vides, ou une seule arme portée : les autres modèles ne se voient pas
+function cacheArmes(m, w, nu) {
+  if (!m.guns) return;
+  for (const id in m.guns) if (id === WEAPONS[0].id || id === m.wid) m.guns[id][0].visible = !nu && id === WEAPONS[w].id;
+  m.nuVu = true;
+}
+function montreArmes(m) {
+  m.nuVu = false;
+  for (const id in m.guns) m.guns[id][0].visible = id === m.wid || !!m.kit?.includes(id);
+}
 /* ---------- prototype : le mode « Une balle » (balle.js) ---------- */
 const BALLE = createBalle(),
   uneBalle = () => !!ESSAIS.balle && !!NET?.on && NET.live && NET.M.mode === 'balle';
@@ -6857,7 +7114,7 @@ function balle() {
 }
 function signaler() {
   if (!NET.on || NET.srv || now - sigAt < 0.6) return;
-  if (NET.live && NET.solo() && (NET.M.mode !== 'proie' || NET.M.pr === NET.moi)) return toast('Chacun pour soi', 'Pas d’équipe à prévenir');
+  if (NET.live && NET.solo() && !(NET.M.mode === 'cont' || (NET.M.mode === 'proie' && NET.M.pr !== NET.moi))) return toast('Chacun pour soi', 'Pas d’équipe à prévenir');
   const { d, pt, h } = aimPoint(),
     c = cam.position;
   let b = h.who || null;
@@ -6975,14 +7232,15 @@ function dessineZone() {
 }
 // la Proie : annonce de chaque changement, et repère pour ceux qui la chassent
 function proieVue(dt) {
-  const M = NET.on && NET.live && NET.M.mode === 'proie' && NET.M.ph === 'play' ? NET.M : null,
-    h = M?.pr || '';
+  const h = NET.cible();
   if (h !== proieH) {
     proieH = h;
     proieO = {};
-    if (h && h !== NET.moi) (toast('La Proie : ' + NET.nom(h), 'Élimine-la pour prendre sa place'), S.signal(true));
+    const m = NET.M?.mode;
+    if (h && m === 'cont') (toast(h === NET.moi ? 'Dernier survivant' : 'Dernier survivant : ' + NET.nom(h), h === NET.moi ? 'Ils voient où tu es par moments' : ''), S.signal(true));
+    else if (h && h !== NET.moi && m === 'proie') (toast('La Proie : ' + NET.nom(h), 'Élimine-la pour prendre sa place'), S.signal(true));
   }
-  const b = h && h !== NET.moi ? bots.find((q) => q.id === h) : null,
+  const b = h && h !== NET.moi && !(NET.M.mode !== 'proie' && NET.ami(h)) ? bots.find((q) => q.id === h) : null,
     p = h === NET.moi ? (P.st !== 'dead' ? P.p : null) : b?.alive && b.s ? b.p : null;
   if (!p) return void (proieO = {});
   const fixe = proieO.fixe;
@@ -6996,6 +7254,7 @@ function dessineProie() {
     return;
   }
   proieE ||= marque('foe', 'La Proie');
+  proieE.children[1].textContent = NET.M.mode === 'proie' ? 'La Proie' : NET.M.mode === 'cont' ? 'Survivant' : 'La cible';
   proieE.hidden = false;
   repere(proieE, V(p.x, p.y + 2.2, p.z), 1);
 }
@@ -7358,8 +7617,9 @@ const NET = createNet({
   // hp : vie qu'il me reste d'après le serveur, qui a le dernier mot
   damaged(d, part, r, dir, hp, w) {
     if (hp != null) P.inv = 0;
-    if (P.st === 'dead' || P.inv > 0) return;
+    if (P.st === 'dead' || P.inv > 0 || P.dc) return;
     if (w === MELEE && pare(r?.bot)) return;
+    if (enEject()) return bouscule(d, dir, r, w);
     if (w === LANCE) {
       assomme(P);
       toast('Sonné', (r?.name || 'Un joueur') + ' t’a lancé son arme');
@@ -7375,7 +7635,7 @@ const NET = createNet({
   parade,
   // un autre joueur lance son arme
   lancee(b, w, o, v) {
-    if (!b?.alive || !(w > 0)) return;
+    if (!b?.alive || !(w >= 0)) return;
     LANCES.lance(b.id, w, o, v, b.m.fins?.[w] || 0, modEff(b.m.fins, w), b.yaw);
     heard(b.p, S.woosh, 1.2);
   },
@@ -7388,6 +7648,30 @@ const NET = createNet({
     b.libre = id;
     if (id === NET.moi) num(e, 'Libéré', 'crit');
   },
+  // un adversaire touché à mort a encore un instant pour se venger
+  chance(b) {
+    const e = b.m.b.chest.position.clone();
+    Fx.burst(e, 14, '#ff9a3c', 4, { s: 0.022 });
+    num(e, 'Dernière chance', 'crit');
+    heard(b.p, S.bt, 1);
+  },
+  // v : je suis contaminé ; match : le mode est toujours en cours
+  contamine(v, match) {
+    const base = { ...DEF, ...(map ? NETDEF : null) };
+    for (const k of ['run', 'sprint']) C[k] = base[k] * (v ? CONT.vite : 1);
+    C.jump = base.jump * (v ? CONT.saut : 1);
+    if (!match) return;
+    if (P.st !== 'dead' && !!P.impose !== !!v) (takeKit(true), (P.ammo = pleins()));
+    v ? S.gate() : S.pop();
+    toast(v ? 'Tu es contaminé' : 'Tu es survivant', v ? 'Lame seule, un coup suffit. Contamine les autres' : 'Évite les lames, tiens jusqu’à la fin de la vague');
+  },
+  // Manches en chaîne : c'est moi qu'on vient chercher
+  cible() {
+    P.adr = 100;
+    S.signal(true);
+    toast('Tu es la cible', 'Si tu tombes, ton équipe perd la manche');
+  },
+  armePrise: (i) => AU_SOL.prend(i),
   // je deviens la Proie, ou je ne le suis plus
   proie(v) {
     const base = { ...DEF, ...(map ? NETDEF : null) };
@@ -7424,6 +7708,7 @@ const NET = createNet({
     if (P.lame) P.daC = 0; // une élimination rend le dash
     if (uneBalle() && P.st !== 'dead') BALLE.gagne(P);
     reward(b?.name || 'Adversaire', head, b?.style, NET.live); // un duel au hub ne compte pas comme un match
+    if (b) sauve(b);
   },
 });
 /* ---------- film de fin de match ---------- */
@@ -7510,7 +7795,7 @@ const filmIn = (clips = NET.clips, apercu) => {
       btPopK = 0.8;
       S.kill(legDe(pm, P.w), STASH.combo().n + 1);
     },
-    place: () => MAPS[NET.M.map].n,
+    place: () => NET.lieu(),
     hint(suite) {
       if (REEL.apercu) return say('{Space} revenir au menu');
       const q = NET.hud();
@@ -7973,6 +8258,10 @@ if (TEST)
       essais: {
         cables: () => CABLES?.n() || 0,
         apercu: () => APERCU?.vu,
+        sol: () => AU_SOL.L.map(({ p, w, t }) => ({ p, w, t })),
+        chemin: () => CHEMIN.but(),
+        abat: (b) => blesse(b, 999, 'body', { x: 1, y: 0, z: 0 }, monId(), 'fusil'),
+        hurt,
         touche: (b, part) => hitNet(b, { d: fwd(yaw), wp: wpn(), wid: 'pistolet', dmg: 42, gone: 5 }, part, V(b.p.x, b.p.y + 0.5, b.p.z)),
       },
       fpv,

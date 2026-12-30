@@ -26,6 +26,10 @@ import { suivante } from './proie.js';
 import * as TP from './temps.js';
 import { ESSAIS } from './essais.js';
 import { MODE as BALLE } from './balle.js';
+import * as CO from './contagion.js';
+import * as SU from './suite.js';
+import * as SOL from './armes-sol.js';
+import * as EJ from './ejection.js';
 export const MODES = {
   elim: { n: 'Élimination', d: 'Une vie par manche, premier à 5', target: 5, time: 100 },
   // solo : pas d'équipe, chacun a son propre numéro de camp (0 à 9)
@@ -53,6 +57,10 @@ export const MODES = {
     back: 1,
     solo: 1,
   },
+  ...(ESSAIS.contagion ? { cont: CO.MODE } : {}),
+  ...(ESSAIS.suite ? { suite: SU.MODE } : {}),
+  ...(ESSAIS.sol ? { sol: SOL.MODE } : {}),
+  ...(ESSAIS.ejection ? { eject: EJ.MODE } : {}),
   style: {
     n: 'Voltige',
     d: 'Un point par élimination, deux en pleine figure, trois si c’est dans la tête. Premier à 40',
@@ -272,6 +280,9 @@ export function createNet(g) {
     jeton = '',
     memo = 0, // dernière note du groupe en cours, pour y revenir
     reprise = null;
+  let bilanM = null, // Manches en chaîne : comment la dernière s'est finie,
+    teteM = false, // si la dernière élimination était en tête,
+    faits = new Map(); // et les éliminations de chacun dans la manche
   let sac = []; // tirages qui ne sont pas encore sortis
   const partis = new Map(); // ceux qui viennent de disparaître : de quoi garder leur place
   /* Retard d'affichage : on montre chaque joueur un peu dans le passé, juste assez pour avoir toujours ses deux derniers états.
@@ -305,6 +316,8 @@ export function createNet(g) {
     ar: -1, // Armes imposées : le tirage de la manche,
     zo: null, // et sa zone
     pr: '', // qui est la Proie
+    co: null, // Contagion : la vague et les contaminés
+    rg: null, // Manches en chaîne : la règle de la manche
     du: null, // le ring du hub
     va: null, // les vagues
     att: 0, // match en pause : secondes d'attente qui restent
@@ -527,9 +540,23 @@ export function createNet(g) {
   // le mode dont les camps sont en place : celui du match, sinon celui qui se prépare
   N.solo = () => !!MODES[['hub', 'tour'].includes(N.M?.ph) ? N.M.cfg.mode : N.M?.mode]?.solo;
   /* Dans le même camp que moi ? À la Proie, tous les chasseurs sont ensemble, contre une seule personne. */
-  N.ami = (id) => (N.M.mode === 'proie' && N.live ? id !== N.M.pr && me !== N.M.pr : N.M.tm[id] === N.team);
-  // au ring, celles que le groupe a votées
-  N.armes = () => (N.on && (N.live ? N.M.mode === 'arm' && AR.TIRAGES[N.M.ar] : N.enDuel && AR.TIRAGES[N.M.du?.ar])) || null;
+  N.ami = (id) => (N.M.mode === 'proie' && N.live ? id !== N.M.pr && me !== N.M.pr : N.M.mode === 'cont' && N.live ? CO.pris(N.M.co, id) === CO.pris(N.M.co, me) : N.M.tm[id] === N.team);
+  N.est = (mode) => N.on && N.live && N.M.mode === mode;
+  N.pris = (id) => N.est('cont') && CO.pris(N.M.co, id);
+  // l'équipe des gagnants, quand la manche les met au pistolet
+  const auPistolet = () => N.est('suite') && N.M.rg?.k === SU.PISTOLET && N.M.rg.t === N.team;
+  /* Quelqu'un à montrer par moments à ses adversaires : la Proie, la cible des manches en chaîne, le dernier survivant. */
+  N.cible = () => {
+    const M = N.M;
+    if (!N.on || !N.live || M.ph !== 'play') return '';
+    if (M.mode === 'proie') return M.pr || '';
+    if (M.mode === 'suite') return M.rg?.k === SU.CIBLE ? M.rg.q : '';
+    return M.mode === 'cont' && M.co ? CO.dernier(M.co, M.pl.filter((id) => id === me || recs.has(id))) : '';
+  };
+  // les Plateaux ne servent qu'à l'Éjection
+  const enEject = () => (['hub', 'tour'].includes(N.M.ph) ? N.M.cfg.mode : N.M.mode) === 'eject';
+  N.lieu = () => (enEject() ? EJ.carte().n : MAPS[N.M.map].n);
+  N.armes = () => (N.on && N.live && ((N.M.mode === 'arm' && AR.TIRAGES[N.M.ar]) || (N.pris(me) && CO.KIT) || (auPistolet() && AR.TIRAGES[0]))) || (N.on && !N.live && N.enDuel && AR.TIRAGES[N.M.du?.ar]) || null; // au ring, celles que le groupe a votées
   N.manches = () => manches(N.M.mode);
   const kills = (id) => N.M.st[id]?.[0] || 0,
     present = () => N.players().filter((p) => !p.out),
@@ -582,7 +609,7 @@ export function createNet(g) {
     return [
       MODES[c.mode].n,
       c.vu === 'libre' ? 'vue au choix' : 'vue ' + VUES[c.vu],
-      MAPS[c.map < 0 ? N.M.rot : c.map].n,
+      c.mode === 'eject' ? EJ.carte().n : MAPS[c.map < 0 ? N.M.rot : c.map].n,
       MODES[c.mode].solo ? '' : ((f) => f + ' contre ' + f)(c.f || autoF()),
       c.bt ? '' : 'sans ralenti',
     ]
@@ -660,7 +687,9 @@ export function createNet(g) {
       (q.wd > 0.5 ? 65536 : 0) |
       (!dead && P.sonT > 0 ? 131072 : 0) |
       (P.sans?.includes(P.kit[1]) ? 262144 : 0) |
-      (P.sans?.includes(P.kit[2]) ? 524288 : 0);
+      (P.sans?.includes(P.kit[2]) ? 524288 : 0) |
+      (P.nu ? 1048576 : 0) |
+      (P.dc ? 2097152 : 0);
     return [
       Math.round(performance.now()),
       r3(P.p.x),
@@ -744,6 +773,8 @@ export function createNet(g) {
       spin: !!(f & 32768),
       wd: f & 65536 ? 1 : 0,
       son: !!(f & 131072), // sonné par une parade
+      nu: !!(f & 1048576), // mains vides
+      dc: !!(f & 2097152), // dans sa dernière chance
       sans: (f >> 18) & 3, // armes longues lancées : 1 la première, 2 la seconde
       hp: num(a[11], 0, 100),
       w: WEAPONS[a[12]] ? a[12] : 0,
@@ -958,6 +989,7 @@ export function createNet(g) {
   // j'ai paré le coup de ce joueur ou de ce bot : lui seul, ou celui qui fait jouer le bot, le sonne ; les autres voient l'éclat
   N.pare = (id) => N.on && push(ev, 10, ['q', id]);
   N.lancer = (w, o, d) => N.on && !N.srv && push(ev, 10, ['o', w, r3(o.x), r3(o.y), r3(o.z), r3(d.x), r3(d.y), r3(d.z)]);
+  N.prendArme = (i) => N.on && push(ev, 10, ['w', i, N.M.n]); // j'ai ramassé cette arme-là, cette manche-ci
   N.libre = (id) => N.on && !N.srv && push(ev, 10, ['l', id]); // je me suis libéré du ralenti de ce joueur
   N.died = (by, part) => {
     if (!N.live && !N.adv && !(N.vague && N.M.va?.ph === VG.COMBAT)) return;
@@ -1047,9 +1079,14 @@ export function createNet(g) {
       (M.st[victim] ||= [0, 0])[1]++;
       const proie = M.mode === 'proie',
         juste = !proie || by === M.pr || victim === M.pr; // un coup parti juste avant un changement de Proie ne rapporte rien
+      if (M.mode === 'suite') {
+        teteM = head;
+        if (by && by !== victim) faits.set(by, (faits.get(by) || 0) + 1);
+      }
+      const pts = M.mode === 'cont' && M.co ? CO.mort(M.co, victim, by) : 1;
       if (proie && victim === M.pr) M.pr = suivante(by, victim, ids(performance.now(), HOLD).filter((id) => M.pl.includes(id)));
-      if (by && by !== victim && juste && M.tm[by] !== M.tm[victim]) {
-        (M.st[by] ||= [0, 0])[0]++;
+      if (by && by !== victim && juste && pts && M.tm[by] !== M.tm[victim]) {
+        (M.st[by] ||= [0, 0])[0] += pts;
         if (M.mode === 'tdm') M.sc[M.tm[by]]++;
         if (M.mode === 'style') M.sc[M.tm[by]] += figure(by) ? (head ? 3 : 2) : 1;
       }
@@ -1095,8 +1132,10 @@ export function createNet(g) {
       att: num(m.att, 0, ATTENTE),
       mal: m.mode === 'mal' ? decodeMal(m.mal) : null,
       ar: m.mode === 'arm' && AR.TIRAGES[m.ar] ? m.ar : -1,
-      zo: m.mode === 'arm' ? AR.decode(m.zo) : null,
+      zo: m.mode === 'arm' || m.mode === 'suite' ? AR.decode(m.zo) : null,
       pr: m.mode === 'proie' && typeof m.pr === 'string' ? m.pr.slice(0, 80) : '',
+      co: m.mode === 'cont' ? CO.decode(m.co) : null,
+      rg: m.mode === 'suite' ? SU.decode(m.rg) : null,
       du: m.ph === 'hub' ? RG.decode(m.du) : null,
       va: m.ph === 'hub' ? VG.decode(m.va) : null,
       best:
@@ -1187,8 +1226,9 @@ export function createNet(g) {
           else if (a[1] === 'q' && typeof a[2] === 'string')
             g.paree(r.bot, a[2], a[2] === me ? N.fight() && (N.adv ? p.peer === N.adv : !N.ami(p.peer)) : BT.moi && a[2].startsWith('B:'));
           else if (a[1] === 'o') {
-            if (!ailleurs(p.peer) && LONGS.includes(a[2])) g.lancee(r.bot, a[2], ...lu(a.slice(3)));
+            if (!ailleurs(p.peer) && (LONGS.includes(a[2]) || (a[2] === 0 && N.est('sol')))) g.lancee(r.bot, a[2], ...lu(a.slice(3)));
           } else if (a[1] === 'l') typeof a[2] === 'string' && g.liberee(r.bot, a[2]);
+          else if (a[1] === 'w') a[3] === N.M.n && g.armePrise(Math.floor(num(a[2], 0, 40)));
           else if (a[1] === 'i') r.bot && (r.bot.insT = 0); // il inspecte son arme
           else if (a[1] === 'g') r.bot && (r.bot.gr = a.slice(2, 5).every(Number.isFinite) && a.length > 4 ? { p: { x: num(a[2], -90, 90), y: num(a[3], -20, 60), z: num(a[4], -90, 90) }, t: 0 } : null);
           else if (a[1] === 'p') {
@@ -1268,6 +1308,9 @@ export function createNet(g) {
     b.prot = !film && q.prot && N.live;
     b.scoped = q.scoped;
     b.son = q.son;
+    b.nu = q.nu;
+    if (q.dc && !b.dc && !film) g.chance?.(b);
+    b.dc = q.dc;
     if (q.mel && !b.mel) g.swung(b);
     b.mel = q.mel;
     // équipement annoncé : deux armes longues différentes, sinon l'équipement de base ; avec une arme de mêlée, une seule
@@ -1517,16 +1560,48 @@ export function createNet(g) {
   // le reste du haut de l'écran, pour les deux modes qui suivent
   N.zoneDit = () => {
     const z = N.M.zo;
-    if (!z || N.M.ph !== 'play') return N.armes() ? N.armes().n.toLowerCase() + ' · ' : '';
+    if (!z || N.M.ph !== 'play') return N.est('arm') && N.armes() ? N.armes().n.toLowerCase() + ' · ' : '';
     if (N.zoneDans() > 0) return 'zone dans ' + Math.ceil(N.zoneDans()) + ' s · ';
     const [a, b] = [z.t[N.team], z.t[1 - N.team]].map((v) => Math.ceil(AR.ZN.tenir - v));
     return (z.a === 2 ? 'zone disputée' : z.a === N.team ? 'zone à toi dans ' + a + ' s' : z.a >= 0 ? 'zone perdue dans ' + b + ' s' : 'zone ouverte') + ' · ';
   };
-  N.zoneDans = () => AR.ZN.attend - (MODES.arm.time + (N.M.f > 2 ? 30 : 0) - N.M.left);
+  const attendZone = () => (N.M.mode === 'suite' ? SU.ATTEND : AR.ZN.attend);
+  N.zoneDans = () => attendZone() - (MODES[N.M.mode].time + (N.M.f > 2 ? 30 : 0) - N.M.left);
+  N.contDit = () => {
+    const c = N.M.co;
+    if (!c || N.M.ph !== 'play') return '';
+    const n = N.M.pl.filter((id) => (id === me || recs.has(id)) && !CO.pris(c, id)).length;
+    return (CO.pris(c, me) ? 'contaminé' : 'survivant') + ' · ' + n + (n > 1 ? ' survivants' : ' survivant') + ' · vague ' + Math.ceil(c.t) + ' s · ';
+  };
+  // la règle de la manche, dite de mon côté
+  N.regle = () => {
+    const R = N.M.mode === 'suite' && N.M.rg;
+    if (!R) return '';
+    if (R.k === SU.CIBLE) return R.q === me ? 'Tu es la cible' : (R.t === N.team ? 'Protège ' : 'Élimine ') + nameOf(R.q);
+    if (R.k === SU.PISTOLET) return R.t === N.team ? 'Ton équipe au pistolet' : 'En face, pistolet seulement';
+    return R.k === SU.ZONE ? 'Zone d’entrée' : '';
+  };
   N.proieDit = () => (N.M.pr === me ? 'tu es la Proie · ' : N.M.pr ? 'la Proie : ' + nameOf(N.M.pr) + ' · ' : '');
   // ce que la Proie a en plus, posé et retiré chez elle seule
-  let proieMoi = false;
+  let proieMoi = false,
+    contMoi = false,
+    vagueMoi = 0,
+    cibleMoi = 0;
   function role() {
+    const k = N.live && N.M.ph === 'play' && N.pris(me),
+      vg = N.est('cont') && N.M.ph === 'play' ? N.M.co?.n || 0 : 0;
+    // une nouvelle vague : tout le monde repart
+    if (vg !== vagueMoi) {
+      if (vg && vagueMoi && N.M.pl.includes(me)) {
+        contMoi = k;
+        g.respawn();
+        g.contamine(k, true);
+      }
+      vagueMoi = vg;
+    }
+    if (k !== contMoi) g.contamine((contMoi = k), !!vg);
+    const ci = N.cible() === me && N.M.mode === 'suite' ? N.M.n : 0;
+    if (ci !== cibleMoi) (cibleMoi = ci) && g.cible();
     const v = N.live && N.M.ph === 'play' && N.M.mode === 'proie' && N.M.pr === me;
     if (v === proieMoi) return;
     proieMoi = v;
@@ -1559,6 +1634,11 @@ export function createNet(g) {
         M.zo = null;
         if (M.mode === 'arm') [M.ar, sac] = AR.tire(sac, M.ar);
         else M.ar = -1;
+        if (M.mode === 'suite') M.rg = bilanM ? SU.suivante(bilanM, M.rg) : SU.libre();
+        else M.rg = null;
+        bilanM = null;
+        teteM = false;
+        faits = new Map();
         M.pl = line();
         M.w = -1;
         set('count', left);
@@ -1652,6 +1732,7 @@ export function createNet(g) {
         M.sc = [0, 0];
         M.mal = null;
         M.pr = '';
+        M.co = M.rg = bilanM = null;
         sac = [];
         M.best = null;
         for (const k in M.st) M.st[k] = [0, 0];
@@ -1669,6 +1750,18 @@ export function createNet(g) {
       const J = M.pl.filter((id) => L.includes(id));
       if (!J.includes(M.pr) && J.length) ((M.pr = suivante('', '', J)), (lastM = 0));
     } else if (M.pr && M.ph !== 'over') ((M.pr = ''), (lastM = 0));
+    // la Contagion : la vague en cours, et la suivante
+    if (M.mode === 'cont' && ['count', 'play'].includes(M.ph)) {
+      const J = M.pl.filter((id) => L.includes(id));
+      if (J.length > 1 && M.att <= 0) {
+        const f = !M.co ? 'neuf' : M.ph === 'play' ? CO.pas(M.co, dt, J) : '';
+        if (f) {
+          if (f === 'tenu') for (const id of J) if (!CO.pris(M.co, id)) (M.st[id] ||= [0, 0])[0] += CO.CONT.points.survit;
+          M.co = CO.vague(M.co, J);
+          lastM = 0;
+        }
+      }
+    } else if (M.co && M.ph !== 'over') ((M.co = null), (lastM = 0));
     if (M.att > 0) return; // plus d'adversaire : chrono arrêté, on l'attend
     // il est revenu : la manche repart de zéro, une mêlée reprend là où elle en était
     if (pause && two && enJeu && (manches(M.mode) || M.ph === 'count')) return round(manches(M.mode) ? 3.5 : 6);
@@ -1700,10 +1793,14 @@ export function createNet(g) {
       for (const id of M.pl) if (L.includes(id) && alive(id)) up[M.tm[id]]++; // sans objet en chacun pour soi
       const end = (w) => {
         M.w = w;
+        if (M.mode === 'suite') {
+          const G = L.filter((id) => M.tm[id] === w).sort((a, b) => (faits.get(b) || 0) - (faits.get(a) || 0));
+          bilanM = { w, tete: teteM, meilleur: G[0] || '' };
+        }
         if (w >= 0 && manches(M.mode)) M.sc[w]++;
         const over = MODES[M.mode].back || Math.max(...M.sc) >= full.target;
         if (over) {
-          if (M.cfg.map < 0) M.rot = (M.map + 1) % MAPS.length;
+          if (M.cfg.map < 0 && M.mode !== 'eject') M.rot = (M.map + 1) % MAPS.length;
           M.cv++;
         }
         // le film passe avant le retour au hub : derniers kills en Élimination, kill of the game ailleurs
@@ -1715,8 +1812,10 @@ export function createNet(g) {
         if (top >= full.target || M.left <= 0) end(first.length > 1 ? -1 : M.tm[first[0]]);
       } else if (manches(M.mode)) {
         const passe = full.time + (M.f > 2 ? 30 : 0) - M.left;
-        if (M.mode === 'arm' && !M.zo && passe > AR.ZN.attend - AR.ZN.annonce) ((M.zo = AR.zone(socle(M.n))), (lastM = 0));
-        if (M.zo && passe > AR.ZN.attend) {
+        // la cible est tombée : son équipe perd la manche
+        if (M.mode === 'suite' && M.rg?.k === SU.CIBLE && passe > 1.2 && L.includes(M.rg.q) && M.pl.includes(M.rg.q) && !alive(M.rg.q)) return end(1 - M.tm[M.rg.q]);
+        if ((M.mode === 'arm' || (M.mode === 'suite' && M.rg?.k === SU.ZONE)) && !M.zo && passe > attendZone() - AR.ZN.annonce) ((M.zo = AR.zone(socle(M.n))), (lastM = 0));
+        if (M.zo && passe > attendZone()) {
           const a = M.zo.a,
             w = AR.tient(M.zo, dt, M.pl.filter((id) => L.includes(id) && alive(id) && ou(id)).map((id) => ({ team: M.tm[id], p: ou(id).p }))); // prettier-ignore
           if (a !== M.zo.a) lastM = 0;
@@ -1737,7 +1836,7 @@ export function createNet(g) {
   }
   N.retours = () => N.M.ph === 'play' && !!MODES[N.M.mode].back;
   N.chefVrai = () => ids(performance.now())[0];
-  N.map = () => (N.on && N.M.ph !== 'hub' ? buildMap(N.M.map, N.M.f) : null);
+  N.map = () => (N.on && N.M.ph !== 'hub' ? (enEject() ? EJ.carte() : buildMap(N.M.map, N.M.f)) : null);
   N.spawnAt = () => {
     const M = N.M,
       m = N.map(),
@@ -1764,7 +1863,7 @@ export function createNet(g) {
       for (const p of foes) {
         const d = Math.hypot(p.x - q[0], p.z - q[2]);
         v -= Math.max(0, 22 - d) * 1.6;
-        if (los({ x: p.x, y: p.y + 1.6, z: p.z }, { x: q[0], y: 1.3, z: q[2] })) v -= 45;
+        if (los({ x: p.x, y: p.y + 1.6, z: p.z }, { x: q[0], y: q[1] + 1.3, z: q[2] })) v -= 45;
       }
       let near = 99;
       for (const p of pals) near = Math.min(near, Math.hypot(p.x - q[0], p.z - q[2]));
@@ -1781,7 +1880,7 @@ export function createNet(g) {
   N.mayRespawn = (t) => {
     const M = N.M;
     if (M.ph === 'tour') return t > 2.4;
-    return M.ph === 'play' && MODES[M.mode].back && M.pl.includes(me) && t > 3;
+    return M.ph === 'play' && MODES[M.mode].back && M.pl.includes(me) && t > (N.pris(me) ? CO.CONT.retour : 3);
   };
   // réactions locales aux changements de phase
   function react() {
@@ -1800,7 +1899,7 @@ export function createNet(g) {
       g.ui();
     }
     // la carte suit l'étape : hub, puis terrain du match ; règles (ralenti, adrénaline) posées au même moment
-    const w = M.ph === 'hub' ? 'hub' : M.map + ':' + M.f + ':' + M.bt + ':' + M.vu + ':' + N.live;
+    const w = M.ph === 'hub' ? 'hub' : M.map + ':' + M.f + ':' + M.bt + ':' + M.vu + ':' + N.live + (enEject() ? ':eject' : '');
     if (w !== wkey) {
       const first = !wkey;
       wkey = w;
@@ -1837,8 +1936,8 @@ export function createNet(g) {
         g.respawn();
         const a = M.sc[0] + M.sc[1] > 0;
         g.toast(
-          a ? sc : MAPS[M.map].n,
-          N.armes() ? N.armes().n : a ? 'Prépare-toi' : MODES[M.mode].n + ' · ' + (solo ? M.pl.length + ' joueurs' : M.f + ' contre ' + M.f) + (M.vu === 'libre' ? '' : ' · vue ' + VUES[M.vu]) + (M.bt ? '' : ' · sans ralenti'),
+          a ? sc : N.lieu(),
+          N.regle() ? N.regle() : N.armes() ? N.armes().n : a ? 'Prépare-toi' : MODES[M.mode].n + ' · ' + (solo ? M.pl.length + ' joueurs' : M.f + ' contre ' + M.f) + (M.vu === 'libre' ? '' : ' · vue ' + VUES[M.vu]) + (M.bt ? '' : ' · sans ralenti'),
         );
       }
       g.S.pop();
@@ -1856,7 +1955,7 @@ export function createNet(g) {
     } else if (M.ph === 'over') {
       g.toast(M.w === N.team ? 'Victoire' : solo && rang(me) > 1 ? eme(rang(me)) + ' place' : M.w < 0 ? 'Égalité' : 'Défaite', sc + ' · ' + key('KeyG') + ' pour enchaîner');
       M.w === N.team ? g.S.win() : g.S.fail();
-    } else if (M.ph === 'tour') g.toast(MAPS[M.map].n, 'Visite libre, ' + key('KeyG') + ' quand tu es prêt');
+    } else if (M.ph === 'tour') g.toast(N.lieu(), 'Visite libre, ' + key('KeyG') + ' quand tu es prêt');
     else if (seenPh) g.toast('Retour au hub', key('KeyG') + ' quand tu es prêt');
     else g.toast('Hub du groupe', 'Entraîne-toi, puis ' + key('KeyG') + ' quand tu es prêt');
     seenPh = M.ph;
@@ -2136,6 +2235,8 @@ export function createNet(g) {
           att: r2(M.att),
           mal: codeMal(M.mal),
           zo: AR.code(M.zo),
+          co: CO.code(M.co),
+          rg: SU.code(M.rg),
           du: RG.code(M.du),
           va: VG.code(M.va),
           cfg: { ...M.cfg },
@@ -2164,7 +2265,7 @@ export function createNet(g) {
       return { zone: 'Ring', sub: N.ringDit(), top: { time: D.ph === RG.COMPTE ? String(s) : D.s[k] + ' – ' + D.s[1 - k], sub: 'contre ' + nameOf(k ? D.a : D.b) + (D.ph === RG.COMBAT && s <= 15 ? ' · ' + s + ' s' : '') }, ok: '' };
     }
     if (M.ph === 'hub') return { zone: null, sub: N.matchName(), top: calm, ok: mine };
-    if (M.ph === 'tour') return { zone: 'Visite · ' + MAPS[M.map].n, sub: N.matchName(), top: calm, ok: mine };
+    if (M.ph === 'tour') return { zone: 'Visite · ' + N.lieu(), sub: N.matchName(), top: calm, ok: mine };
     if (M.att > 0) {
       const qui = Object.values(M.ab).filter((a) => a.t > 0).map((a) => a.n); // prettier-ignore
       return { zone: 'Match en pause', sub: 'Connexion perdue : ' + qui.join(', '), top: { time: String(Math.ceil(M.att)), sub: 'on attend son retour' }, ok: '' };
@@ -2174,13 +2275,13 @@ export function createNet(g) {
     const solo = N.solo(),
       autres = L.filter((p) => !p.me);
     return {
-      zone: M.ph === 'play' ? '' : MODES[M.mode].n + ' · ' + MAPS[M.map].n,
+      zone: M.ph === 'play' ? '' : MODES[M.mode].n + ' · ' + N.lieu(),
       sub: M.ph === 'count' ? '[' + g.key('Tab') + '] tableau des scores' : '',
       top: {
         team: [0, 1].map((k) => L.filter((p) => (p.team === N.team) === !k).map((p) => ({ dead: p.dead, me: p.me }))),
         score: solo ? [kills(me), Math.max(0, ...autres.map((p) => kills(p.id)))] : [M.sc[N.team], M.sc[1 - N.team]], // seul : moi, et le meilleur des autres
         time: M.ph === 'count' ? String(Math.ceil(t)) : M.ph === 'play' ? mmss : M.ph === 'over' ? 'Fin' : '–',
-        sub: M.ph === 'count' ? 'prépare-toi' : (M.mal && M.ph === 'play' ? N.malDit() + ' · ' : manches(M.mode) ? N.zoneDit() + 'manche ' + M.n + ' · ' : M.mode === 'proie' ? N.proieDit() : solo ? eme(rang(me)) + ' sur ' + L.length + ' · ' : '') + 'premier à ' + T,
+        sub: M.ph === 'count' ? 'prépare-toi' : (M.mal && M.ph === 'play' ? N.malDit() + ' · ' : manches(M.mode) ? N.zoneDit() + (N.regle() ? N.regle()[0].toLowerCase() + N.regle().slice(1) + ' · ' : '') + 'manche ' + M.n + ' · ' : M.mode === 'proie' ? N.proieDit() : M.mode === 'cont' ? N.contDit() : solo ? eme(rang(me)) + ' sur ' + L.length + ' · ' : '') + 'premier à ' + T,
         urgent: M.ph === 'play' && t < 15,
       },
       ok: M.ph === 'over' ? mine + ' · ' + ok + ' sur ' + all : '',
