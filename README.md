@@ -16,6 +16,24 @@ Mode **Mallette** : une mallette attend au centre de la carte. Il suffit de pass
 
 Au hub, le **ring 1 contre 1** occupe l'attente entre deux matchs : **T** fait entrer dans la file, les deux premiers s'affrontent, premier à 5. Le gagnant reste et le perdant repasse au bout de la file. Personne d'autre ne peut les toucher, ni entrer pendant le duel ; les toits autour servent de gradins. Si le groupe est prêt, le match part sans attendre la fin du duel.
 
+Dans l’arène, **T** lance les **vagues de bots**, seul ou à quatre au plus ; on y entre aussi depuis le menu. Elles ont leurs trois cartes : *Le Fort* (une plateforme attaquée des quatre coins), *Les Trois Lignes* (on recule de ligne en ligne) et *La Boucle* (un anneau de toits). La carte change à chaque partie, ou se choisit dans les réglages. Les bots entrent par les portes rouges, dont certaines n’ouvrent qu’à partir d’une vague donnée ; ceux du groupe qui ne jouent pas restent au camp. Cinq vagues, de plus en plus nombreuses et difficiles, avec 15 s de pause entre deux. Un joueur à terre regarde les autres et revient à la vague suivante ; si tout le monde tombe, c’est perdu. Les règles et les réglages sont dans `js/vagues.js` (`VAG`), les cartes dans `js/maps-vagues.js`. Après un changement de carte, `node outils/figures.mjs` réapprend leurs figures aux bots (quelques minutes).
+
+Mode **Armes imposées** : tout le monde a les mêmes armes, tirées au sort à chaque manche, premier à 5 manches. Si la manche traîne, une zone s'ouvre : la tenir seul 5 secondes donne la manche.
+
+Mode **La Proie** (à partir de 3) : un joueur contre tous les autres, avec une adrénaline pleine qui revient vite. Il est montré par moments, et tout le temps s'il se cache. Qui l'élimine prend sa place ; premier à 12 éliminations.
+
+En duel : pris dans le ralenti d'un adversaire, **F** dans les 0,6 s dépense 25 d'adrénaline et te libère. Avec une arme longue vide, **G** la lance : elle ralentit celui qu'elle touche. Elle se ramasse par terre, ou revient à la vie suivante.
+
+Au **parcours**, les meilleurs temps du groupe s'affichent au-dessus de la porte. Devant le portique, **T** choisit le fantôme contre qui courir : ton record ou celui d'un ami présent.
+
+### Essais
+
+Trois prototypes, à garder ou à retirer un par un dans `js/essais.js` (mettre `0`). Tout le groupe doit avoir la même version.
+
+- **Grappin** (**W**) : un crochet se plante dans le mur visé, à 24 m au plus, et te tire vers lui. Sauter lâche le câble en gardant l'élan. Quatre secondes de repos ; une balle reçue le coupe. Interdit avec la mallette et pendant le parcours chronométré.
+- **Balle à rebond** : une balle de pistolet qui frôle un mur (moins de 50°) ricoche une fois, avec un quart de dégâts en moins et sans tête mortelle. Au ralenti, en visant, sa trajectoire s'affiche.
+- **Une balle**, un mode de match : tous contre tous, une seule balle, toute touche élimine et chaque élimination en rend une.
+
 Touches, viseur, tenue et direction du shootdodge se règlent dans **Options**.
 
 ## Lancer sur son ordinateur
@@ -37,7 +55,7 @@ npm install
 npm test
 ```
 
-En deux minutes environ, le test vérifie que le jeu démarre sans erreur, puis ouvre deux navigateurs qui rejoignent le même groupe et jouent une manche, puis une partie de Mallette, et à trois un duel dans le ring. Il marche sans les relais publics ni jsDelivr. Si tu changes la version de Three.js ou de Jolt dans `index.html`, change-la aussi dans `package.json`.
+En quelques minutes, le test vérifie que le jeu démarre sans erreur, puis ouvre deux navigateurs qui rejoignent le même groupe et jouent une manche, puis une partie de Mallette, et à trois un duel dans le ring, puis les vagues de bots, la parade, et les autres mécaniques (contre du ralenti, arme lancée, Armes imposées, La Proie à trois, fantôme d'un ami). Il marche sans les relais publics ni jsDelivr. Si tu changes la version de Three.js ou de Jolt dans `index.html`, change-la aussi dans `package.json`.
 
 ## Mettre en ligne
 
@@ -64,6 +82,11 @@ Dans **Settings → Pages**, choisis **Deploy from a branch**, branche `main`, d
 | `js/physics.js` | corps désarticulés et caisses (Jolt) |
 | `js/net.js` | règles du multijoueur : groupe, prêt, manches, scores |
 | `js/mallette.js`, `js/porte.js` | mode Mallette : ses règles, et l'objet affiché |
+| `js/armes.js`, `js/zone.js` | mode Armes imposées : tirages, règles de la zone, et son affichage |
+| `js/proie.js` | mode La Proie : ses règles |
+| `js/lancer.js` | l'arme vide lancée : vol, choc, ramassage |
+| `js/temps.js` | temps du groupe au parcours et fantômes échangés |
+| `js/essais.js` | les prototypes à essayer, à couper d'un chiffre : `grappin.js`, `rebond.js`, `balle.js` |
 | `js/p2p.js` | liaison directe entre les navigateurs |
 | `js/lobby.js` | menu du groupe et tableau des scores |
 

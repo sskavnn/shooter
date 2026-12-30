@@ -1628,7 +1628,7 @@ export function poseMan(m, s, dt) {
       pelUp.addScaledVector(dir, -0.14 * A - 0.12 * X);
       if (!s.combat) {
         const h = sm(t / 0.16) * (1 - sm((t - 0.42) / 0.24)),
-          charge = !!m.kit && m.short;
+          charge = !!m.kit?.includes(m.lw) && m.short;
         lp = V(0, 1.2 + (charge ? 0.12 : 0.52) * h, 0).addScaledVector(r, charge ? -0.5 : -0.36).addScaledVector(dir, 0.34 * h - 0.06); // une arme longue dans cette main : le bras s'ouvre au lieu de la lever devant la tête
         lpk = b * sm(t / 0.1) * (1 - sm((t - 0.5) / 0.2));
       }
@@ -2804,7 +2804,7 @@ export function poseMan(m, s, dt) {
         pelUp.addScaledVector(D, 0.75 * a);
         look.lerp(D.clone().add(V(0, 0.1, 0)), a);
         if (!lp) {
-          lp = at(-0.24, mix(0.62, m.kit && m.short ? 0.2 : 0.05, c), 0.6); // avec une arme longue dans cette main, c'est l'arme qui frôle le sol
+          lp = at(-0.24, mix(0.62, m.kit?.includes(m.lw) && m.short ? 0.2 : 0.05, c), 0.6); // avec une arme longue dans cette main, c'est l'arme qui frôle le sol
           lpk = Math.min(1, a * 1.3);
         }
       } else if (h.moy) {
@@ -3257,6 +3257,7 @@ export function poseMan(m, s, dt) {
       T.v.pel = T.v.pel.clone().addScaledVector(H, 0.12 * Math.max(0, t));
       lf = at(-0.3, -0.05, 0.05 + 0.15 * t);
     }
+    if (L.par >= 0) rate = 34; // la garde se lève d'un coup sec
     if (L.da > 0) {
       // dash : le corps se jette derrière la pointe
       const H = V(s.dd.x, 0, s.dd.z),
@@ -3304,7 +3305,7 @@ export function poseMan(m, s, dt) {
   T.v.dR = gd;
   T.v.uR = gu;
   // arme longue gardée dans la main gauche : le bras pend, ou s'écarte du sol quand le corps est couché
-  const lg = !!m.kit && m.short,
+  const lg = !!m.kit?.includes(m.lw) && m.short,
     down = ['dive', 'land', 'lroll'].includes(mode);
   m.tucked = mix(
     m.tucked || 0,

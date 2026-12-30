@@ -483,6 +483,11 @@ const S0 = {
   dry: (id) => play(VIDE[id] || 'fus_vide', { g: 0.9 }),
   swing: () => play('coup_vent', { g: 1, r: vary(0.06) }),
   butt: () => play('crosse', { g: 0.9, r: vary(0.05) }),
+  // lame contre lame : un choc clair, un autre plus grave dessous
+  pare() {
+    play('cible', { g: 1, r: 1.55 * vary(0.04), send: 0.1 });
+    play('crosse', { g: 0.6, r: 1.25 });
+  },
   // d en mètres entre la balle et la tête
   whiz: (d, big) => play('frole', { g: (big ? 1.1 : 0.8) * (1 - d / 2.4), r: big ? 0.8 : vary(0.1), send: 0.08 }),
   // la douille et ses rebonds ; en rafale, elles se font plus discrètes au lieu de s'empiler
@@ -556,7 +561,7 @@ const S0 = {
 const FAM = {
   vArm: ['clac', 'inspect', 'pistolet', 'fusil', 'pompe', 'sniper', 'bolt', 'enemy', 'boltAt', 'reload', 'reloadAt', 'draw', 'dry'],
   vMov: ['step', 'stepAt', 'landAt', 'slideAt', 'land', 'woosh', 'slide', 'cloth', 'swing'],
-  vImp: ['butt', 'hit', 'head', 'kill', 'steel', 'wall', 'hurt', 'glass', 'whiz', 'tink'],
+  vImp: ['butt', 'pare', 'hit', 'head', 'kill', 'steel', 'wall', 'hurt', 'glass', 'whiz', 'tink'],
   vUi: ['lock', 'bt', 'btOff', 'gate', 'win', 'fail', 'tick', 'pop', 'signal'],
 };
 export const S = {};

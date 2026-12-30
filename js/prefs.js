@@ -1,3 +1,4 @@
+import { ESSAIS } from './essais.js';
 import { COVER } from './config.js';
 // Préférences du joueur : touches, viseur, tenue, façon de plonger. Gardées sur cet ordinateur, jamais des avantages de jeu.
 // sub : corps ; shell : haut ; boot : chaussures, casque et col ; pat : 1 rayures, 2 écharpe, 3 pois, 4 dégradé (en accent)
@@ -32,12 +33,13 @@ export const ACTS = [
   ['KeyC', 'S’accroupir, glisser'],
   ...(COVER ? [['KeyZ', 'Se mettre à couvert']] : []),
   ['KeyF', 'Ralenti'],
+  ...(ESSAIS.grappin ? [['KeyZ', 'Grappin']] : []),
   ['KeyQ', 'Changer d’épaule'],
   ['KeyB', 'Changer de vue'],
   ['Mouse0', 'Tirer'],
   ['Mouse2', 'Viser'],
   ['Mouse1', 'Signaler à l’équipe'],
-  ['KeyX', 'Coup de crosse'],
+  ['KeyX', 'Coup de crosse ; lame en main, parer'],
   ['KeyR', 'Recharger'],
   ['KeyY', 'Inspecter son arme'],
   ['Digit1', 'Pistolet'],
@@ -47,7 +49,7 @@ export const ACTS = [
   ['WheelDown', 'Arme suivante'],
   ['WheelUp', 'Arme précédente'],
   ['KeyT', 'Lancer l’exercice'],
-  ['KeyG', 'Prêt, en ligne ; lancer la mallette'],
+  ['KeyG', 'Prêt, en ligne ; lancer la mallette ou l’arme vide'],
   ['Tab', 'Réglages, scores'],
 ];
 const ALT = { ArrowUp: 'KeyW', ArrowDown: 'KeyS', ArrowLeft: 'KeyA', ArrowRight: 'KeyD', ShiftRight: 'ShiftLeft' },
@@ -314,6 +316,7 @@ export function createPrefs({ store, $, onSkin, onCross, onBind, onOpt, onReset,
             ['Mouse2', 'Viser'],
             ['Mouse0', 'Tirer'],
             ['KeyX', 'Coup de crosse : deux de face, un seul dans le dos'],
+            ['KeyX', 'Lame en main : parer un coup de mêlée venu de face, juste avant qu’il touche. Réussi, l’adversaire est sonné ; raté, tu restes ouvert'],
             ['KeyR', 'Recharger'],
             ['KeyY', 'Inspecter son arme ; tirer, viser ou courir l’interrompt'],
             [['Digit1', 'Digit2', 'Digit3'], 'Pistolet, armes longues 1 et 2'],
@@ -321,6 +324,8 @@ export function createPrefs({ store, $, onSkin, onCross, onBind, onOpt, onReset,
             ['Mouse1', 'Signaler à ton équipe l’adversaire ou l’endroit visé, en ligne'],
             ['KeyQ', 'Changer d’épaule'],
             ['KeyF', 'Ralenti, contre la moitié de l’adrénaline ; encore pour le couper'],
+            ['KeyF', 'Pris dans le ralenti d’un autre : dans la première demi-seconde, s’en libérer pour une boule d’adrénaline'],
+            ['KeyG', 'Arme longue vide : la lancer. Qui la reçoit est ralenti et vise mal ; repasse dessus pour la reprendre'],
           ],
         ],
         [
@@ -382,6 +387,7 @@ export function createPrefs({ store, $, onSkin, onCross, onBind, onOpt, onReset,
           'Partie',
           [
             ['KeyT', 'Lancer l’exercice de la zone'],
+            ...(ESSAIS.grappin ? [['KeyZ', 'Grappin (essai) : tire vers le mur visé, à 24 m au plus. Sauter ou rappuyer lâche et garde l’élan ; une balle reçue le coupe']] : []),
             ['KeyG', 'Se dire prêt, en ligne. En mode Mallette : lancer la mallette'],
             ['Tab', 'Scores en ligne ; réglages avancés en solo'],
           ],

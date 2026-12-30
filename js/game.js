@@ -1,12 +1,14 @@
 import * as THREE from 'three';
-import { LAME, NOMS as LAMES, DUREE as LINSP, CLACS, geste as gesteLame, axes as axesLame, vie as vieLame, trainee, vitrine, chezAutre } from './lame.js';
-import { C, COVER, DEF, NETDEF, TUNE, WEAPONS, arme as armeDe, PRESETS, POMPE_HEAD, ZONE, NBOTS, NIVEAUX, falloff, gerbe, kitOk } from './config.js';
+import { LAME, PARADE, NOMS as LAMES, DUREE as LINSP, CLACS, geste as gesteLame, axes as axesLame, vie as vieLame, trainee, vitrine, chezAutre } from './lame.js';
+import { C, COVER, DEF, NETDEF, CONTRE, LANCER, TUNE, WEAPONS, arme as armeDe, PRESETS, POMPE_HEAD, ZONE, NBOTS, NIVEAUX, falloff, gerbe, kitOk } from './config.js';
 import { createCerveaux } from './bots.js';
 import { createCarnet } from './carnet.js';
 import {
   B,
   R,
   COURSE,
+  RACCOURCI,
+  RUE,
   GLASS0,
   ZONES,
   zoneAt,
@@ -34,6 +36,12 @@ import {
   ACCUEIL,
 } from './level.js';
 import { RING } from './ring.js';
+import * as VG from './vagues.js';
+import { ESSAIS } from './essais.js';
+import * as GR from './grappin.js';
+import { REB, ricoche, renvoie, createApercu } from './rebond.js';
+import { createBalle } from './balle.js';
+import { CARTES, carte } from './maps-vagues.js';
 import { MAPS, FORMATS, buildMap } from './maps.js';
 import {
   makeMan,
@@ -57,7 +65,12 @@ import * as W from './world.js';
 import * as Ph from './physics.js';
 import * as Fx from './fx.js';
 import * as A from './audio.js';
-import { createNet } from './net.js';
+import { createNet, MELEE, LANCE } from './net.js';
+import { createLancer, elan as elanArme } from './lancer.js';
+import * as AR from './armes.js';
+import { createZone } from './zone.js';
+import { PROIE, repere as repereProie } from './proie.js';
+import * as TP from './temps.js';
 import { createPorte } from './porte.js';
 import { createLobby } from './lobby.js';
 import { createPrefs, sensRow, SKINS } from './prefs.js';
@@ -203,6 +216,9 @@ const neuf = () => ({
   wait: [],
   melT: 9,
   melCd: 0,
+  caT: 9, // secondes depuis que je suis pris dans un ralenti (voir CONTRE)
+  parT: 9, // parade à la lame (voir PARADE)
+  sonT: 0, // sonné par la parade d'un autre : temps qui reste
   chT: 0,
   style: 0,
   styleN: '',
@@ -228,23 +244,26 @@ function wear() {
     P.lw = P.kit[1];
   }
   P.m = pm = makeMan(scene, { accent: '#19c3e6', ...SKINS[X.skin] });
-  pm.fins = STASH.fins();
+  pm.fins = finsJeu();
   pm.lame = !!P.lame;
   metLame();
   majLv();
   setTimeout(() => WEAPONS.forEach((_, i) => legDe(pm, i))); // sons des légendaires chargés d'avance
-  setKit(pm, P.kit, P.lw);
+  setKit(pm, porte(), P.lw);
   setGun(pm, WEAPONS[P.w]);
 }
 // équipement choisi dans les options : tout de suite hors combat, sinon au prochain retour en jeu
 function takeKit(now) {
+  const T = NET.armes();
+  if (T || P.impose) return impose(T, now);
   const L = voulLame(),
     k = kitVoulu(L);
   metLame();
   if (String(k) === String(P.kit) && L === !!P.avecL) return;
-  if (!now && (NET.live || NET.enDuel) && P.st !== 'dead') return feed('Nouvel équipement au prochain retour en jeu');
+  if (!now && (NET.live || NET.enDuel || enVague(VG.COMBAT)) && P.st !== 'dead') return feed(enVague() ? 'Nouvel équipement à la prochaine pause' : 'Nouvel équipement au prochain retour en jeu');
   P.kit = k;
   P.avecL = L;
+  P.sans = [];
   if (!k.includes(P.lw)) P.lw = k[1];
   if ((P.lame && !L) || !k.includes(P.w)) {
     P.lame = pm.lame = false;
@@ -253,6 +272,30 @@ function takeKit(now) {
   }
   setKit(pm, k, P.lw);
   setGun(pm, WEAPONS[P.w]);
+}
+/* Armes imposées : la manche donne l'équipement. Les finitions restent, mais tout le monde a le modèle de base :
+   mêmes balles, même cadence. T : le tirage (armes.js), ou rien quand le mode est fini et qu'on retrouve son équipement. */
+function impose(T, now) {
+  if (!now && P.st !== 'dead') return feed('Nouvel équipement après ce match');
+  const avant = P.impose;
+  P.impose = T;
+  P.avecL = T ? T.lame : voulLame();
+  P.kit = T ? AR.kitDe(T) : kitVoulu(P.avecL);
+  P.sans = [];
+  P.w = T ? T.long : P.kit[1];
+  P.lw = P.kit[1] || 1;
+  P.lame = pm.lame = !!T && !T.pist;
+  P.rel = P.chT = P.hgW = 0;
+  metLame();
+  pm.fins = finsJeu();
+  setKit(pm, P.kit, P.lw);
+  setGun(pm, WEAPONS[P.w]);
+  if (!T !== !avant) NET.setSkin(); // les autres voient aussi le modèle de base
+}
+// finitions portées ; le dernier nombre donne les modèles choisis
+function finsJeu() {
+  const F = STASH.fins();
+  return P.impose ? F.map((v, i) => (i === WEAPONS.length ? 0 : v)) : F;
 }
 /* Arme de mêlée : choisie dans l'équipement, elle prend la deuxième place d'arme longue ; le pistolet reste.
    En match, on n'en change qu'au retour en jeu, comme pour les autres armes. */
@@ -529,15 +572,15 @@ const STASH = createStash({
     else if (nivDe(b) > 3) feed(n + ' s’éveille · ' + stadeDe(b) + ' sur ' + STADES, 'good');
   },
   onEquip() {
-    if (pm.fins?.[4] !== STASH.fins()[4]) silOk = false; // autre modèle : la silhouette de l'affichage change
+    if (pm.fins?.[4] !== finsJeu()[4]) silOk = false; // autre modèle : la silhouette de l'affichage change
     const av = WEAPONS.map((_, w) => wpnA(w));
-    pm.fins = STASH.fins();
+    pm.fins = finsJeu();
     // autre modèle, autre chargeur : plein dans le hub, jamais plus qu'il n'en restait en match
     P.ammo = P.ammo.map((n, w) => (av[w] === wpnA(w) ? n : map ? Math.min(n, wpnA(w).mag) : wpnA(w).mag));
     majLv();
     WEAPONS.forEach((_, i) => legDe(pm, i));
     metLame();
-    setKit(pm, P.kit, P.lw);
+    setKit(pm, porte(), P.lw);
     setGun(pm, WEAPONS[P.w]);
     NET.setSkin();
   },
@@ -611,8 +654,12 @@ function press(c, again) {
     else M2 = X.aimToggle ? !M2 : true;
   } else if (c === 'WheelDown' || c === 'WheelUp') {
     if (!again) {
-      const i = ((P.lame ? 2 : P.kit.indexOf(P.w)) + (c === 'WheelDown' ? 1 : 2)) % 3;
-      P.avecL && i === 2 ? swap(0, true) : swap(P.kit[i]);
+      // l'emplacement suivant qui tient encore une arme
+      for (let k = 1, i = P.lame ? 2 : P.kit.indexOf(P.w); k < 3; k++) {
+        i = (i + (c === 'WheelDown' ? 1 : 2)) % 3;
+        if (P.avecL && i === 2) return swap(0, true);
+        if (dispo(P.kit[i])) return swap(P.kit[i]);
+      }
     }
   } else {
     if (!again) hit.add(c);
@@ -779,6 +826,7 @@ function startAt(z) {
   if (z === 'hub' && !started) return play();
   if (NET.on || !window.ready) return;
   leaveVisit();
+  quitteVague();
   if (P.st === 'dead') respawn();
   if (z === 'hub') tp(ACCUEIL);
   else if (z === 'parcours') {
@@ -786,12 +834,13 @@ function startAt(z) {
     tp(COURSE[0].at);
   } else if (z === 'atelier') {
     tp([32.4, 0, -18, -Math.PI / 2]);
-  } else if (z === 'arene') {
+  } else if (z === 'arene' || z === 'vagues') {
     tp([0, 0, 16.2, Math.PI]);
-  } else tp([14.2, 0, 0, -Math.PI / 2]);
+    VQ.veut = z === 'vagues';
+  } else tp([14.2, 0, -3, -Math.PI / 2]);
   pitch = 0;
   play();
-  if (z === 'stand') toast('Stand de tir', say('{KeyT} lance une série de 30 s'));
+  if (z === 'stand') toast('Stand de tir', 'Passe sous « La rue » pour lancer le chrono');
 }
 // visite d'une carte de match, seul : {KeyT} fait le tour des points de départ
 let visit = null,
@@ -811,6 +860,7 @@ function leaveVisit() {
 }
 function visitMap(i) {
   if (NET.on || !window.ready) return;
+  quitteVague();
   if (P.st === 'dead') respawn();
   visit = { i, k: 0 };
   world(buildMap(i, vf));
@@ -949,16 +999,19 @@ function bulletTime(dt) {
     b.caught = 0;
     if (!b.net) b.bt = Math.max(0, b.bt - dt);
   }
-  const ph = head(P);
+  const ph = head(P),
+    libre = (b) => b.libre && b.libre === NET?.moi; // il s'est libéré de ce ralenti
+  if (P.bt <= 0) for (const b of all) if (libre(b)) b.libre = null;
   if (P.bt > 0) {
     for (const b of live)
-      if (los(ph, head(b))) {
+      if (libre(b)) continue;
+      else if (los(ph, head(b))) {
         b.caught = 1;
         b.btH = BT_HOLD;
         L.push(ph, head(b));
       } else if ((b.btH -= dt) > 0) b.caught = 1;
     for (const b of live)
-      if (!b.caught) {
+      if (!b.caught && !libre(b)) {
         const s = live.find((o) => o.caught === 1 && o !== b && los(head(o), head(b)));
         if (s) {
           b.caught = 2;
@@ -971,25 +1024,28 @@ function bulletTime(dt) {
       const o = pals.find((q) => q.bt > 0 && los(head(q), head(b)));
       if (o) b.caught = 2;
     }
+  // libéré par un contre : ce ralenti-là ne me reprend plus, même par un détour
+  if (P.libre && !(P.libre.alive && P.libre.bt > 0)) P.libre = null;
   let by = null;
-  if (P.bt <= 0) by = live.find((b) => b.bt > 0 && los(head(b), ph));
+  if (P.bt <= 0) by = live.find((b) => b.bt > 0 && b !== P.libre && los(head(b), ph));
   if (by) L.push(head(by), ph);
   else if (P.bt <= 0 && NET.on)
     for (const b of live)
-      if (b.bt > 0 && !by) {
+      if (b.bt > 0 && !by && b !== P.libre) {
         const r = pals.find((o) => los(head(b), head(o)) && los(head(o), ph));
         if (r) L.push(head((by = b)), head(r), head(r), ph);
       }
   if (by) {
     P.btBy = by;
     P.btH = BT_HOLD;
-  } else if (P.bt <= 0 && P.btBy?.alive && P.btBy.bt > 0 && (P.btH -= dt) > 0) by = P.btBy;
+  } else if (P.bt <= 0 && P.btBy?.alive && P.btBy !== P.libre && P.btBy.bt > 0 && (P.btH -= dt) > 0) by = P.btBy;
   const was = P.caught;
   P.caught = !!by;
   if (by) {
     const w = btForce(by.p, P.p);
     P.slowK = was ? P.slowK + (w - P.slowK) * (1 - Math.exp(-5 * dt)) : w;
   }
+  P.caT = !P.caught ? 9 : was ? P.caT + dt : 0;
   if (P.caught && !was) {
     btPop = 0;
     btPopK = 0.5;
@@ -1001,6 +1057,24 @@ function bulletTime(dt) {
   links.geometry.setDrawRange(0, Math.min(32, L.length));
   a.needsUpdate = true;
   links.material.color.set(by ? '#a878ff' : '#ff6a3c');
+}
+// le contre est possible en ce moment
+const peutContrer = () => P.caught && P.caT < CONTRE.fenetre && P.adr >= CONTRE.cout;
+function contre() {
+  const b = P.btBy;
+  P.adr -= CONTRE.cout;
+  P.libre = b;
+  P.caught = false;
+  P.caT = 9;
+  P.btH = 0;
+  btPop = 0;
+  btPopK = 0.8;
+  punch = -4;
+  S.pare();
+  Fx.burst(V(P.p.x, P.p.y + P.h * 0.6, P.p.z), 16, '#c9a6ff', 4, { s: 0.022 });
+  toast('Libéré', b?.name ? 'Le ralenti de ' + b.name + ' ne te tient plus' : '');
+  toastT = 1.1;
+  if (b) NET.libre(b.id);
 }
 // un bot de l'arène n'a droit au ralenti que si le réglage le permet
 const btOk = () => C.btOn && (!NPC || arena.sl);
@@ -1536,6 +1610,8 @@ function player(dt, pd) {
   P.inv -= dt;
   P.hurtT += dt;
   P.slowT = (P.slowT || 0) - pd;
+  // sonné : ni coup, ni esquive, ni saut
+  if (P.sonT > 0 && (P.sonT = Math.max(0, P.sonT - pd)) > 0) for (const k of ['KeyX', 'KeyE', 'KeyC', 'KeyV', 'Space', 'Dash']) hit.delete(k);
   P.shakeT = (P.shakeT || 0) - pd;
   headKnockTick(pd);
   P.cover = null;
@@ -1559,6 +1635,7 @@ function player(dt, pd) {
   if (hit.has('KeyF')) {
     P.barBt = false;
     if (P.bt > 0) cutSlow();
+    else if (!NPC && peutContrer()) contre();
     else if (btOk() && P.adr >= C.costManual) {
       goSlow(C.btManual, C.costManual);
       P.combat = 0.2;
@@ -1573,12 +1650,12 @@ function player(dt, pd) {
       } else if (P.kit[i] != null) swap(P.kit[i]);
     }
   if (!NPC) {
-    if (!NET.live && !NET.enDuel && (!!P.avecL !== voulLame() || (P.lame && !P.avecL))) takeKit(true);
+    if (!NET.live && !NET.enDuel && !enVague(VG.COMBAT) && (!!P.avecL !== voulLame() || (P.lame && !P.avecL))) takeKit(true);
     if (P.lame && !P.avecL) ((P.lame = pm.lame = false), setGun(pm, WEAPONS[P.w]));
     if (hit.has('Digit4')) prendLame();
     if (P.avecL && hit.has('Digit3')) (hit.delete('Digit3'), swap(0, true));
     lameTick(dt);
-    if (P.lame && hit.has('KeyX')) (hit.delete('KeyX'), (M0p = true));
+    if (P.lame && hit.has('KeyX')) (hit.delete('KeyX'), (P.parQ = 0.18)); // un appui donné un peu tôt n'est pas perdu
   }
   if (hit.has('KeyR')) reload();
   // appui gauche / droite gardé un court instant, pour enchaîner les roulades au sol
@@ -1638,6 +1715,7 @@ function player(dt, pd) {
     P.lentT = Math.max(0, (P.lentT || 0) - pd);
     if (hit.has('Dash') && P.lame && dash(dir, wl, f)) return;
   }
+  if (ESSAIS.grappin && !NPC && grappin(w, pd)) return;
   const jump = hit.has('KeyE'),
     crouch = hit.has('KeyC'),
     dive = hit.has('Space');
@@ -2754,7 +2832,7 @@ function player(dt, pd) {
     }
   }
   if (!P.tuck) glideH(P.crouch || (low && !over) ? P.riseH || LOW : over ? 1.5 : STAND, pd);
-  const limp = (P.slowT > 0 ? 0.68 : 1) * (P.heavy > 0 ? 0.42 : 1);
+  const limp = (P.sonT > 0 ? PARADE.lent : P.slowT > 0 ? 0.68 : 1) * (P.heavy > 0 ? 0.42 : 1);
   // omni-mouvement : même allure dans toutes les directions, à peine moins vite de côté et en arrière
   const ahead = w.x * f.x + w.z * f.z,
     omni = ahead >= 0 ? mix(C.omniSide, 1, Math.min(1, ahead / 0.7)) : mix(C.omniSide, C.omniBack, -ahead);
@@ -3071,8 +3149,9 @@ let gerR = 60,
 // une décharge de pompe dans un mur : trois impacts suffisent à l'oreille
 const wallSnd = (e, d) => wallN++ < 3 && heard(e, () => S.wall(d));
 function swap(i, lam = false) {
-  if (i === P.w && lam === !!P.lame) return;
+  if ((!lam && (P.sans?.includes(i) || (P.impose && (!P.kit.includes(i) || (!i && !P.impose.pist))))) || (i === P.w && lam === !!P.lame) || (P.lame && P.parT < PARADE.duree)) return; // garde levée ou ouverte : on finit d'abord
   if (!NPC && porteMal() && (i || lam)) return feed('Mallette en main : pistolet seulement');
+  if (!NPC && uneBalle() && (i || lam)) return feed('Une balle : pistolet seulement');
   if (lam) M2 = false;
   if (i === P.w) {
     // pistolet et lame partagent la même main : l'un sort quand l'autre rentre
@@ -3097,12 +3176,87 @@ function swap(i, lam = false) {
   P.cd = T + (P.wait[i] || 0);
   P.chT = P.wait[i] ? P.cd : 0;
   setGun(pm, WEAPONS[i], undefined, T);
-  setKit(pm, P.kit, P.lw); // la lame rangée, c'est de nouveau le pistolet qui se voit à la cuisse
+  setKit(pm, porte(), P.lw); // la lame rangée, c'est de nouveau le pistolet qui se voit à la cuisse
   S.draw(legDe(pm, i));
 }
+/* ---------- lancer son arme vide ----------
+   P.sans : armes longues lancées, qu'on n'a plus. Le reste du jeu garde P.kit, l'équipement complet. */
+const LANCES = createLancer(scene),
+  dispo = (i) => P.kit.includes(i) && !P.sans?.includes(i),
+  peutLancer = () => !(NET.on && NET.M.ph === 'over') && P.w > 0 && !P.lame && P.ammo[P.w] <= 0 && !(wpn().single && P.cd < 0.05) && P.melT >= 1 && !(P.sonT > 0) && !['mantle', 'over', 'wallclimb', 'hang', 'dead', 'lroll'].includes(P.st);
+// ce que je porte vraiment
+function porte() {
+  return P.sans?.length ? P.kit.filter((i) => !P.sans.includes(i)) : P.kit;
+}
+function rends() {
+  if (P.sans?.length) {
+    P.sans = [];
+    setKit(pm, P.kit, P.lw);
+  }
+  LANCES.trie((o) => o.qui !== 'moi');
+}
+function lancerArme() {
+  const w = P.w,
+    f = fwd(yaw),
+    o = V(P.p.x + f.x * 0.35, P.p.y + P.h * 0.8, P.p.z + f.z * 0.35),
+    c = V(P.p.x, o.y, P.p.z);
+  if (ray(c, f, 0.6).t < 0.55) o.copy(c); // collé à un mur : elle part de moi, pas de l'autre côté
+  const { pt } = aimPoint(),
+    v = elanArme(o, pt.distanceTo(o) < 0.8 ? V(o.x + f.x, o.y + Math.sin(pitch), o.z + f.z) : pt);
+  P.rel = P.chT = 0;
+  (P.sans ||= []).push(w);
+  P.wait[w] = 0;
+  P.lancT = now;
+  LANCES.lance('moi', w, o, v, pm.fins?.[w] || 0, modEff(pm.fins, w), yaw);
+  NET.lancer(w, o, v);
+  P.combat = Math.max(P.combat, 1);
+  setKit(pm, porte(), P.lw);
+  swap(0, !!P.avecL); // on finit à la lame si on en porte une, sinon au pistolet
+  S.woosh();
+  S.swing();
+  camRollV += 0.6;
+  shake = Math.max(shake, 0.16);
+}
+function armesLancees(pd) {
+  LANCES.trie((o) => o.qui === 'moi' || bots.some((b) => b.id === o.qui && b.sans?.includes(o.w)) || o.m.t < 0.5);
+  LANCES.pas(pd, (o) => {
+    if (o.m.sol) return heard(o.m.p, () => S.butt());
+    if (o.qui !== 'moi') return;
+    const p = V(o.m.p.x, o.m.p.y, o.m.p.z);
+    for (const b of bots) {
+      if (!b.alive || pal(b)) continue;
+      const s = b.sph.find((s) => s[0].distanceTo(p) < s[1] + LANCER.marge);
+      if (!s) continue;
+      o.choc = b;
+      const d = V(o.m.v.x, 0, o.m.v.z).normalize();
+      o.m.v = { x: -o.m.v.x * 0.15, y: 2.2, z: -o.m.v.z * 0.15 };
+      S.butt();
+      shake = Math.max(shake, 0.25);
+      (b.npc ? hitNpc : b.net ? hitNet : hitBot)(b, { d, wp: wpn(), wid: 'crosse', dmg: LANCER.degats, gone: 0, melee: true, lancee: true, dos: false }, 'body', p);
+      return;
+    }
+  });
+  // ramasser la sienne
+  if (P.st === 'dead') return;
+  for (const o of LANCES.L.values()) {
+    const p = o.m.p;
+    if (o.qui !== 'moi' || o.m.e === 2 || now - P.lancT < 1 || Math.hypot(p.x - P.p.x, p.z - P.p.z) > LANCER.ramasse || Math.abs(p.y - P.p.y) > 1.2) continue;
+    P.sans = P.sans.filter((w) => w !== o.w);
+    LANCES.ote('moi:' + o.w);
+    setKit(pm, porte(), P.lw);
+    feed(wpnA(o.w).name + ' récupéré');
+    S.pop();
+    break;
+  }
+}
+// une arme lancée vient de me toucher (ou un bot que je fais jouer)
+const assomme = (q) => {
+  q.slowT = Math.max(q.slowT || 0, LANCER.lent);
+  q.shakeT = Math.max(q.shakeT || 0, LANCER.tremble);
+};
 function reload() {
   const w = wpn();
-  if (w.lame) return;
+  if (w.lame || (!NPC && uneBalle())) return;
   if (w.single || P.rel > 0 || P.ammo[P.w] >= w.mag) return;
   if (P.st === 'hang') return feed('Suspendu : impossible de recharger');
   P.rel = 1;
@@ -3161,9 +3315,10 @@ function trace(o, d, max, from) {
 }
 // raccourci : l'arme de mêlée en main, prise au passage si elle ne fait pas encore partie de l'équipement
 function prendLame() {
+  if (P.impose && !P.avecL) return feed('Armes imposées : pas de lame cette manche');
   if (!P.avecL) {
     STASH.poseLame({ on: 1 });
-    if ((NET.live || NET.enDuel) && P.st !== 'dead') return feed('Arme de mêlée au prochain retour en jeu');
+    if ((NET.live || NET.enDuel || enVague(VG.COMBAT)) && P.st !== 'dead') return feed(enVague() ? 'Arme de mêlée à la prochaine pause' : 'Arme de mêlée au prochain retour en jeu');
     takeKit(true);
     toast(LAMES[pm.lameN], 'À la place de ta deuxième arme longue. Le reste se règle dans Équipement');
   }
@@ -3181,7 +3336,7 @@ function lameTick(dt) {
 }
 /* Dash de la lame : cinq mètres dans la direction tenue, au sol comme en l'air. En l'air et vers l'avant, le regard donne la pente. */
 function dash(dir, wl, f) {
-  if (P.daC > 0 || !['move', 'slide', 'wallrun', 'vault', 'dive', 'roll', 'flip', 'corner', 'barre'].includes(P.st)) return false;
+  if (P.daC > 0 || P.parT < PARADE.duree || !['move', 'slide', 'wallrun', 'vault', 'dive', 'roll', 'flip', 'corner', 'barre'].includes(P.st)) return false;
   if (P.st === 'dive' || P.st === 'slide' || P.st === 'roll') {
     // couché ou plié : il faut la place de se déplier
     if (!free(P.p.x, P.p.y + 0.02, P.p.z, 1.2)) return false;
@@ -3214,6 +3369,65 @@ function dash(dir, wl, f) {
   Fx.dust(P.p, 8, 1.6);
   return true;
 }
+/* La parade. Celui qui reçoit le coup décide : si sa garde est levée et qu'il fait face, il ne sent rien et le dit à l'attaquant,
+   qui se retrouve sonné. Une balle ne se pare pas. parade(q) : l'horloge du geste, celle qui part aussi sur le réseau. */
+const parade = (q) => (!q.lame ? -1 : q.sonT > 0 ? 2 + PARADE.sonne - q.sonT : q.parT < 2 ? q.parT : -1),
+  deFace = (q, y, o) => {
+    const x = o.x - q.x,
+      z = o.z - q.z,
+      l = Math.hypot(x, z),
+      f = fwd(y);
+    return l < 0.25 || (x * f.x + z * f.z) / l > PARADE.face;
+  };
+function parTick(pd) {
+  if (!P.lame || P.st === 'dead') return void ((P.parT = 9), (P.parQ = 0));
+  const t0 = P.parT;
+  if (t0 < 2) {
+    P.parT += pd;
+    if (t0 < PARADE.fenetre && P.parT >= PARADE.fenetre) P.lentT = Math.max(P.lentT || 0, PARADE.duree - PARADE.fenetre); // rien n'est venu : ouvert
+    if (P.parT >= (t0 < 1 ? PARADE.duree : 1 + PARADE.riposte)) P.parT = 9;
+  }
+  P.parQ = Math.max(0, (P.parQ || 0) - pd);
+  if (!(P.parQ > 0) || P.parT < 1 || P.sonT > 0 || P.lamU < LAME.a || ['dash', 'mantle', 'over', 'hang', 'wheel', 'wallclimb'].includes(P.st)) return;
+  P.parQ = P.parT = P.lamQ = 0;
+  P.lamU = 9;
+  P.lamI = -1;
+  P.combat = Math.max(P.combat, 1.2);
+  S.cloth();
+}
+const eclat = (e) => {
+  Fx.star(e, e.distanceTo(cam.position), '#fff2c0', 0.13);
+  Fx.burst(e, 14, '#ffe9a8', 4.5, { s: 0.02 });
+};
+// je reçois un coup de mêlée de b : paré ?
+function pare(b) {
+  if (!P.lame || !(P.parT < PARADE.fenetre) || P.sonT > 0 || !b?.p || !deFace(P.p, yaw, b.p)) return false;
+  P.parT = 1;
+  P.cd = 0; // la riposte peut partir tout de suite
+  P.adr = Math.min(100, P.adr + C.adrHit);
+  const f = fwd(yaw),
+    e = V(P.p.x + f.x * 0.6, P.p.y + P.h * 0.78, P.p.z + f.z * 0.6);
+  S.pare();
+  eclat(e);
+  num(e, 'Paré', 'crit');
+  shake = Math.max(shake, 0.3);
+  punch = Math.max(punch, 1.6);
+  NET.pare(b.id);
+  return true;
+}
+// quelqu'un a paré mon coup
+function sonne(par) {
+  if (P.st === 'dead') return;
+  P.sonT = PARADE.sonne;
+  P.lamU = P.melT = P.parT = 9;
+  P.lamQ = P.parQ = P.rq = 0;
+  if (par?.p) flinch(pm, V(P.p.x - par.p.x, 0, P.p.z - par.p.z).normalize(), 1.4, 'body');
+  if (NPC) return;
+  shake = Math.max(shake, 0.5);
+  camRollV += Math.random() < 0.5 ? -1 : 1;
+  toast('Paré', 'Tu es sonné');
+  toastT = 0.9;
+}
 /* Coup de lame : une fois par cible et par geste, à travers personne ni aucun mur. */
 const lamHit = new Set();
 let ruban = null;
@@ -3231,11 +3445,12 @@ function coupLame(pd) {
   if (!P.lame) return void (P.lamU = 9);
   P.lamQ = Math.max(0, (P.lamQ || 0) - pd);
   if (M0p) P.lamQ = 0.18; // un clic donné un peu tôt n'est pas perdu
-  if (P.lamQ > 0 && P.cd <= 0 && !['dead', 'mantle', 'over', 'hang', 'wheel', 'wallclimb'].includes(P.st)) {
+  if (P.lamQ > 0 && P.cd <= 0 && P.parT >= 1 && !(P.sonT > 0) && !['dead', 'mantle', 'over', 'hang', 'wheel', 'wallclimb'].includes(P.st)) {
     P.lamQ = 0;
     P.lamN = (P.lamT2 > 0 ? P.lamN + 1 : 0) || 0; // enchaînés, les coups alternent
     P.lamT2 = 1;
     P.lamU = 0;
+    P.parT = 9;
     P.cd = LAME.repos;
     P.combat = Math.max(P.combat, 1.2);
     lamHit.clear();
@@ -3358,6 +3573,7 @@ const vidange = (m, v) => {
   m.ptE = m.pt;
 };
 const peutTirer = () =>
+  !(P.sonT > 0) &&
   P.cd <= 0 &&
   P.rel <= 0 &&
   P.melT >= 1 &&
@@ -3556,12 +3772,19 @@ function bullets(dt, mine) {
       Fx.burst(e, 4, '#e0d6c2', 1.7, { nx: n[0], ny: n[1], nz: n[2] });
       if (Math.random() < 0.5) Fx.burst(e, 2, '#ffcf85', 3.5, { nx: n[0], ny: n[1], nz: n[2], s: 0.016 });
       wallSnd(e, dist);
+      if (ESSAIS.rebond && !s.reb && ricoche(s.wid, n, s.d)) {
+        // la même balle repart, une seule fois ; chez les autres joueurs, le même calcul la montre
+        const v = renvoie(n, s.d);
+        Fx.burst(e, 3, '#ffe9a0', 4, { nx: v.x, ny: v.y, nz: v.z, s: 0.018 });
+        shots.push({ ...s, p: e.clone().addScaledVector(v, 0.02), d: v, reb: true, dmg: s.dmg * REB.perte, life: REB.reste, beam: null, p0: s.p0 && e.clone(), wz: false });
+      }
     }
   }
 }
 function hurt(d, by, dir, part) {
   if (NPC) return void (P.hp = Math.max(5, P.hp - d)); // chute d'un bot : il s'en relève toujours
   if (P.inv > 0 || P.st === 'dead') return;
+  if (by) lacheGrappin(); // une balle reçue coupe le câble
   P.hp -= d;
   P.hurtT = 0;
   P.flow = 0;
@@ -3586,6 +3809,7 @@ function hurt(d, by, dir, part) {
   Ph.step(1e-3, { x: 0, y: -40, z: 0 }, 1);
   Ph.ragdoll(pm, { x: P.v.x, y: P.v.y, z: P.v.z }, dir || { x: 0, y: 0, z: 0 }, part || 'body');
   if (NET.on) NET.died(by?.id, part);
+  else VG.mort(VQ.D, 'moi');
   // d'où c'est venu : le trait de la balle reste affiché, la vue se tourne vers le tireur, et le message donne l'arme et la distance
   const k = by?.bot || by;
   P.killY = null;
@@ -3598,6 +3822,7 @@ function hurt(d, by, dir, part) {
     toast('À terre', [by.name, WEAPONS[k.wi] && wpnM(k, k.wi).name, Math.max(1, Math.round(d)) + ' m', part === 'head' && 'balle en tête'].filter(Boolean).join(' · '));
   } else toast('À terre', by?.name || '');
   if (run.on) run.on = false;
+  if (rue.on) finRue();
   if (by?.npc) {
     arena.lost++;
     if (NET.bots.moi) CERV.elimine(by);
@@ -3641,11 +3866,12 @@ function respawn() {
   }
   const z = zoneAt(P.p).id;
   Ph.unrag(pm);
-  const at = z === 'arene' ? [0, 0, 16.2, Math.PI] : z === 'atelier' ? [32.4, 0, -18, -Math.PI / 2] : ACCUEIL;
+  const at = VQ.map ? departV() : z === 'arene' ? [0, 0, 16.2, Math.PI] : z === 'atelier' ? [32.4, 0, -18, -Math.PI / 2] : ACCUEIL;
   tp(at);
   P.hp = 100;
   P.inv = 1.5;
   P.adr = Math.max(P.adr, C.adrStart);
+  rends();
   P.ammo = pleins();
   P.wait = [];
   P.chT = 0;
@@ -3663,7 +3889,9 @@ function tp([x, y, z, a]) {
   P.slideTo = null;
   P.over = P.skip = P.leapT = null;
   P.rel = 0;
-  P.melT = 9;
+  if (P.gr) lacheGrappin();
+  P.melT = P.parT = 9;
+  P.sonT = 0;
   P.flow = P.heavy = P.tuck = P.lrT = 0;
   P.qs = 0;
   if (a != null) {
@@ -3682,20 +3910,18 @@ function tp([x, y, z, a]) {
 
 // ---------- cibles ----------
 const targets = [];
-for (const z of [-10, -5, 0, 5, 10])
-  for (const d of [10, 20, 35, 50])
-    if (!(d === 20 && z === 5) && !(d === 35 && z === 0))
-      targets.push(W.target(base, 18 + d, 0, z + { 10: -1.4, 20: 1.4, 35: -0.5, 50: 0.5 }[d], { zone: 'stand', d }));
-for (const [x, z, a] of [
-  [33, 0, 6.5],
-  [46, 0, 8],
-])
-  targets.push(W.target(base, x, 0, z, { zone: 'stand', rail: a, d: x - 18 }));
+// couloirs de réglage : acier fixe à gauche, mannequins à droite, et une cible mobile chacun
+for (const [d, z] of [[10, 5.9], [20, 7.5], [35, 6], [50, 7.4], [28, 10], [50, 11.6]]) targets.push(W.target(base, 18 + d, 0, z, { zone: 'stand', d })); // prettier-ignore
+targets.push(W.target(base, 44, 0, 6.6, { zone: 'stand', rail: 1.6, d: 26 }), W.target(base, 60, 0, 10.9, { zone: 'stand', rail: 1.5, d: 42 }));
+for (const [L, ami] of [[RUE.cibles, false], [RUE.amis, true]]) for (const [x, z, y] of L) targets.push(W.target(base, x, y, z, { zone: 'rue', d: 8, ami })); // prettier-ignore
 for (const z of [-24.6, -22, -19.4]) targets.push(W.target(base, 29.3, 3, z, { zone: 'parcours', d: 8 }));
 const stats = { shot: 0, hit: 0 },
-  drill = { on: false, t: 0, pts: 0, shot0: 0, hits: 0, react: [], next: 0, best: store.get('stand', 0) };
+  drill = { on: false, t: 0, pts: 0, shot0: 0, hits: 0, react: [], next: 0, best: store.get('stand2', 0) };
+/* La rue : chrono du premier portique au second. Cible oubliée ou cible verte touchée : des secondes en plus. */
+const rue = { on: false, t: 0, hits: 0, amis: 0, shot0: 0, x: 0, best: store.get('rue', 0) };
 function hitTarget(q, pts, e, s) {
   if (q.want === 0) return;
+  if (q.zone === 'rue') return toucheRue(q, pts, e);
   q.swv += pts === 10 ? 9 : 6;
   q.flash = 0.12;
   stats.hit++;
@@ -3723,6 +3949,84 @@ function hitTarget(q, pts, e, s) {
     }
   }
 }
+function toucheRue(q, pts, e) {
+  q.swv += 8;
+  q.flash = 0.12;
+  q.want = 0;
+  q.back = 2;
+  if (!q.ami) stats.hit++;
+  heard(e, () => S.steel());
+  mark(pts === 10 ? 'head' : 'hit');
+  Fx.burst(e, 8, q.ami ? '#a8e070' : '#ffd08a', 3, { nx: -1, s: 0.018 });
+  if (!rue.on) return;
+  q.vu = true;
+  if (q.ami) {
+    rue.amis++;
+    S.fail();
+    feed('Cible verte : +' + RUE.ami + ' s', 'bad');
+  } else {
+    rue.hits++;
+    P.adr = Math.min(100, P.adr + 4);
+  }
+}
+const ciblesRue = targets.filter((q) => q.zone === 'rue');
+function finRue() {
+  rue.on = false;
+  for (const q of ciblesRue) q.want = 1;
+}
+function goRue() {
+  drill.on = false;
+  finRue();
+  tp(RUE.at);
+}
+function updRue(dt) {
+  const p = P.p,
+    x0 = rue.x,
+    ici = p.z > RUE.z1 && p.z < RUE.z2;
+  rue.x = p.x;
+  // le portique franchi vers l'est lance le chrono ; le repasser le relance
+  if (ici && x0 <= RUE.x1 && p.x > RUE.x1 && p.x - x0 < 2) {
+    drill.on = false;
+    Object.assign(rue, { on: true, t: 0, hits: 0, amis: 0, shot0: stats.shot });
+    for (const q of ciblesRue) {
+      q.want = q.up = 0;
+      q.vu = false;
+    }
+    P.ammo = pleins();
+    P.wait = [];
+    P.chT = 0;
+    mkGlass();
+    S.gate();
+    toast('C’est parti', 'Orange : tire. Vert : épargne.');
+    return;
+  }
+  if (!rue.on) return;
+  rue.t += dt;
+  for (const q of ciblesRue)
+    if (!q.vu && q.x - p.x < RUE.portee) {
+      q.vu = true;
+      q.want = 1;
+      q.t = 0;
+      S.pop();
+    }
+  if (!ici && p.x < RUE.x2) return finRue(); // sorti par le côté
+  if (!ici || p.x < RUE.x2) return;
+  const n = RUE.cibles.length,
+    oubli = n - rue.hits,
+    T = rue.t + oubli * RUE.rate + rue.amis * RUE.ami,
+    tirs = stats.shot - rue.shot0,
+    rec = !rue.best || T < rue.best;
+  if (rec) store.set('rue', (rue.best = T));
+  finRue();
+  S.win();
+  result(rec ? 'Nouveau record' : 'Rue terminée', [
+    [fr(T, 2) + ' s', 'temps final'],
+    [rue.hits + ' / ' + n, 'cibles, +' + RUE.rate + ' s par oubli'],
+    [rue.amis, 'vertes touchées, +' + RUE.ami + ' s'],
+    [(tirs ? Math.min(100, Math.round((rue.hits / tirs) * 100)) : 0) + ' %', 'précision'],
+    [fr(rue.best, 2) + ' s', 'record'],
+  ]);
+}
 function updTargets(dt) {
   for (const q of targets) {
     q.t += dt;
@@ -3736,12 +4040,13 @@ function updTargets(dt) {
       q.piv.position.z = q.z;
     }
     if (!drill.on || q.zone !== 'stand') {
-      if (q.want === 0 && (q.back -= dt) <= 0 && !(q.zone === 'parcours' && run.on)) q.want = 1;
+      if (q.want === 0 && (q.back -= dt) <= 0 && !(q.zone === 'parcours' && run.on) && !(q.zone === 'rue' && rue.on)) q.want = 1;
     }
     q.m.emissive.set(q.flash > 0 ? '#ff7a3c' : '#000');
   }
 }
 function startDrill() {
+  if (rue.on) finRue();
   drill.on = true;
   drill.t = 30;
   drill.pts = drill.hits = 0;
@@ -3782,7 +4087,7 @@ function updDrill(dt) {
       acc = n ? (drill.hits / n) * 100 : 0,
       re = drill.react.length ? drill.react.reduce((a, b) => a + b) / drill.react.length : 0,
       rec = drill.pts > drill.best;
-    if (rec) store.set('stand', (drill.best = drill.pts));
+    if (rec) store.set('stand2', (drill.best = drill.pts));
     S.win();
     result(rec ? 'Nouveau record' : 'Série terminée', [
       [drill.pts, 'points'],
@@ -3794,10 +4099,58 @@ function updDrill(dt) {
 }
 
 // ---------- parcours chronométré ----------
-const run = { on: false, t: 0, i: 0, bonus: 0, best: store.get('course2', 0), rec: [], split: [] },
-  gates = COURSE.map((c) => W.gate(base, c.g));
+const run = { on: false, t: 0, i: 0, bonus: 0, best: store.get('course3', 0), rec: [], split: [] },
+  gates = COURSE.map((c, i) => W.gate(base, c.g, i));
 let ghost = null,
-  gData = store.get('ghost2', null);
+  gData = store.get('ghost3', null),
+  gB64 = null; // mon passage prêt à envoyer
+/* Les temps des potes : gardés dans le navigateur, avec leur fantôme une fois reçu. On peut donc courir contre eux même seul. */
+const AMIS = store.get('amis3', {}) || {};
+let choixF = store.get('rival3', null), // voir rival() dans temps.js
+  rivN, // contre qui on court : un pseudo, '' pour mon record, null pour personne
+  rivD = null, // son passage
+  rivC = '';
+const tabTemps = () => TP.tableau(AMIS, NET.name || 'Toi', run.best, NET.on ? NET.players().map((p) => p.n) : []);
+function monFantome() {
+  if (!gData) return '';
+  return (gB64 ??= TP.emballe(gData));
+}
+function tempsDe(nom, t, avant) {
+  if (!TP.note(AMIS, nom, t)) return;
+  store.set('amis3', AMIS);
+  if (avant && t < avant) feed(nom + ' passe à ' + fr(t, 2) + ' s au parcours');
+}
+function recuFantome(nom, t, g) {
+  if (AMIS[nom]?.t !== t || !TP.deballe(g)) return;
+  AMIS[nom].g = g;
+  store.set('amis3', AMIS);
+  if (zone === 'parcours') feed('Fantôme de ' + nom + ' prêt', 'good');
+}
+// contre qui, et son passage ; demandé au pote s'il est là et qu'on ne l'a pas encore
+function majRival() {
+  const T = tabTemps();
+  rivN = TP.rival(T, choixF);
+  const o = rivN ? AMIS[rivN] : null,
+    c = rivN + '/' + (o ? o.t + '/' + !!o.g : run.best);
+  if (c !== rivC) {
+    rivC = c;
+    rivD = rivN == null ? null : rivN === '' ? gData : o?.g ? TP.deballe(o.g) : null;
+  }
+  if (NET.on) NET.veutFantome(o && !o.g && (zone === 'parcours' || auDepart()) ? rivN : '', o?.t);
+  W.temps(T.slice(0, 6).map((q, i) => [i + 1 + '. ' + q.n, fr(q.t, 2) + ' s', q.moi ? 1 : q.n === rivN ? 2 : 0]));
+}
+// devant le premier portique, d'un côté ou de l'autre de la porte du hub
+const auDepart = () => !map && !run.on && Math.abs(P.p.x - COURSE[0].at[0]) < 1.6 && Math.abs(P.p.z - COURSE[0].at[2]) < 4,
+  departDit = () => sayK('{KeyT} · ') + (rivN ? 'contre ' + rivN + ', ' + fr(AMIS[rivN]?.t || 0, 2) + ' s' : rivN === '' ? 'contre ton record' : 'sans fantôme');
+function rivalSuivant() {
+  const T = tabTemps();
+  if (!T.length) return feed('Pas encore de temps : fais un premier passage');
+  store.set('rival3', (choixF = TP.suivant(T, rivN)));
+  majRival();
+  toast(rivN ? 'Contre ' + rivN : rivN === '' ? 'Contre ton record' : 'Sans fantôme', rivN ? fr(AMIS[rivN].t, 2) + ' s' + (rivD ? '' : ' · fantôme en route') : '');
+  S.pop();
+}
+let rivT = 0;
 const inBox = (b, p = P.p) => p.x > b[0] - 0.3 && p.x < b[1] + 0.3 && p.z > b[2] && p.z < b[3] && p.y >= b[4] - 0.1 && p.y < b[5];
 function resetRun() {
   run.on = false;
@@ -3835,6 +4188,12 @@ function course(dt) {
       ]);
     }
   }
+  if (run.on && run.i < RACCOURCI.de && inBox(RACCOURCI.box)) toast('Raccourci non compté', 'Passe d’abord les murets de la rue');
+  else if (run.on && run.i < RACCOURCI.a && inBox(RACCOURCI.box)) {
+    run.i = RACCOURCI.a;
+    S.gate();
+    toast('Raccourci · ' + fr(run.t, 2) + ' s', say(COURSE[run.i].tip));
+  }
   const c = COURSE[run.i];
   if (c && inBox(c.box)) {
     if (run.i === 0) {
@@ -3861,10 +4220,13 @@ function course(dt) {
       const T = Math.max(0, run.t - run.bonus),
         rec = !run.best || T < run.best;
       if (rec) {
-        store.set('course2', (run.best = T));
+        store.set('course3', (run.best = T));
         gData = run.rec;
-        store.set('ghost2', gData);
+        gB64 = null;
+        store.set('ghost3', gData);
+        NET.monTemps();
       }
+      const riv = rivN ? AMIS[rivN] : null;
       S.win();
       result(rec ? 'Nouveau record' : 'Parcours terminé', [
         [fr(T, 2) + ' s', 'temps final'],
@@ -3872,14 +4234,17 @@ function course(dt) {
         [run.fall, 'passages par la rue, +3 s'],
         [medal(T), 'médaille'],
         [fr(run.best, 2) + ' s', 'record'],
+        ...(riv ? [[(T < riv.t ? '−' : '+') + fr(Math.abs(T - riv.t), 2) + ' s', 'sur ' + rivN]] : []),
       ]);
     }
   }
+  if (!run.on && (rivT -= dt) <= 0) ((rivT = 0.5), majRival());
   gates.forEach((g, i) => {
     g.visible = i === run.i && (run.on || i === 0);
     g.userData.m.opacity = 0.13 + Math.sin(now * 4) * 0.05;
   });
-  const gh = run.on && gData;
+  const fD = rivD,
+    gh = run.on && fD;
   if (gh) {
     if (!ghost) {
       ghost = makeMan(scene, { shell: '#58e0d0', sub: '#2aa89a', accent: '#b8fff6' });
@@ -3894,11 +4259,11 @@ function course(dt) {
       setGun(ghost, WEAPONS[0]);
     }
     let k = 0;
-    while (k < gData.length - 1 && gData[k + 1][0] < run.t) k++;
-    const a = gData[k],
-      b = gData[Math.min(k + 1, gData.length - 1)],
+    while (k < fD.length - 1 && fD[k + 1][0] < run.t) k++;
+    const a = fD[k],
+      b = fD[Math.min(k + 1, fD.length - 1)],
       u = cl((run.t - a[0]) / Math.max(0.01, b[0] - a[0]), 0, 1);
-    ghost.root.visible = run.t < gData.at(-1)[0];
+    ghost.root.visible = run.t < fD.at(-1)[0];
     if (ghost.root.visible)
       poseMan(
         ghost,
@@ -4014,6 +4379,7 @@ function reward(name, head, st, net) {
 // Joueur distant : je décide de l'impact, il applique les dégâts
 // une balle en tête suffit ; au pompe, il faut deux plombs du même tir : la tête se vise, elle ne se gagne pas à la loterie
 function headTap(s, b) {
+  if (s.reb) return false; // après un rebond, la tête n'est plus mortelle d'un coup
   if (!s.grp) return s.wid !== 'pompe';
   const n = (s.grp.get(b) || 0) + 1;
   s.grp.set(b, n);
@@ -4026,7 +4392,9 @@ function touche(b, s, part, e, d, oneTap) {
   P.adr = Math.min(100, P.adr + C.adrHit);
   num(
     e,
-    s.melee
+    s.lancee
+      ? 'Sonné ' + Math.round(d)
+      : s.melee
       ? s.dos
         ? 'Dans le dos'
         : String(Math.round(d))
@@ -4043,6 +4411,7 @@ function touche(b, s, part, e, d, oneTap) {
   mark(part === 'head' ? 'head' : 'hit');
   part === 'head' ? S.head() : S.hit();
 }
+const codeCoup = (s) => (s.lancee ? LANCE : s.melee ? MELEE : WEAPONS.indexOf(s.wp));
 function hitNet(b, s, part, e) {
   if (b.alive && b.prot && NET.fight()) {
     Fx.burst(e, 5, '#9fe8df', 2);
@@ -4050,7 +4419,7 @@ function hitNet(b, s, part, e) {
   }
   if (!b.alive || !NET.fight() || b.away) return Fx.burst(e, 4, '#f0a070', 2);
   const z = ZONE[part],
-    oneTap = s.melee ? s.dos : s.wp.one || (part === 'head' && headTap(s, b)),
+    oneTap = uneBalle() || (s.melee ? s.dos : s.wp.one || (part === 'head' && headTap(s, b))),
     d = oneTap ? 200 : s.melee ? s.dmg : s.dmg * falloff(s.wp, s.gone) * z.k;
   if (part === 'head' && !oneTap) knock(b.m, s.d);
   else flinch(b.m, s.d, part === 'head' ? 1.3 : 0.8, part);
@@ -4066,11 +4435,13 @@ function hitNet(b, s, part, e) {
     (b.att ||= []).push({ e: e.clone(), melee: s.melee });
     if (b.att.length > 12) b.att.shift();
     if (s.melee) NET.crosse(b.id);
-    NET.hit(b.id, d, part, WEAPONS.indexOf(s.wp), s.d); // sans effet en ligne avec serveur : compté dans les essais
+    NET.hit(b.id, d, part, s.melee ? MELEE : WEAPONS.indexOf(s.wp), s.d); // sans effet en ligne avec serveur : compté dans les essais
     return;
   }
-  touche(b, s, part, e, d, oneTap);
-  NET.hit(b.id, d, part, WEAPONS.indexOf(s.wp), s.d);
+  // il a la garde levée face à moi : on attend sa réponse avant d'annoncer la touche
+  if (s.melee && !s.lancee && b.lam?.par >= 0 && b.lam.par < PARADE.fenetre && deFace(b.p, b.yaw, P.p)) b.doute = { t: 0.3, f: () => touche(b, s, part, e, d, oneTap) };
+  else touche(b, s, part, e, d, oneTap);
+  NET.hit(b.id, d, part, codeCoup(s), s.d);
 }
 // force de l'impact qui emporte le corps à la mort, selon l'arme
 const RAGK = { pistolet: 0.9, lame: 1.2, fusil: 1, pompe: 1.35, sniper: 1.6 };
@@ -4111,9 +4482,9 @@ function setDummies(on) {
   delBots('stand');
   if (on)
     [
-      [25, 0.7, 8],
-      [37, -5.2, 20],
-      [52, 5.4, 35],
+      [26, 11.4, 8],
+      [38, 10.4, 20],
+      [53, 11, 35],
     ].forEach(([x, z, d], i) => {
       const b = Object.assign(netBot('stand' + i), { net: false, dummy: true, zone: 'stand', name: 'Mannequin ' + d + ' m', p: { x, y: 0, z }, yaw: Math.PI / 2, g: true, st: 'move', dd: { x: 1, z: 0 } });
       trash(b.m);
@@ -4150,6 +4521,7 @@ const MUET = new Proxy({}, { get: () => () => {} }), // ses bruits passent par m
 arena.n = NBOTS.includes(arena.n) && arena.n ? arena.n : 3;
 arena.dif = NIVEAUX[arena.dif] ? arena.dif : 1;
 arena.sl = arena.sl === 0 ? 0 : 1;
+arena.vg = CARTES[arena.vg] ? arena.vg : -1; // map des vagues ; -1 : elle change à chaque partie
 arena.k = arena.lost = 0;
 // le temps de `f`, le bot est le joueur
 function incarne(b, f) {
@@ -4225,7 +4597,7 @@ function naitre(b) {
 }
 function joueBot(b, dt) {
   if (!b.alive) {
-    if ((b.resp -= dt) <= 0) naitre(b);
+    if ((b.resp -= dt) <= 0 && !vagD()?.ph) naitre(b); // pendant les vagues, c'est peuple() qui les fait entrer
     return;
   }
   const pd = dt * b.ts;
@@ -4307,7 +4679,7 @@ function tirDeBot(b, w, c, o, sp) {
 }
 // une balle de bot sur moi
 function degatsBot(s, part) {
-  const L = NIVEAUX[arena.dif];
+  const L = nivBots();
   if (s.wp.one && L.tete) return 999;
   if (part === 'head' && headTap(s, P) && C.headKill && L.tete) return 999;
   return Math.min(s.wp.one ? 90 : 999, s.dmg * falloff(s.wp, s.gone) * ZONE[part].k * L.deg);
@@ -4324,9 +4696,13 @@ function crosseBot(b) {
     d = Math.hypot(x, z);
   if (d > R * 2 + C.meleeReach + 0.15 || Math.abs(P.p.y - b.p.y) > 1.3 || (d > 0.4 && (-Math.sin(b.yaw) * x - Math.cos(b.yaw) * z) / d < 0.7) || !los(head(b), head(P))) return; // prettier-ignore
   b.melF = true;
+  if (P.inv <= 0 && pare(b)) {
+    if (!b.net) incarne(b, () => sonne(MOI)); // sinon, celui qui le fait jouer s'en charge
+    return;
+  }
   S.butt();
   // même règle pour eux : seulement dans le dos d'un coup, et jamais aux niveaux où ils ne tuent pas d'une balle
-  hurt(NIVEAUX[arena.dif].tete ? (deDos(P, b, fwd(yaw)) ? 200 : C.meleeFace) : 55, b, V(x / (d || 1), 0, z / (d || 1)), 'body');
+  hurt(nivBots().tete ? (deDos(P, b, fwd(yaw)) ? 200 : C.meleeFace) : 55, b, V(x / (d || 1), 0, z / (d || 1)), 'body');
 }
 // je touche un bot : l'effet est immédiat, le compte est tenu par celui qui le fait jouer
 function hitNpc(b, s, part, e) {
@@ -4341,16 +4717,19 @@ function hitNpc(b, s, part, e) {
   b.style = styleNow();
   stats.hit++;
   touche(b, s, part, e, d, oneTap);
-  if (b.net) NET.hit(b.id, d, part, WEAPONS.indexOf(s.wp), s.d);
-  else blesse(b, d, part, s.d, monId(), s.wid);
+  if (b.net) NET.hit(b.id, d, part, codeCoup(s), s.d);
+  else {
+    if (s.lancee) assomme(b);
+    blesse(b, d, part, s.d, monId(), s.wid);
+  }
 }
 function blesse(b, d, part, dir, by, wid) {
   if (!b.alive || b.inv > 0) return;
   const z = ZONE[part];
   b.hp -= d;
   b.hurtT = b.flow = 0;
-  if (z.slow) b.slowT = z.slow * 0.7;
-  if (z.shake) b.shakeT = z.shake;
+  if (z.slow) b.slowT = Math.max(b.slowT || 0, z.slow * 0.7);
+  if (z.shake) b.shakeT = Math.max(b.shakeT || 0, z.shake);
   if (part === 'head') {
     b.shakeT = 0.45;
     b.slowT = Math.max(b.slowT || 0, 0.35);
@@ -4365,7 +4744,8 @@ function blesse(b, d, part, dir, by, wid) {
   b.hp = 0;
   b.st = 'dead';
   b.bt = 0;
-  b.resp = NIVEAUX[arena.dif].retour;
+  b.resp = nivBots().retour;
+  vagueMort();
   b.sph = [];
   Ph.ragdoll(b.m, { x: b.v.x * 0.6, y: 0, z: b.v.z * 0.6 }, V(dir.x, 0, dir.z), part, RAGK[wid] ?? 1);
   mortDeBot(b, by, part === 'head');
@@ -4374,6 +4754,7 @@ function blesse(b, d, part, dir, by, wid) {
   NET.bots.mort(b.i, by, part);
 }
 function mortDeBot(b, by, tete) {
+  NET.on ? NET.vaguePoint(by) : VG.point(VQ.D, by);
   if (by === monId()) {
     mark('kill');
     S.kill(legDe(pm, P.w), STASH.combo().n + 1);
@@ -4384,15 +4765,17 @@ function mortDeBot(b, by, tete) {
 }
 // ceux que les bots peuvent chasser : moi et les autres joueurs du groupe présents dans l'arène
 const proies = () => {
-  const L = [];
-  if (P.st !== 'dead' && P.inv <= 0 && zoneAt(P.p).id === 'arene') L.push({ id: monId(), p: P.p, v: P.v, h: P.h, st: P.st, g: P.g, yaw, pitch, bt: P.bt, fireT: P.fireT || 0, sil: wpn().sil, rel: P.rel, hp: P.hp, m: pm, crouch: P.crouch }); // prettier-ignore
-  for (const b of bots) if (b.net && !b.npc && b.alive && b.s && !b.away && zoneAt(b.p).id === 'arene') L.push({ id: b.id, p: b.p, v: b.v, h: b.h, st: b.st, g: b.g, yaw: b.yaw, pitch: b.pitch, bt: b.bt, fireT: b.boltT < 0.3 ? 0.3 - b.boltT : 0, rel: b.s.reload || 0, hp: b.hp, m: b.m, crouch: b.h < 1.4 }); // prettier-ignore
+  const L = [],
+    D = vagD(),
+    joue = (id) => !D?.ph || (D.ph === VG.COMBAT && VG.debout(D, id));
+  if (joue(monId()) && P.st !== 'dead' && P.inv <= 0 && (VQ.map || zoneAt(P.p).id === 'arene')) L.push({ id: monId(), p: P.p, v: P.v, h: P.h, st: P.st, g: P.g, yaw, pitch, bt: P.bt, fireT: P.fireT || 0, sil: wpn().sil, rel: P.rel, hp: P.hp, m: pm, crouch: P.crouch }); // prettier-ignore
+  for (const b of bots) if (b.net && !b.npc && b.alive && b.s && !b.away && joue(b.id) && (VQ.map || zoneAt(b.p).id === 'arene')) L.push({ id: b.id, p: b.p, v: b.v, h: b.h, st: b.st, g: b.g, yaw: b.yaw, pitch: b.pitch, bt: b.bt, fireT: b.boltT < 0.3 ? 0.3 - b.boltT : 0, rel: b.s.reload || 0, hp: b.hp, m: b.m, crouch: b.h < 1.4 }); // prettier-ignore
   return L;
 };
-const CERV = createCerveaux({ incarne, ray, los, free, groundAt, wallAt, bots, proies, ARENE, B, BARS, ANGLES, WEAPONS, R, temps: () => now, niveau: () => NIVEAUX[arena.dif], ralenti: () => arena.sl, C }); // prettier-ignore
+const CERV = createCerveaux({ incarne, ray, los, free, groundAt, wallAt, bots, proies, ARENE, B, BARS, ANGLES, WEAPONS, R, temps: () => now, niveau: nivBots, ralenti: () => arena.sl, C, terrain: () => VQ.map, vague: () => vagD()?.v || 9 }); // prettier-ignore
 /* Nombre et difficulté : en groupe, ceux du chef ; seul, les miens. Les bots n'existent que s'il y a quelqu'un dans l'arène. */
 const enGroupe = () => NET.on && !NET.srv && NET.ready;
-function peuple() {
+function peuple(dt) {
   const G = enGroupe();
   if (G) {
     const c = NET.M.cfg;
@@ -4404,6 +4787,7 @@ function peuple() {
     }
     if (!NET.bots.moi) return;
   } else if (NET.on && !NET.ready) return;
+  if (vagD()?.ph) return peupleVague(vagD(), dt);
   const n = map || visit ? 0 : G ? arena.n : zone === 'arene' ? arena.n : 0;
   for (const b of bots.filter((q) => q.npc && q.i >= n)) otePnj(b);
   for (let i = 0; i < n; i++) if (!bots.some((b) => b.npc && b.i === i)) naitre(neufBot(i));
@@ -4413,6 +4797,153 @@ function slBots(v, dit) {
   arena.sl = v;
   if (!v) for (const b of bots) if (b.npc && !b.net) b.bt = 0;
   if (dit) toast(v ? 'Les bots ont le ralenti' : 'Bots sans ralenti', v ? '' : 'Le tien marche toujours');
+}
+/* ---------- vagues de bots ----------
+   Les règles sont dans vagues.js. En groupe, le meneur les tient (NET.M.va) ; seul, c'est VQ.D. Celui qui fait jouer les bots
+   (NET.bots.moi) les fait entrer et compte les morts : VQ.n = [partie, vague, bots éliminés].
+   VQ.map : la map des vagues où je suis. Les autres membres du groupe restent au camp. */
+const VQ = { D: VG.neuf(), veut: false, n: [0, 0, 0], t: 0, vu: '', map: null };
+function vagD() {
+  return NET.on ? (NET.ready && NET.M.ph === 'hub' && NET.M.va) || null : (map && map !== VQ.map) || visit ? null : VQ.D;
+}
+// je suis dans la partie en cours (à cette étape, si on la donne)
+const enVague = (ph) => {
+  const D = vagD();
+  return !!D?.ph && D.ph !== VG.FIN && (!ph || D.ph === ph) && D.j.includes(monId());
+};
+function nivBots() {
+  const D = vagD();
+  return NIVEAUX[D?.ph ? VG.VAG.dif[Math.max(1, D.v) - 1] : arena.dif];
+}
+// ma place de départ : une par joueur, dans l'ordre d'arrivée
+const departV = () => VQ.map.departs[Math.max(0, vagD()?.j.indexOf(monId()) ?? 0) % VQ.map.departs.length];
+// passage du camp à la map des vagues, et retour
+function terrainVague(m) {
+  if (VQ.map && map !== VQ.map) VQ.map = null; // un match a déjà changé de terrain
+  if (m === VQ.map || (map && !VQ.map)) return;
+  VQ.map = m;
+  world(m);
+  P.inCov = false;
+  if (m) {
+    tp(departV());
+    toast(m.n, m.d);
+  } else {
+    P.out = false;
+    if (P.st === 'dead') respawn();
+    tp([0, 0, 16.2, Math.PI]);
+    P.hp = 100;
+    P.inv = 1.5;
+  }
+  pose(0);
+}
+// parti ailleurs par le menu ou dans un groupe
+function quitteVague() {
+  VQ.veut = false;
+  VQ.D = VG.neuf(VQ.D.r);
+  if (!VQ.map) return;
+  if (map === VQ.map) world(null);
+  VQ.map = null;
+  P.out = false;
+}
+function veutVague() {
+  const D = vagD(),
+    v = NET.on ? !NET.vague : !VQ.veut;
+  if (!D || NET.srv) return;
+  if (v && D.ph === VG.FIN) return;
+  if (v && D.ph && D.j.length >= VG.VAG.max && !D.j.includes(monId())) return feed('Les vagues se jouent à quatre au plus', 'bad');
+  NET.on ? NET.veutVague(v) : (VQ.veut = v);
+  v ? S.gate() : S.pop();
+}
+const vagueCompte = () => (NET.on ? NET.vagueTue(VQ.n) : VG.tue(VQ.D, ...VQ.n));
+function vagueMort() {
+  if (vagD()?.ph !== VG.COMBAT) return;
+  VQ.n[2]++;
+  vagueCompte();
+}
+function peupleVague(D, dt) {
+  const L = bots.filter((b) => b.npc);
+  if (D.ph !== VG.COMBAT) {
+    for (const b of L) if (b.alive) otePnj(b);
+    return;
+  }
+  // nouvelle vague, ou je prends la suite de quelqu'un : je repars du compte du meneur
+  if (VQ.n[0] !== D.r || VQ.n[1] !== D.v) VQ.n = [D.r, D.v, 0];
+  if (D.k > VQ.n[2]) VQ.n[2] = D.k;
+  vagueCompte();
+  const vifs = L.filter((b) => b.alive).length;
+  if ((VQ.t -= dt) > 0 || vifs >= VG.places(D.j.length) || D.tot - VQ.n[2] - vifs <= 0) return;
+  for (let i = 0; i < 8; i++) {
+    const b = L.find((q) => q.i === i);
+    if (b && (b.alive || b.resp > 0)) continue; // son corps est encore au sol
+    VQ.t = 0.4;
+    return naitre(b || neufBot(i));
+  }
+}
+// ce que chaque changement d'étape fait chez moi
+function vagues(dt) {
+  if (!NET.on) {
+    if ((map && map !== VQ.map) || visit || !started) {
+      if (VQ.D.ph) VQ.D = VG.neuf(VQ.D.r);
+      VQ.veut = false;
+    } else VG.pas(VQ.D, dt, VQ.veut ? ['moi'] : [], arena.vg);
+  } else {
+    VQ.veut = false;
+    if (VQ.D.ph) VQ.D = VG.neuf(VQ.D.r);
+  }
+  const D = vagD();
+  if (!D || D.ph === VG.FIN) NET.on ? NET.veutVague(false) : (VQ.veut = false);
+  const moi = !!D?.ph && D.j.includes(monId()),
+    cle = D?.ph ? D.r + ':' + D.v + ':' + D.ph : '';
+  terrainVague(moi ? carte(D.c) : null);
+  if (VQ.map && hit.has('KeyT') && D.ph !== VG.FIN) veutVague();
+  if (cle !== VQ.vu) {
+    const avant = VQ.vu;
+    VQ.vu = cle;
+    if (moi && D.ph === VG.PAUSE) {
+      if (D.v > 1) (toast('Vague ' + (D.v - 1) + ' terminée', 'Change d’arme, la suite arrive'), S.win());
+      if (P.st !== 'dead') {
+        takeKit(true);
+        P.hp = 100;
+        rends();
+        P.ammo = pleins();
+        P.rel = P.chT = 0;
+        P.wait = [];
+      }
+    } else if (moi && D.ph === VG.COMBAT) {
+      toast('Vague ' + D.v + ' sur ' + VG.VAG.bots.length, D.tot + ' bots · ' + nivBots().n.toLowerCase());
+      S.gate();
+    } else if (moi && D.ph === VG.FIN) {
+      toast(D.w ? 'Vagues réussies' : D.m.length < D.j.length ? 'Temps écoulé' : 'Perdu à la vague ' + D.v, D.j.length < 2 ? D.s[0] + (D.s[0] > 1 ? ' éliminations' : ' élimination') : D.j.map((id, i) => [D.s[i], id === monId() ? 'toi' : NET.nom(id)]).sort((a, b) => b[0] - a[0]).map(([n, q]) => q + ' ' + n).join(' · ')); // prettier-ignore
+      D.w ? S.win() : S.fail();
+    } else if (!moi && D?.ph === VG.PAUSE && D.v === 1 && !avant) feed(NET.nom(D.j[0]) + ' lance les vagues, ' + say('{KeyT}') + ' dans l’arène pour venir');
+  }
+  if (!moi) return;
+  if (P.st === 'dead') {
+    if (D.ph === VG.PAUSE) {
+      P.out = false;
+      takeKit(true);
+      respawn();
+    } else if (D.ph === VG.FIN && P.out) P.out = false;
+  } else if (D.ph === VG.COMBAT && D.m.includes(monId())) {
+    // arrivé en pleine vague : je regarde jusqu'à la prochaine
+    Ph.unrag(pm);
+    P.st = 'dead';
+    P.out = true;
+    P.t = P.bt = 0;
+    toast('Vague en cours', 'Tu entres à la prochaine');
+  }
+}
+// haut de l'écran : [grand, petit, consigne], ou rien
+function vagHud() {
+  const D = vagD();
+  if ((zone !== 'arene' && !VQ.map) || !D?.ph) return null;
+  const n = VG.VAG.bots.length,
+    r = VG.reste(D),
+    T = sayK(D.j.includes(monId()) ? '{KeyT} quitter les vagues' : '{KeyT} rejoindre les vagues'),
+    s = D.j.length + (D.j.length > 1 ? ' joueurs' : ' joueur') + (D.m.length ? ', ' + D.m.length + ' à terre' : '');
+  if (D.ph === VG.FIN) return [D.w ? 'Gagné' : 'Perdu', 'vague ' + D.v + ' sur ' + n, s];
+  if (D.ph === VG.PAUSE) return [String(Math.ceil(D.left)), 'avant la vague ' + D.v + ' sur ' + n, s + ' · ' + T];
+  return [String(r), (r > 1 ? 'bots restants' : 'bot restant') + ' · vague ' + D.v + ' sur ' + n + (D.left < 30 ? ' · ' + Math.ceil(D.left) + ' s' : ''), s + ' · ' + T];
 }
 function otePnj(b) {
   b.zone = 'parti';
@@ -4425,7 +4956,7 @@ function setBots(o) {
   }
   const n = arena.n;
   Object.assign(arena, o);
-  store.set('bots', { n: arena.n, dif: arena.dif, sl: arena.sl });
+  store.set('bots', { n: arena.n, dif: arena.dif, sl: arena.sl, vg: arena.vg });
   if (o.sl != null) slBots(o.sl, started && zone === 'arene');
   if (o.n != null || o.dif != null) arena.k = arena.lost = 0;
   if (o.dif != null) for (const b of bots) if (b.npc) CERV.reveil(b);
@@ -5066,11 +5597,12 @@ function eyeFP(dt) {
   if (w.lame) {
     // la lame : même geste que vu de dehors, posé devant l'œil
     const da = (f.da = (f.da || 0) + ((st === 'dash' ? 1 : 0) - (f.da || 0)) * (1 - Math.exp(-(st === 'dash' ? 40 : 9) * dt))),
-      G = gesteLame(P.lamU ?? 9, P.lamN || 0, da, null, pm.lameN || 0, (f.vieL = vieLame(pm.lameN || 0, P.lamT || 0, P.lamI ?? -1, P.lamK || 0, run, P.lamU < 1 ? P.lamU : -1, P.lamN || 0, da))),
+      G = gesteLame(P.lamU ?? 9, P.lamN || 0, da, null, pm.lameN || 0, (f.vieL = vieLame(pm.lameN || 0, P.lamT || 0, P.lamI ?? -1, P.lamK || 0, run, P.lamU < 1 ? P.lamU : -1, P.lamN || 0, da, parade(P)))),
       libre = 1 - G.k,
       e = 1 - sm(P.lamT / 0.17),
       L = f.vieL,
-      vif = P.lamU < 0.62 || st === 'dash' ? 1 : P.lamI >= 0 ? (pm.lameN === 2 ? 0.5 : 0.12) : 0,
+      pr_ = parade(P),
+      vif = P.lamU < 0.62 || st === 'dash' || (pr_ >= 0 && (pr_ > 1 ? pr_ % 1 < 0.12 : pr_ < PARADE.fenetre + 0.1)) ? 1 : P.lamI >= 0 ? (pm.lameN === 2 ? 0.5 : 0.12) : 0,
       vf = (f.lvf = vif > (f.lvf || 0) ? vif : (f.lvf || 0) + (vif - (f.lvf || 0)) * (1 - Math.exp(-7 * dt))),
       calme = libre * (P.lamI >= 0 ? 0.55 : 1),
       tt = f.t,
@@ -5255,7 +5787,7 @@ function etat(pd, vue) {
     empty: !wpn().single && P.ammo[P.w] <= 0,
     bolt: wpn().bolt ? P.boltT / BOLT : 0,
     mel: P.melT,
-    lame: P.lame ? { u: P.lamU ?? 9, n: P.lamN || 0, da: P.st === 'dash' ? 1 : 0, m: pm.lameN || 0, insp: P.lamI ?? -1, vie: vieLame(pm.lameN || 0, P.lamT || 0, P.lamI ?? -1, P.lamK || 0, cl((hsp() - 6) / 2.5, 0, 1), P.lamU < 1 ? P.lamU : -1, P.lamN || 0, P.st === 'dash' ? 1 : 0) } : null,
+    lame: P.lame ? { u: P.lamU ?? 9, n: P.lamN || 0, da: P.st === 'dash' ? 1 : 0, m: pm.lameN || 0, insp: P.lamI ?? -1, par: parade(P), vie: vieLame(pm.lameN || 0, P.lamT || 0, P.lamI ?? -1, P.lamK || 0, cl((hsp() - 6) / 2.5, 0, 1), P.lamU < 1 ? P.lamU : -1, P.lamN || 0, P.st === 'dash' ? 1 : 0, parade(P)) } : null,
     dash: P.st === 'dash',
     tuck: mode === 'air' ? P.tuck || 0 : 0,
     sh: P.sh,
@@ -5335,9 +5867,14 @@ function note(dt) {
 export function tick(dt) {
   now += dt;
   note(dt);
-  if (NET.on && hit.has('KeyG')) NET.toggleOk();
+  if (NET.on && hit.has('KeyG') && !(playing && peutLancer())) NET.toggleOk();
   NET.step();
   mallette();
+  zoneArmes();
+  proieVue(dt);
+  if (hit.has('KeyG') && !NET.frozen && peutLancer()) (hit.delete('KeyG'), lancerArme());
+  balle();
+  vagues(dt);
   if (REEL) {
     // film de fin de match : la partie s'arrête derrière, le reste de la page suit le film
     if (!REEL.on && NET.reelAt && performance.now() > NET.reelAt) {
@@ -5393,9 +5930,9 @@ export function tick(dt) {
       yaw += wrap(P.killY - yaw) * k;
       pitch += (0 - pitch) * k;
     }
-    if (map && !visit) {
+    if (map && !visit && !VQ.map) {
       if (NET.mayRespawn(P.t)) netSpawn();
-    } else if (P.t > 2.4 && !NET.enDuel) respawn();
+    } else if (P.t > 2.4 && !NET.enDuel && !enVague(VG.COMBAT)) respawn();
   } else {
     player(dt, pd);
     bordRing();
@@ -5425,7 +5962,7 @@ export function tick(dt) {
     const can = peutTirer();
     // Quick scope : un clic donné pendant que la lunette s'ouvre part dès qu'elle est ouverte, pas au jugé
     let shoot = !w.lame && (w.auto ? M0 : M0p) && can;
-    if (!NPC) coupLame(pd);
+    if (!NPC) (parTick(pd), coupLame(pd));
     if (w.lame) P.rq = 0;
     else if (!w.scope || P.blind) {
       // un clic donné un rien trop tôt n'est pas perdu
@@ -5452,12 +5989,12 @@ export function tick(dt) {
     if (visit) {
       if (P.p.y < -5) visitSpot();
     } else if (map) {
-      if (P.p.y < -5) tp(NET.spawnAt());
+      if (P.p.y < -5) tp(VQ.map ? departV() : NET.spawnAt());
     } else if (P.p.y < -5) tp(ACCUEIL);
   }
   track(P.st === 'dead' ? 'move' : stName(), dt);
   pose(pd);
-  peuple();
+  peuple(dt);
   for (const b of bots)
     if (b.net) {
       b.pdt = dt * (b.slowed ? C.slow : 1);
@@ -5493,6 +6030,10 @@ export function tick(dt) {
   for (const b of bots) {
     if (b.dummy) continue;
     if (b.npc) crosseBot(b);
+    if (b.doute && (b.doute.t -= dt) <= 0) {
+      if (b.alive) b.doute.f();
+      b.doute = null;
+    }
     if (b.npc && !b.net) {
       const rl = b.alive && b.rel > 0;
       if (rl && !b.rl0) {
@@ -5514,7 +6055,7 @@ export function tick(dt) {
       vidange(b.m, b.v);
       if (b.s.lame || b.ruban) (b.ruban ||= trainee(scene))(b.m.gun[0], !!b.s.lame && b.s.lame.u >= 0.14 && b.s.lame.u < 0.62, b.pdt, b.m.lameN);
       b.sph = hitSpheres(b.m);
-      b.m.A.emissive.set(b.flash > 0 ? '#fff' : b.prot ? (Math.sin(now * 14) > 0 ? '#3fd6c8' : '#0d4a45') : b.caught ? '#8a2408' : b.bt > 0 ? '#5a2aa8' : '#000'); // prettier-ignore
+      b.m.A.emissive.set(b.flash > 0 ? '#fff' : b.prot ? (Math.sin(now * 14) > 0 ? '#3fd6c8' : '#0d4a45') : b.son || b.sonT > 0 ? '#a87a10' : b.caught ? '#8a2408' : b.bt > 0 ? '#5a2aa8' : '#000'); // prettier-ignore
       b.m.A.emissiveIntensity = b.flash > 0 ? 0.8 : 0.55;
     } else b.m.A.emissive.set('#000');
   // traînée d'un certain skin, à la place des rubans de vitesse
@@ -5536,11 +6077,13 @@ export function tick(dt) {
         b.tr.update(b.m.b.haL.position, b.m.b.haR.position, b.alive && !orne(b.m) && SWIFT.has(b.st) && Math.hypot(b.v.x, b.v.z) > 5, dt);
       }
   }
+  armesLancees(pd);
   bullets(pd, P.bt > 0 && !P.caught ? dt * C.btBullet : pd); // au ralenti, mes balles gardent plus de vitesse que le reste
   if (!map) {
     updTargets(pd);
     updDrill(dt);
     course(dt);
+    updRue(dt);
   }
   Ph.step(pd, P.st === 'dead' ? { x: 0, y: -40, z: 0 } : P.p, P.h);
   Fx.update(pd, dt, shots);
@@ -5558,19 +6101,20 @@ export function tick(dt) {
       if (z.id === 'stand') setDummies(true);
       if (o === 'stand') setDummies(false);
       if (z.id === 'arene' || o === 'arene') arena.k = arena.lost = 0;
-      if (o === 'stand') ((drill.on = false), targets.forEach((q) => (q.want = 1)));
+      if (o === 'stand') ((drill.on = rue.on = false), targets.forEach((q) => (q.want = 1)));
       if (o === 'parcours' && z.id !== 'parcours' && run.i < COURSE.length) resetRun();
       if (z.id !== 'arene')
         toast(
           z.name,
           {
-            stand: say('{KeyT} lance une série de 30 s'),
+            stand: 'Passe sous « La rue » pour lancer le chrono',
             parcours: 'Passe le portique pour lancer le chrono',
             atelier: 'Un module par mouvement',
             hub: 'Adrénaline rechargée',
           }[z.id],
         );
       if (z.id === 'hub') {
+        rends();
         P.adr = 100;
         P.ammo = pleins();
         P.wait = [];
@@ -5579,13 +6123,14 @@ export function tick(dt) {
     } else zone = z.id;
   }
   if (hit.has('KeyT') && P.st !== 'dead') {
-    if (NET.enDuel || (zone === 'hub' && NET.on)) NET.veutRing();
-    else if (zone === 'stand') startDrill();
+    if (!NET.enDuel && auDepart()) rivalSuivant();
+    else if (NET.enDuel || (zone === 'hub' && NET.on)) NET.veutRing();
+    else if (zone === 'stand') P.p.z > RUE.z2 ? startDrill() : goRue();
     else if (visit) visitSpot();
     else if (zone === 'parcours') {
       resetRun();
       tp(COURSE[0].at);
-    } else if (zone === 'arene') setBots({ n: NBOTS[(NBOTS.indexOf(arena.n) + 1) % NBOTS.length] });
+    } else if (zone === 'arene') veutVague();
     pose(0); // évite une image du corps à l'ancienne place
   }
   if (!NET.enDuel && (zone === 'stand' || zone === 'hub')) P.adr = Math.min(100, P.adr + 14 * dt);
@@ -5612,7 +6157,7 @@ function gauge(dt, w) {
   if (e.className !== k) e.className = k;
   if (!k) return;
   e.style.setProperty('--u', u);
-  put('#rl b', k === 'rch' ? fr(P.rel * w.reload) : k === 'vide' ? X.key('KeyR') + ' · recharger' : '');
+  put('#rl b', k === 'rch' ? fr(P.rel * w.reload) : k === 'vide' ? (uneBalle() ? X.key('KeyX') + ' · crosse' : X.key('KeyR') + ' · recharger') : '');
 }
 function hud(dt) {
   const w = wpn(),
@@ -5621,11 +6166,12 @@ function hud(dt) {
   $('#scope').hidden = !scoped;
   $('#scope').classList.toggle('acog', acog(pm));
   HUD.vit({ hp: P.hp, adr: P.adr, on: C.btOn, flow: P.flow > 0.02 ? P.flow : 0, dt });
-  HUD.arm({ kit: P.kit, w: P.w, ammo: P.ammo, rel: P.rel, dt, dash: P.lame ? P.daC / LAME.charge : null, lame: P.avecL ? 'lame' + (pm.lameN || 0) : '', on: up });
+  HUD.arm({ sans: P.sans, kit: P.impose && !P.impose.pist ? [null] : P.kit, w: P.w, ammo: P.ammo, rel: P.rel, dt, dash: P.lame ? P.daC / LAME.charge : null, lame: P.avecL ? 'lame' + (pm.lameN || 0) : '', on: up });
   HUD.ret({
     on: up,
-    btU: P.bt / (P.btD || 1),
+    btU: P.caught && peutContrer() ? 1 - P.caT / CONTRE.fenetre : P.bt / (P.btD || 1),
     caught: P.caught,
+    contre: peutContrer(),
     yaw,
     dt,
   });
@@ -5685,7 +6231,7 @@ function hud(dt) {
   if (resT <= 0) $('#res').classList.remove('v');
   const z = ZONES.find((q) => q.id === zone);
   if (!map) put('#zone b', z ? z.name : 'Hub');
-  else if (visit) put('#zone b', map.n);
+  else if (visit || VQ.map) put('#zone b', map.n);
   const lz = map && P.st !== 'dead' && map.zones.find((a) => P.p.x > a[1] && P.p.x < a[2] && P.p.z > a[3] && P.p.z < a[4] && P.p.y >= a[5] - 0.05); // prettier-ignore
   if (!map || P.g || !lz) put('#zone em', lz ? lz[0] : '');
   let time = '',
@@ -5693,12 +6239,15 @@ function hud(dt) {
     s = (z && sayK(z.prompt)) || 'Choisis une porte. Le ring s’ouvre en groupe';
   if (visit) s = sayK('{KeyT} autre point de départ');
   else if (zone === 'stand') {
-    if (drill.on) (time = fr(Math.max(0, drill.t)) + ' s'), (sub = drill.pts + ' points');
+    if (rue.on) (time = fr(rue.t, 2)), (sub = rue.hits + ' / ' + RUE.cibles.length + ' cibles'), (s = 'Orange : tire. Vert : épargne.');
+    else if (P.p.z < RUE.z2) s += rue.best ? ' · record ' + fr(rue.best, 2) + ' s' : '';
+    else if (((s = sayK('{KeyT} · série de 30 s')), drill.on)) (time = fr(Math.max(0, drill.t)) + ' s'), (sub = drill.pts + ' points');
     else if (drill.best) s += ' · record ' + drill.best;
-  } else if (zone === 'parcours') {
+  } else if (zone === 'parcours' || auDepart()) {
     if (run.on) (time = fr(run.t, 2)), (sub = run.best ? 'record ' + fr(run.best, 2) + ' s' : 'secondes');
-    s = run.on ? sayK(COURSE[run.i]?.tip || '') : s + (run.best ? ' · record ' + fr(run.best, 2) + ' s' : '');
-  } else if (zone === 'arene' && arena.n) {
+    s = run.on ? sayK(COURSE[run.i]?.tip || '') : (auDepart() ? departDit() : s) + (run.best ? ' · record ' + fr(run.best, 2) + ' s' : '');
+  } else if (vagHud()) [time, sub, s] = vagHud();
+  else if (zone === 'arene' && arena.n) {
     (time = arena.k + ' – ' + arena.lost), (sub = 'toi – bots');
     s = arena.n + (arena.n > 1 ? ' bots · ' : ' bot · ') + NIVEAUX[arena.dif].n + (enGroupe() && !NET.chef ? ' · choisis par le chef' : ' · ' + s);
   }
@@ -5706,7 +6255,7 @@ function hud(dt) {
   if (NET.on) {
     const q = NET.hud();
     if (q.zone != null) put('#zone b', q.zone);
-    s = [q.sub, map || q.zone != null ? '' : z ? sayK(z.prompt) : NET.ringDit()].filter(Boolean).join(' · ');
+    if (!VQ.map) s = [q.sub, map || q.zone != null ? '' : auDepart() ? departDit() : z ? sayK(z.prompt) : NET.ringDit()].filter(Boolean).join(' · ');
     if (q.zone != null || !time) top = q.top;
     HUD.say($('#rdy'), q.ok);
   } else HUD.say($('#rdy'), '');
@@ -5725,7 +6274,7 @@ function hud(dt) {
         : wt
           ? 'Tu regardes ' + wt.name + ' ' + T('Mouse0', 'joueur suivant')
           : P.caught
-            ? 'Casse la ligne de vue'
+            ? peutContrer() ? T('KeyF', 'se libérer') : 'Casse la ligne de vue'
             : !X.hints || !up
               ? ''
               : !P.g && P.st === 'move' && P.v.y < -8.5
@@ -5742,7 +6291,9 @@ function hud(dt) {
                       ? T('KeyE', 'par-dessus') + ' ' + T('KeyC', 'montée rapide')
                       : P.st === 'mantle' && P.lift?.fast
                         ? T('KeyV', 'roulade')
-                        : '';
+                        : !wpn().single && peutLancer()
+                          ? T('KeyG', 'lancer l’arme vide')
+                          : '';
   HUD.say($('#state'), st);
   $('#state').className = 'hud' + (P.caught ? ' bad' : '');
   const L = seq,
@@ -5781,6 +6332,10 @@ export function render(dt) {
   slowAmt += ((film ? REEL.slow * 0.75 : P.bt > 0 ? 1 : 0) - slowAmt) * (1 - Math.exp(-9 * dt));
   caughtAmt += ((P.caught && !film ? 1 : 0) - caughtAmt) * (1 - Math.exp(-9 * dt));
   dessineMal(dt);
+  dessineZone();
+  dessineProie();
+  dessineGrappin(dt);
+  dessineRebond();
   if (!film) hud(dt);
   if (SCENE && !film && !$('#menu').hidden) {
     TPS.value = (performance.now() / 1000) % 3600;
@@ -5859,7 +6414,7 @@ setInterval(() => {
 }, 200);
 
 // ---------- multijoueur ----------
-const pal = (b) => b.net && !b.npc && (NET.live ? b.team === NET.team : b.id !== NET.adv); // au hub, personne ne se blesse, sauf les deux du ring
+const pal = (b) => b.net && !b.npc && (NET.live ? NET.ami(b.id) : b.id !== NET.adv); // au hub, personne ne se blesse, sauf les deux du ring
 // d'où vient un son, vu de la caméra, et s'il y a un mur entre les deux
 const _he = V(),
   _hv = V(),
@@ -5931,7 +6486,7 @@ function moveSnd(b) {
   else if (fell) heard(b.p, () => S.landAt(d, foe));
   else if (foot && (wall || (!air && v > 3.4))) heard(b.p, () => S.stepAt(d, wall || v > 7, foe));
 }
-const watching = () => (NET.live && P.st === 'dead' && (P.out || (NET.M.mode === 'elim' && P.t > 1.8)) ? NET.spectate() : null);
+const watching = () => (P.st === 'dead' && (NET.live ? P.out || (NET.manches() && P.t > 1.8) : NET.on && enVague(VG.COMBAT) && (P.out || P.t > 1.8)) ? NET.spectate() : null);
 /* Pendant un duel, le bord du ring arrête les deux joueurs, à toute hauteur, et garde les autres dehors. */
 function bordRing() {
   const e = map ? 0 : NET.bordRing(),
@@ -5961,6 +6516,7 @@ function netSpawn(at = NET.spawnAt()) {
   P.bt = 0;
   P.caught = false;
   P.adr = C.adrStart;
+  rends();
   P.hurtT = 9;
   P.combat = 0;
   P.ammo = pleins();
@@ -5981,8 +6537,10 @@ function world(m) {
   Fx.clearDecals();
   Pas.vide();
   shots.length = 0;
+  rends();
+  LANCES.vide();
   for (const q of new Set(bots.filter((b) => !b.net).map((b) => b.zone))) delBots(q);
-  drill.on = run.on = false;
+  drill.on = run.on = rue.on = false;
   if (ghost) ghost.root.visible = false;
   for (const q of targets) q.want = 1;
   zone = null;
@@ -6038,9 +6596,135 @@ function tags() {
    Il reste où l'adversaire a été vu, sans le suivre : c'est une information, pas une vue à travers les murs. */
 const SIG = new Map();
 let sigAt = -9;
+/* ---------- prototype : le grappin (grappin.js) ---------- */
+const CABLES = ESSAIS.grappin ? GR.createCables(scene) : null,
+  sansGrappin = () => porteMal() || run.on || (NET.live && NET.frozen); // ni avec la mallette, ni pendant le parcours chronométré
+const buste = () => ({ x: P.p.x, y: P.p.y + P.h * 0.65, z: P.p.z });
+function lacheGrappin() {
+  if (!P.gr) return;
+  P.gr = null;
+  P.grCd = GR.GRAP.repos;
+  NET.grappin();
+}
+// vrai quand la traction a mené le pas entier : le reste du mouvement attend
+function grappin(w, pd) {
+  P.grCd = Math.max(0, (P.grCd || 0) - P.dtR);
+  if (P.gr && (P.sonT > 0 || sansGrappin() || !['move', 'wallrun', 'slide'].includes(P.st))) lacheGrappin();
+  if (hit.has('KeyZ')) {
+    hit.delete('KeyZ');
+    if (P.gr) {
+      lacheGrappin();
+      return false;
+    }
+    if (P.sonT > 0 || !['move', 'wallrun', 'slide'].includes(P.st)) return false;
+    if (sansGrappin()) feed(run.on ? 'Pas de grappin pendant le chrono' : 'Mallette en main : pas de grappin');
+    else if (P.grCd > 0) feed('Grappin prêt dans ' + Math.ceil(P.grCd) + ' s');
+    else {
+      const a = GR.vise(buste(), aimPoint().pt);
+      if (!a) feed('Rien à accrocher par là');
+      else {
+        P.gr = GR.lance(a);
+        P.inv = NET.live || NET.enDuel ? 0 : P.inv;
+        NET.grappin(a.p);
+        S.woosh();
+      }
+    }
+  }
+  const g = P.gr;
+  if (!g) return false;
+  if (!g.tire) {
+    if ((g.t += pd) < g.vol) return false;
+    // planté : on décolle
+    Object.assign(g, { t: 0, tire: true });
+    S.wall(4);
+    Fx.burst(V(g.p.x, g.p.y, g.p.z), 5, '#e0d6c2', 2);
+    setH(1.8);
+    P.crouch = P.inCov = false;
+    P.tuck = 0;
+    P.g = false;
+    P.coy = 0;
+    P.v.y = Math.max(P.v.y, 3);
+    go('move');
+    fig('grappin', 0.2);
+  }
+  // sauter ou plonger lâche le câble, et l'élan reste ; le plongeon part comme d'habitude
+  if (hit.has('KeyE')) {
+    hit.delete('KeyE');
+    P.v.y = Math.max(P.v.y, C.jump * 0.75);
+    S.cloth();
+    lacheGrappin();
+    return false;
+  }
+  if (hit.has('Space')) {
+    lacheGrappin();
+    return false;
+  }
+  if (GR.tire(g, buste(), P.v, w, pd)) {
+    lacheGrappin();
+    return false;
+  }
+  P.style = 0.6;
+  P.styleN = 'grappin';
+  move(P, pd);
+  P.wrCd = Math.max(P.wrCd, 0.1);
+  if (P.g && g.t > 0.3) lacheGrappin();
+  return true;
+}
+let grE = null,
+  grN = 0,
+  grOk = false;
+function dessineGrappin(dt) {
+  if (!CABLES) return;
+  if (P.st === 'dead') lacheGrappin();
+  if (P.gr && P.st !== 'dead') CABLES.trace('moi', pm.b.haL.position, P.gr.p, P.gr.tire ? 1 : P.gr.t / P.gr.vol);
+  for (const b of bots) {
+    if (!b.gr) continue;
+    b.gr.t += dt;
+    const h = b.m.b.haL.position;
+    if (!b.alive || b.gr.t > 6) b.gr = null;
+    else CABLES.trace(b.id, h, b.gr.p, (b.gr.t * GR.GRAP.vol) / (h.distanceTo(b.gr.p) || 1));
+  }
+  CABLES.balaie();
+  // sous le viseur : un losange quand le mur visé est à portée, les secondes quand il se repose
+  if (!grE) {
+    grE = document.createElement('i');
+    grE.id = 'grap';
+    grE.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,26px);font:700 13px "Istok Web","Segoe UI",sans-serif;color:#d9ff5c;text-shadow:0 1px 3px #06396f;pointer-events:none;z-index:3';
+    document.body.append(grE);
+  }
+  if (++grN % 6 === 0) grOk = P.st !== 'dead' && !sansGrappin() && !!GR.vise(buste(), aimPoint().pt);
+  const t = !playing || P.st === 'dead' || P.gr || REEL?.on || (NET.on && NET.frozen) ? '' : P.grCd > 0 ? String(Math.ceil(P.grCd)) : grOk ? '◇' : '';
+  if (grE.textContent !== t) grE.textContent = t;
+}
+/* ---------- prototype : la balle à rebond (rebond.js) ---------- */
+const APERCU = ESSAIS.rebond ? createApercu(scene) : null;
+function dessineRebond() {
+  if (!APERCU) return;
+  APERCU.cache();
+  if (!(P.bt > 0) || !M2 || P.st === 'dead' || P.lame || wpn().id !== 'pistolet' || P.ammo[0] <= 0 || REEL?.on) return;
+  const o = pm.muzzle[0].clone(),
+    d = aimPoint().pt.sub(o).normalize(),
+    h = trace(o, d, 100, P);
+  if (!h.box || h.who || h.prop || h.tgt) return;
+  const e = o.addScaledVector(d, h.t),
+    n = boxNormal(e, h.box);
+  if (!ricoche('pistolet', n, d)) return;
+  const v = renvoie(n, d);
+  e.addScaledVector(v, 0.02);
+  const q = trace(e, v, REB.reste * wpn().speed, P);
+  APERCU.montre(e, e.clone().addScaledVector(v, q.t), !!(q.who || q.tgt));
+}
+/* ---------- prototype : le mode « Une balle » (balle.js) ---------- */
+const BALLE = createBalle(),
+  uneBalle = () => !!ESSAIS.balle && !!NET?.on && NET.live && NET.M.mode === 'balle';
+function balle() {
+  if (!uneBalle()) return;
+  if (P.st !== 'dead' && (P.w !== 0 || P.lame)) swap(0);
+  BALLE.pas(P, P.st === 'dead' || NET.M.ph !== 'play');
+}
 function signaler() {
   if (!NET.on || NET.srv || now - sigAt < 0.6) return;
-  if (NET.live && NET.solo()) return toast('Chacun pour soi', 'Pas d’équipe à prévenir');
+  if (NET.live && NET.solo() && (NET.M.mode !== 'proie' || NET.M.pr === NET.moi)) return toast('Chacun pour soi', 'Pas d’équipe à prévenir');
   const { d, pt, h } = aimPoint(),
     c = cam.position;
   let b = h.who || null;
@@ -6116,6 +6800,70 @@ function repere(e, p, vis) {
   e.style.transform = `translate(${(((x + 1) / 2) * innerWidth).toFixed(1)}px,${(((1 - y) / 2) * innerHeight).toFixed(1)}px)`;
   const s = Math.round(l) + ' m';
   if (e.children[2].textContent !== s) e.children[2].textContent = s;
+}
+/* ---------- Armes imposées et La Proie ----------
+   Les règles sont chez le meneur (net.js, armes.js, proie.js). Ici, ce qu'on en voit. */
+const ZONE_V = createZone(scene);
+let zoneE = null,
+  zoneD = 0, // 0 : rien, 1 : annoncée, 2 : ouverte
+  proieE = null,
+  proieO = {},
+  proieH = '';
+const marque = (c, nom) => {
+  const e = document.createElement('i');
+  e.append(document.createElement('s'), document.createElement('b'), document.createElement('span'));
+  e.className = c;
+  e.children[1].textContent = nom;
+  $('#sigs').append(e);
+  return e;
+};
+function zoneArmes() {
+  const z = NET.on && NET.live && NET.M.ph === 'play' ? NET.M.zo : null,
+    d = !z ? 0 : NET.zoneDans() > 0 ? 1 : 2;
+  if (d !== zoneD) {
+    zoneD = d;
+    if (d === 1) (feed('Une zone s’ouvre bientôt'), S.signal(false));
+    if (d === 2) (toast('Zone ouverte', 'Seuls dedans ' + AR.ZN.tenir + ' s, la manche est à vous'), S.gate());
+  }
+}
+function dessineZone() {
+  const z = zoneD && !REEL?.on ? NET.M.zo : null;
+  if (!z) {
+    ZONE_V.cache();
+    if (zoneE) zoneE.hidden = true;
+    return;
+  }
+  const c = ZONE_V.montre(z, NET.team, zoneD > 1, now);
+  zoneE ||= marque('mal', 'Zone');
+  zoneE.hidden = P.st !== 'dead' && AR.dedans(z, P.p);
+  zoneE.style.setProperty('--k', c);
+  if (!zoneE.hidden) repere(zoneE, V(z.p.x, z.p.y + 1.9, z.p.z), 1);
+}
+// la Proie : annonce de chaque changement, et repère pour ceux qui la chassent
+function proieVue(dt) {
+  const M = NET.on && NET.live && NET.M.mode === 'proie' && NET.M.ph === 'play' ? NET.M : null,
+    h = M?.pr || '';
+  if (h !== proieH) {
+    proieH = h;
+    proieO = {};
+    if (h && h !== NET.moi) (toast('La Proie : ' + NET.nom(h), 'Élimine-la pour prendre sa place'), S.signal(true));
+  }
+  const b = h && h !== NET.moi ? bots.find((q) => q.id === h) : null,
+    p = h === NET.moi ? (P.st !== 'dead' ? P.p : null) : b?.alive && b.s ? b.p : null;
+  if (!p) return void (proieO = {});
+  const fixe = proieO.fixe;
+  proieO.ici = repereProie(proieO, dt, p);
+  if (h === NET.moi && proieO.fixe && !fixe) (toast('Bouge', 'Les chasseurs voient où tu es'), S.fail());
+}
+function dessineProie() {
+  const p = proieH && proieH !== NET.moi && !REEL?.on ? proieO.ici : null;
+  if (!p) {
+    if (proieE) proieE.hidden = true;
+    return;
+  }
+  proieE ||= marque('foe', 'La Proie');
+  proieE.hidden = false;
+  repere(proieE, V(p.x, p.y + 2.2, p.z), 1);
 }
 /* ---------- la Mallette ----------
    Le meneur du match tient les règles (net.js, mallette.js). Ici : l'objet, son repère, et ce que le porteur peut faire. */
@@ -6358,7 +7106,7 @@ const NET = createNet({
   ui: () => LOB?.refresh(),
   key: (c) => X.key(c),
   skin: () => X.skin,
-  fins: () => STASH.fins(),
+  fins: () => finsJeu(),
   scoped: () => scoped,
   swung(b) {
     b.melT = 0.001;
@@ -6392,6 +7140,7 @@ const NET = createNet({
   },
   enter() {
     leaveVisit();
+    quitteVague();
     if (!X.vraie()) wear(); // fin des essais
     pm.fins = STASH.fins();
     metLame();
@@ -6400,7 +7149,7 @@ const NET = createNet({
     solo = { ...C };
     Object.assign(C, DEF);
     for (const z of new Set(bots.map((b) => b.zone))) delBots(z);
-    drill.on = run.on = false;
+    drill.on = run.on = rue.on = false;
     zone = null;
     $('#res').classList.remove('v');
     netSpawn();
@@ -6419,9 +7168,12 @@ const NET = createNet({
   neufBot: (i) => Object.assign(neufBot(i), { net: true }),
   bots: () => bots.filter((b) => b.npc),
   oteBot: otePnj,
+  vagueK: () => VQ.n,
   blesse(id, d, part, dir, by, w) {
     const b = bots.find((q) => q.npc && !q.net && q.id === id);
-    if (b) blesse(b, d, part, dir, by, WEAPONS[w]?.id);
+    if (!b) return;
+    if (w === LANCE) assomme(b);
+    blesse(b, d, part, dir, by, WEAPONS[w]?.id);
   },
   finale: (v, by, w) => { const o = v === NET.moi ? P : bots.find((q) => q.id === v), k = by === NET.moi ? pm : bots.find((q) => q.id === by)?.m; if (o && k) finit(o === P ? { m: pm, get alive() { return P.st !== 'dead'; } } : o, k, w); }, // prettier-ignore
   lv: () => STASH.lv(),
@@ -6465,9 +7217,15 @@ const NET = createNet({
   // position refusée par le serveur
   replace: (p) => tp([...p, yaw]),
   // hp : vie qu'il me reste d'après le serveur, qui a le dernier mot
-  damaged(d, part, r, dir, hp) {
+  damaged(d, part, r, dir, hp, w) {
     if (hp != null) P.inv = 0;
     if (P.st === 'dead' || P.inv > 0) return;
+    if (w === MELEE && pare(r?.bot)) return;
+    if (w === LANCE) {
+      assomme(P);
+      toast('Sonné', (r?.name || 'Un joueur') + ' t’a lancé son arme');
+      toastT = 1;
+    }
     const z = ZONE[part];
     if (z.slow) P.slowT = z.slow * 0.7;
     if (z.shake) P.shakeT = z.shake;
@@ -6475,11 +7233,57 @@ const NET = createNet({
     hurt(hp === 0 ? 999 : d, r, V(dir.x, 0, dir.z), part);
     if (part === 'head' && P.st !== 'dead') headKnock(dir);
   },
+  parade,
+  // un autre joueur lance son arme
+  lancee(b, w, o, v) {
+    if (!b?.alive || !(w > 0)) return;
+    LANCES.lance(b.id, w, o, v, b.m.fins?.[w] || 0, modEff(b.m.fins, w), b.yaw);
+    heard(b.p, S.woosh, 1.2);
+  },
+  // b s'est libéré du ralenti de « id »
+  liberee(b, id) {
+    if (!b?.alive) return;
+    const e = b.m.b.chest.position.clone();
+    Fx.burst(e, 16, '#c9a6ff', 4, { s: 0.022 });
+    heard(b.p, S.pare, 1.2);
+    b.libre = id;
+    if (id === NET.moi) num(e, 'Libéré', 'crit');
+  },
+  // je deviens la Proie, ou je ne le suis plus
+  proie(v) {
+    const base = { ...DEF, ...(map ? NETDEF : null) };
+    for (const k in PROIE.force) C[k] = v ? PROIE.force[k] : base[k];
+    if (!v) return;
+    toast('Tu es la Proie', 'Tous les autres te chassent');
+    S.gate();
+    if (P.st === 'dead') return;
+    P.hp = P.adr = 100;
+    P.inv = Math.max(P.inv, PROIE.protege);
+  },
+  // temps du parcours et fantômes
+  temps: () => TP.temps(run.best),
+  fantome: monFantome,
+  tempsDe,
+  recuFantome,
+  // par a paré le coup de « id » ; moi : c'est à moi de sonner la cible
+  paree(par, id, moi) {
+    if (par?.alive) {
+      eclat(par.m.b.haR.position.clone());
+      heard(par.p, S.pare, 1.2);
+    }
+    const b = bots.find((q) => q.id === id);
+    if (id === NET.moi) {
+      if (par) par.doute = null;
+      if (moi) sonne(par);
+    } else if (b?.npc && !b.net) moi && b.alive && incarne(b, () => sonne(par));
+    else if (b?.alive && par) flinch(b.m, V(b.p.x - par.p.x, 0, b.p.z - par.p.z).normalize(), 1.4, 'body');
+  },
   killed(b, head) {
     mark('kill');
     S.kill(legDe(pm, P.w), STASH.combo().n + 1);
     feelKill(head);
     if (P.lame) P.daC = 0; // une élimination rend le dash
+    if (uneBalle() && P.st !== 'dead') BALLE.gagne(P);
     reward(b?.name || 'Adversaire', head, b?.style, NET.live); // un duel au hub ne compte pas comme un match
   },
 });
@@ -6640,7 +7444,7 @@ const filmIn = () => {
       hudS['#clock'] = null;
     },
   });
-LOB = createLobby(NET, { play, $, bots: { get: () => (NET.on ? { n: NET.M.cfg.nb, dif: NET.M.cfg.dif, sl: NET.M.cfg.sl } : arena), set: setBots }, go: (s) => MENU.go(s), lockOff: () => document.exitPointerLock?.() });
+LOB = createLobby(NET, { play, $, bots: { get: () => (NET.on ? { n: NET.M.cfg.nb, dif: NET.M.cfg.dif, sl: NET.M.cfg.sl, vg: NET.M.cfg.vg } : arena), set: setBots }, go: (s) => MENU.go(s), lockOff: () => document.exitPointerLock?.() });
 
 // ---------- panneau de réglages ----------
 function buildPanel() {
@@ -6920,6 +7724,7 @@ if (TEST)
       run,
       arena,
       drill,
+      rue,
       targets,
       panes,
       trace,
@@ -6948,6 +7753,9 @@ if (TEST)
       },
       neufBot,
       naitre,
+      vague: vagD,
+      carte,
+      terrainV: (i) => terrainVague(i == null ? null : carte(i)),
       joueBot,
       NIVEAUX,
       startDrill,
@@ -6987,6 +7795,11 @@ if (TEST)
       get map() {
         return map;
       },
+      essais: {
+        cables: () => CABLES?.n() || 0,
+        apercu: () => APERCU?.vu,
+        touche: (b, part) => hitNet(b, { d: fwd(yaw), wp: wpn(), wid: 'pistolet', dmg: 42, gone: 5 }, part, V(b.p.x, b.p.y + 0.5, b.p.z)),
+      },
       fpv,
       get scoped() {
         return scoped;
@@ -7004,6 +7817,15 @@ if (TEST)
       },
       NET,
       LOB,
+      LANCES,
+      takeKit,
+      rival: () => [rivN, rivD?.length],
+      essaiTemps(t, rec) {
+        run.best = t;
+        gData = rec;
+        gB64 = null;
+        NET.monTemps();
+      },
     },
   });
 boot();

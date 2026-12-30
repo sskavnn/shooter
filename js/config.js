@@ -54,6 +54,11 @@ export const DEF = {
 // En ligne l'adrénaline se mérite : de quoi faire un plongeon ralenti au départ, puis presque rien sans élimination.
 export const NETDEF = { adrStart: 25, adrRegen: 0.6, adrHit: 1, adrKill: 10, adrStyle: 20 };
 export const C = { ...DEF };
+/* Contre du ralenti : pris dans le ralenti d'un autre, on a un court instant (secondes réelles) pour payer et s'en libérer.
+   On reste alors à pleine vitesse jusqu'à la fin de ce ralenti-là. */
+export const CONTRE = { fenetre: 0.6, cout: 25 };
+/* Lancer son arme longue vide : peu de dégâts, mais l'autre est ralenti et vise mal un instant. */
+export const LANCER = { degats: 20, lent: 1.6, tremble: 0.7, vitesse: 18, volMax: 0.6, marge: 0.24, ramasse: 1.3 };
 // [clé, libellé, min, max, pas, unité]
 export const TUNE = [
   [

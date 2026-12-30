@@ -1,7 +1,7 @@
 // Décor : boîtes fusionnées par matière, quadrillage au mètre, panneaux, ciel, cibles.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ANG0, AO, ARENE, B, BARS0, COL, DECO, ECRAN, FACADES, PORTES } from './level.js';
+import { ANG0, AO, ARENE, B, BARS0, COL, DECO, ECRAN, FACADES, PORTES, RUE } from './level.js';
 // ---- Frutiger Aero ----
 // carreaux de verre laqué : joints clairs, grain à peine visible
 const grid = (() => {
@@ -394,6 +394,14 @@ export function showMap(scene, map) {
   if (!map) return;
   cur = new THREE.Group();
   blocks(cur, [...map.boxes, ...grass(map.boxes)], map.col);
+  if (map.deco) blocks(cur, map.deco, map.col);
+  for (const h of map.signes || []) {
+    if (!h.n) continue;
+    const m = sign(h.n, { w: 3, h: 0.9, size: 200 });
+    h.ax === 'x' ? m.position.set(h.at + h.sens * 0.02, h.y, h.m) : m.position.set(h.m, h.y, h.at + h.sens * 0.02);
+    m.rotation.y = h.ax === 'x' ? (h.sens * Math.PI) / 2 : h.sens > 0 ? 0 : Math.PI;
+    cur.add(m);
+  }
   ivy(cur, map.boxes);
   if (map.fen) fenetres(cur, map.boxes.filter((b) => map.fen.includes(b.c || b.t)).map((b) => (b.t === 'wall' ? { ...b, y1: 3.2 } : b)));
   if (map.bars?.length) tubes(cur, map.bars);
@@ -401,7 +409,7 @@ export function showMap(scene, map) {
   soude(cur);
   for (const k of [1, -1]) {
     const m = sign(map.n.toUpperCase(), map.fen ? { w: 7.6, h: 1.9, bg: '#17a9c9' } : { w: 7, h: 1.8 });
-    m.position.set(0, 4.7, k * (map.lim.z2 - 0.06));
+    m.position.set(0, map.sy || 4.7, k * (map.lim.z2 - 0.06));
     m.rotation.y = k > 0 ? Math.PI : 0;
     cur.add(m);
   }
@@ -628,8 +636,6 @@ export function build(scene, base) {
     base.add(m);
     return m;
   };
-  const A = '#1f7fe0',
-    T = '#17a9c9';
   put(sign('ARRIVÉE', { w: 5, h: 1.3 }), 0, 0.02, -15.2, 0, true);
   put(sign('ATELIER', { w: 5, h: 1.3 }), 31.4, 0.02, -15.6, -Math.PI / 2, true);
   for (const q of PORTES) {
@@ -637,6 +643,7 @@ export function build(scene, base) {
     q.ax === 'x' ? put(m, q.at, 4.5, 0, (q.sens * Math.PI) / 2) : put(m, 0, 4.5, q.at, q.sens > 0 ? 0 : Math.PI);
   }
   anneau(base);
+  tableau(base);
   // atelier : nom de chaque module
   const at = (t, s, x, y, z, ry = 0) => put(sign(t, { w: 3, h: 0.95, bg: '#e8a400', sub: s, size: 130 }), x, y, z, ry);
   at('Speed vault', 'sprint vers le muret', 38.2, 0.03, -14.9).rotation.set(-Math.PI / 2, 0, 0);
@@ -646,11 +653,11 @@ export function build(scene, base) {
   at('Grimper', '2, 4,6 et 8,6 m', 40, 3.4, -39.97);
   at('Salto mural', 'recule en sautant contre', 50.4, 2.6, -44.17);
   at('Vitre', 'sprinte dedans, ou plonge', 54.17, 2.8, -39.4, -Math.PI / 2);
-  for (const d of [10, 20, 35, 50]) put(sign(d + ' m', { w: 2.4, h: 0.9, size: 220 }), 18 + d, 0.02, -12, -Math.PI / 2, true);
-  const line = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 24), new THREE.MeshBasicMaterial({ color: A }));
-  line.rotation.x = -Math.PI / 2;
-  line.position.set(16.2, 0.015, 0);
-  base.add(line);
+  // stand : la rue et les distances des couloirs
+  const zr = (RUE.z1 + RUE.z2) / 2;
+  put(sign('La rue', { w: 5, h: 1.1, size: 240 }), RUE.x1 - 0.32, 4.35, zr + 0.3, -Math.PI / 2);
+  put(sign('Arrivée', { w: 5, h: 1.1, size: 240 }), RUE.x2 - 0.32, 4.35, zr + 0.3, -Math.PI / 2);
+  for (const d of [10, 20, 35, 50]) put(sign(d + ' m', { w: 2, h: 0.8, size: 260, fg: '#0f4f9c' }), 17.3 + d, 0.05, 12, -Math.PI / 2, true);
 }
 /* Le ring : un écran de score, lu des deux côtés, et quatre voiles de lumière tant qu'un duel est en cours. */
 let ecr = null,
@@ -707,6 +714,60 @@ export function ring(titre, sous, duel) {
   } // prettier-ignore
   ecr.t.needsUpdate = true;
 }
+/* Le tableau des temps, au-dessus de la porte du parcours. L : [nom, temps, 1 pour moi, 2 pour celui contre qui on court]. */
+let tab = null;
+function tableau(parent) {
+  const c = document.createElement('canvas');
+  c.width = 768;
+  c.height = 640;
+  const t = new THREE.CanvasTexture(c),
+    m = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 4.5), new THREE.MeshBasicMaterial({ map: t, transparent: true, toneMapped: false }));
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  m.position.set(-12.45, 7.6, 0); // posé sur la porte du parcours, visible de tout le hub
+  m.rotation.y = Math.PI / 2;
+  parent.add(m);
+  tab = { c, t, k: null };
+}
+export function temps(L) {
+  const k = JSON.stringify(L);
+  if (!tab || tab.k === k) return;
+  tab.k = k;
+  const { c } = tab,
+    x = c.getContext('2d'),
+    F = '"Istok Web", "Segoe UI", sans-serif';
+  x.clearRect(0, 0, c.width, c.height);
+  x.fillStyle = '#0a3a5ce6';
+  x.beginPath();
+  x.roundRect(0, 0, c.width, c.height, 36);
+  x.fill();
+  x.textBaseline = 'middle';
+  x.fillStyle = '#ffffff';
+  x.font = `800 58px ${F}`;
+  x.textAlign = 'left';
+  x.fillText('Temps du groupe', 44, 66);
+  x.font = `700 48px ${F}`;
+  if (!L.length) {
+    x.font = `500 40px ${F}`;
+    x.fillText('Personne n’a encore de temps.', 44, 170);
+    x.fillText('Passe le portique pour partir.', 44, 226);
+  }
+  L.forEach(([nom, s, q], i) => {
+    const y = 160 + i * 78;
+    if (q) {
+      x.fillStyle = q === 1 ? '#19a9c9' : '#8a5cd6';
+      x.beginPath();
+      x.roundRect(24, y - 36, c.width - 48, 70, 16);
+      x.fill();
+    }
+    x.fillStyle = '#ffffff';
+    x.textAlign = 'left';
+    x.fillText(nom, 44, y, 470);
+    x.textAlign = 'right';
+    x.fillText(s, c.width - 44, y);
+  });
+  tab.t.needsUpdate = true;
+}
 const BN = 60,
   bs = [],
   spin = [],
@@ -751,7 +812,7 @@ export function makeSky() {
     }),
   );
 }
-export function gate(scene, b) {
+export function gate(scene, b, n = 0) {
   // portique d'un point de passage
   const [x1, x2, z1, z2, y1, y2] = b,
     alongX = x2 - x1 < z2 - z1,
@@ -777,6 +838,29 @@ export function gate(scene, b) {
   g.add(e);
   g.position.set((x1 + x2) / 2, y1 + h / 2 + 0.02, (z1 + z2) / 2);
   g.userData.m = m;
+  if (n) {
+    // numéro d'étape, lisible des deux côtés
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const x = c.getContext('2d');
+    x.fillStyle = '#17a9c9';
+    x.beginPath();
+    x.roundRect(3, 3, 122, 122, 26);
+    x.fill();
+    x.lineWidth = 5;
+    x.strokeStyle = x.fillStyle = '#ffffff';
+    x.stroke();
+    x.font = '800 92px "Istok Web", "Segoe UI", sans-serif';
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillText(n, 64, 70);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    const q = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, toneMapped: false }));
+    q.scale.setScalar(1.3);
+    q.position.y = h / 2 + 0.85;
+    g.add(q);
+  }
   scene.add(g);
   return g;
 }
@@ -795,8 +879,8 @@ const bodyG = (() => {
 export function target(scene, x, y, z, o = {}) {
   // silhouette d'acier basculante, tournée vers -x
   const g = new THREE.Group(),
-    m = new THREE.MeshStandardMaterial({ color: '#f6fcff', roughness: 0.18, metalness: 0.05 }),
-    r = new THREE.MeshStandardMaterial({ color: '#ff5a26', roughness: 0.2 }),
+    m = new THREE.MeshStandardMaterial({ color: o.ami ? '#7ccf2a' : '#f6fcff', roughness: 0.18, metalness: 0.05 }),
+    r = new THREE.MeshStandardMaterial({ color: o.ami ? '#4fae1e' : '#ff5a26', roughness: 0.2 }),
     k = new THREE.MeshStandardMaterial({ color: '#1c6fb8', roughness: 0.3, metalness: 0.3 });
   for (const [G, M] of [
     [bodyG, m],
