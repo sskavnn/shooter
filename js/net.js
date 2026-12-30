@@ -1,5 +1,5 @@
 /* Multijoueur en direct, sans serveur de jeu.
-   - La liaison vient de claude.ai (« room ») ou, ailleurs, de p2p.js ; les deux s'utilisent pareil.
+   - La liaison vient de claude.ai (« room »), du serveur de jeu (srv.js) ou de p2p.js ; toutes s'utilisent pareil.
    - Tout passe par la « présence » : un objet par joueur, renvoyé en entier ~30 fois/s.
      Les événements (tirs, impacts, morts) y sont gardés quelques instants avec un numéro : rien ne se perd si un envoi saute.
    - Chacun calcule son personnage et ses tirs. Le tireur décide de l'impact, la victime applique ses dégâts.
@@ -7,8 +7,9 @@
      le match et tient équipes, manches et scores ; s'il part, le suivant reprend l'état.
    - Étapes : hub -> (tour de la carte) -> count -> play -> end -> over -> hub.
    Les données reçues viennent d'autres joueurs : elles sont vérifiées et bornées avant usage.
-   Avec un serveur (srv.js, dossier serveur/), ce même fichier tourne aussi là-bas en « arbitre » : lui seul tient le match,
-   la vie, les touches et les morts. Le chef ne fait plus que choisir le match. */
+   Avec le serveur de jeu (srv.js, dossier serveur/), seule la liaison change : les règles restent ici, chez le chef.
+   Le mode « arbitre » (N.srv, N.arbitre), où un serveur tiendrait lui-même le match, n'est pas utilisé : il ne connaît pas
+   les modes récents. */
 import { WEAPONS, LONGS, NBOTS, NIVEAUX } from './config.js';
 import { MAPS, FORMATS, buildMap } from './maps.js';
 import { los } from './level.js';
@@ -440,7 +441,7 @@ export function createNet(g) {
     }
     if (N.direct && !fresh_) {
       // il faut trouver au moins un joueur de la partie
-      for (let k = r.srv ? 92 : 0; k < 100 && !r.peers().some((p) => !p.sameTab); k++) await new Promise((s) => setTimeout(s, 250));
+      for (let k = r.relais ? 92 : 0; k < 100 && !r.peers().some((p) => !p.sameTab); k++) await new Promise((s) => setTimeout(s, 250));
       if (!r.peers().some((p) => !p.sameTab)) {
         r.leave();
         return lobby.trouble?.()
@@ -2204,7 +2205,7 @@ export function createNet(g) {
     out.clear();
     /* Cadence d'envoi : 60 par seconde si la liaison le permet. En direct, chacun envoie à tous les autres :
        au-delà de 6 joueurs on revient à 30, pour ne pas saturer une petite connexion. */
-    const pas = 1000 / (N.srv || N.arbitre || (room.vite && recs.size < 6) ? 60 : 30);
+    const pas = 1000 / (N.srv || N.arbitre || room.relais || (room.vite && recs.size < 6) ? 60 : 30);
     if (t >= prochain - 1) {
       if (N.arbitre && evLu === seq && t - lastM <= 400) return;
       evLu = seq;

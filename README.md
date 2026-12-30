@@ -62,7 +62,7 @@ npm install
 npm test
 ```
 
-En quelques minutes, le test vérifie que le jeu démarre sans erreur, puis ouvre deux navigateurs qui rejoignent le même groupe et jouent une manche, puis une partie de Mallette, et à trois un duel dans le ring, puis les vagues de bots, la parade, et les autres mécaniques (contre du ralenti, arme lancée, Armes imposées, La Proie à trois, fantôme d'un ami). Il marche sans les relais publics ni jsDelivr. Si tu changes la version de Three.js ou de Jolt dans `index.html`, change-la aussi dans `package.json`.
+En quelques minutes, le test vérifie que le jeu démarre sans erreur, puis ouvre deux navigateurs qui rejoignent le même groupe et jouent une manche, puis une partie de Mallette, et à trois un duel dans le ring, puis les vagues de bots, la parade, et les autres mécaniques (contre du ralenti, arme lancée, Armes imposées, La Proie à trois, fantôme d'un ami). `npm run test:serveur` rejoue les parties en ligne par le serveur de jeu. Il marche sans les relais publics ni jsDelivr. Si tu changes la version de Three.js ou de Jolt dans `index.html`, change-la aussi dans `package.json`.
 
 ## Mettre en ligne
 
@@ -97,11 +97,12 @@ Dans **Settings → Pages**, choisis **Deploy from a branch**, branche `main`, d
 | `js/temps.js` | temps du groupe au parcours et fantômes échangés |
 | `js/essais.js` | les prototypes à essayer, à couper d'un chiffre : `grappin.js`, `rebond.js`, `balle.js`, `derniere-chance.js`, `retour.js`, `sacrifice.js`, `contagion.js`, `suite.js`, `armes-sol.js`, `ejection.js` |
 | `js/p2p.js` | liaison directe entre les navigateurs |
+| `js/srv.js`, `serveur/` | liaison par un serveur de jeu, le serveur et son installation : voir [serveur/LISEZMOI.md](serveur/LISEZMOI.md) |
 | `js/lobby.js` | menu du groupe et tableau des scores |
 
 ## Limites connues
 
-- Les joueurs sont reliés directement : chacun peut voir l'adresse IP des autres. Certains réseaux (école, entreprise) bloquent ce type de liaison ; il faut alors ajouter un serveur TURN dans `js/p2p.js`.
+- Les joueurs sont reliés directement : chacun peut voir l'adresse IP des autres. Certains réseaux (école, entreprise) bloquent ce type de liaison ; il faut alors ajouter un serveur TURN dans `js/p2p.js`, ou passer par le [serveur de jeu](serveur/LISEZMOI.md), qui cache aussi les adresses.
 - Pas d'anti-triche : c'est l'ordinateur du tireur qui décide si la balle touche.
 - Three.js et Jolt sont chargés depuis jsDelivr.
 
