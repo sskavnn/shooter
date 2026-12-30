@@ -19,6 +19,7 @@ import { FINISH } from './skins.js';
 import { MAL, neuve, socle, pas as pasMal, vol, lance, code as codeMal, decode as decodeMal } from './mallette.js';
 import { lu } from './lancer.js';
 import * as RG from './ring.js';
+import { terrain } from './bulle.js';
 import * as VG from './vagues.js';
 import * as AR from './armes.js';
 import { suivante } from './proie.js';
@@ -480,7 +481,7 @@ export function createNet(g) {
         g.lost('La connexion à la partie a été perdue.');
       },
     );
-    send({ n: N.name, k: jeton, qt: null, j: null, e: [], f: [], s: null, m: null, wt: null, dq: null, dv: null, gq: null, gh: null, pt: g.temps() || null, rd: null, sk: g.skin(), gs: g.fins(), gv: g.lv() });
+    send({ n: N.name, k: jeton, qt: null, j: null, e: [], f: [], s: null, m: null, wt: null, dq: null, dw: null, dv: null, gq: null, gh: null, pt: g.temps() || null, rd: null, sk: g.skin(), gs: g.fins(), gv: g.lv() });
     lobby.presence({ v: 3, g: code, n: N.name, k: N.M.cfg.mode, vu: N.M.cfg.vu }).catch(() => {});
     g.ui();
     return '';
@@ -527,7 +528,8 @@ export function createNet(g) {
   N.solo = () => !!MODES[['hub', 'tour'].includes(N.M?.ph) ? N.M.cfg.mode : N.M?.mode]?.solo;
   /* Dans le même camp que moi ? À la Proie, tous les chasseurs sont ensemble, contre une seule personne. */
   N.ami = (id) => (N.M.mode === 'proie' && N.live ? id !== N.M.pr && me !== N.M.pr : N.M.tm[id] === N.team);
-  N.armes = () => (N.on && N.live && N.M.mode === 'arm' && AR.TIRAGES[N.M.ar]) || null;
+  // au ring, celles que le groupe a votées
+  N.armes = () => (N.on && (N.live ? N.M.mode === 'arm' && AR.TIRAGES[N.M.ar] : N.enDuel && AR.TIRAGES[N.M.du?.ar])) || null;
   N.manches = () => manches(N.M.mode);
   const kills = (id) => N.M.st[id]?.[0] || 0,
     present = () => N.players().filter((p) => !p.out),
@@ -1137,6 +1139,7 @@ export function createNet(g) {
       r.name = clean(q.n) || 'Joueur';
       r.wt = q.wt === 0 || q.wt === 1 ? q.wt : null;
       r.dq = !!q.dq;
+      r.dw = Array.isArray(q.dw) ? [num(q.dw[0], 0, 1e6), num(q.dw[1], 0, AR.TIRAGES.length - 1) | 0] : null;
       r.dv = !!q.dv;
       if (r.rd !== q.rd) {
         r.rd = num(q.rd, 0, 1e6);
@@ -1561,7 +1564,9 @@ export function createNet(g) {
       };
     // le ring du hub ; dès que le groupe part en match, il s'arrête
     if (M.ph === 'hub' && !N.arbitre) {
-      if (RG.pas((M.du ||= RG.neuf()), dt, L.filter((id) => (id === me ? N.file : recs.get(id)?.dq)))) lastM = 0;
+      const D = (M.du ||= RG.neuf());
+      // ceux qui jouent aux vagues ne voient pas le ring : on n'attend pas leur voix
+      if (RG.pas(D, dt, L.filter((id) => (id === me ? N.file : recs.get(id)?.dq)), voixDe(D, L), L.filter((id) => !(id === me ? N.vague : recs.get(id)?.dv)).length)) lastM = 0;
     } else if (M.du) ((M.du = null), (lastM = 0));
     if (M.ph === 'hub' && !N.arbitre) {
       if (VG.pas((M.va ||= VG.neuf()), dt, L.filter((id) => (id === me ? N.vague : recs.get(id)?.dv)), M.cfg.vg)) lastM = 0;
@@ -1863,6 +1868,7 @@ export function createNet(g) {
   let vuD = '';
   Object.assign(N, { file: false, enDuel: false, adv: '' }); // dans la file ; en plein duel ; mon adversaire, le temps du combat
   function libere() {
+    maVoix = null;
     N.enDuel = false;
     N.adv = vuD = '';
   }
@@ -1874,32 +1880,65 @@ export function createNet(g) {
     send({ dq: N.file ? 1 : null });
     N.file ? g.S.gate() : g.S.pop();
   };
-  // 1 : je me bats, je reste dedans ; -1 : un duel est en cours, je reste dehors ; 0 : le ring est ouvert
-  N.bordRing = () => {
+  // mon choix d'armes, gardé avec le numéro du duel : un vote en retard ne compte pas pour le suivant
+  let maVoix = null;
+  const voixDe = (D, L) =>
+    L.map((id) => (id === me ? maVoix : recs.get(id)?.dw))
+      .filter((v) => v && v[0] === D.d)
+      .map((v) => v[1]);
+  // le vote en cours, ou rien
+  N.scrutin = () => {
     const D = ring();
-    return !D || D.ph === RG.VIDE || D.ph === RG.FIN ? 0 : coin(D) >= 0 ? 1 : -1;
+    if (D?.ph !== RG.VOTE) return null;
+    return { a: nameOf(D.a), b: nameOf(D.b), left: D.left, voix: voixDe(D, [me, ...recs.keys()]), moi: maVoix?.[0] === D.d ? maVoix[1] : -1, joue: coin(D) + 1 };
+  };
+  N.vote = (i) => {
+    const D = ring();
+    if (D?.ph !== RG.VOTE || !AR.TIRAGES[i]) return false;
+    send({ dw: (maVoix = [D.d, i]) });
+    return true;
+  };
+  const enBulle = () => {
+    const D = ring();
+    return D?.g && D.ph !== RG.VIDE && D.ph !== RG.VOTE && AR.TIRAGES[D.ar] ? D : null;
+  };
+  // le terrain du duel, du compte à rebours jusqu'à la fin ; la même graine donne le même chez tout le monde
+  N.terrain = () => {
+    const D = enBulle();
+    return D && terrain(D.g, AR.TIRAGES[D.ar]);
+  };
+  // pour les spectateurs : qui se bat, et le score
+  N.affiche = () => {
+    const D = enBulle();
+    return D && { ids: [D.a, D.b], noms: [nameOf(D.a), nameOf(D.b)], s: D.s, armes: AR.TIRAGES[D.ar].n };
   };
   function duel() {
     const D = ring(),
       k = coin(D),
-      dedans = k >= 0 && D.ph !== RG.FIN;
+      dedans = k >= 0 && !!enBulle(),
+      sort = N.enDuel && !dedans;
     if (N.file && N.M.ph !== 'hub') ((N.file = false), send({ dq: null }));
-    if (N.enDuel && !dedans) g.finDuel();
     N.enDuel = dedans;
     N.adv = dedans && D.ph === RG.COMBAT ? (k ? D.a : D.b) : '';
-    const cle = D ? D.n + ':' + D.ph : '';
+    if (sort) g.finDuel(N.live);
+    const cle = D ? D.d + ':' + D.n + ':' + D.ph : '';
     if (cle === vuD) return;
-    const debut = D?.ph === RG.COMPTE && !(D.s[0] + D.s[1]) && !D.nul;
     vuD = cle;
+    if (maVoix && D?.ph !== RG.VOTE) send({ dw: (maVoix = null) });
     if (!D?.ph) return;
-    const autre = nameOf(k ? D.a : D.b),
+    const debut = D.ph === RG.COMPTE && !(D.s[0] + D.s[1]) && !D.nul,
+      autre = nameOf(k ? D.a : D.b),
+      armes = AR.TIRAGES[D.ar]?.n || '',
       sc = k < 0 ? '' : D.s[k] + ' à ' + D.s[1 - k];
-    if (k < 0) {
-      if (debut) g.feed(nameOf(D.a) + ' contre ' + nameOf(D.b) + ' dans le ring');
+    if (D.ph === RG.VOTE) {
+      g.feed(nameOf(D.a) + ' contre ' + nameOf(D.b) + ' : votez pour les armes');
+      g.S.pop();
+    } else if (k < 0) {
+      if (debut) g.feed('Armes du duel : ' + armes.toLowerCase());
       else if (D.ph === RG.FIN && D.w >= 0) g.feed(nameOf(D.w ? D.b : D.a) + ' gagne le duel');
     } else if (D.ph === RG.COMPTE) {
-      g.duel(RG.RING.places[k], N.M.cfg.bt);
-      g.toast(debut ? 'Contre ' + autre : sc, debut ? 'Premier à ' + RG.RING.but : 'Prépare-toi');
+      g.duel(k, N.M.cfg.bt);
+      g.toast(debut ? armes : sc, debut ? 'Contre ' + autre + ', premier à ' + RG.RING.but + ' · ' + N.terrain().n : 'Prépare-toi');
       g.S.pop();
     } else if (D.ph === RG.COMBAT) {
       g.combat();
@@ -1911,22 +1950,22 @@ export function createNet(g) {
       if (D.w < 0 && N.file) ((N.file = false), send({ dq: null }));
     }
   }
-  // les deux lignes de l'écran au-dessus du ring
+  // les deux lignes de l'écran sous la bulle
   N.ecran = () => {
     const D = ring(),
       T = g.key('KeyT');
     if (!D) return N.on ? ['RING 1 CONTRE 1', ''] : ['RING 1 CONTRE 1', 'S’ouvre quand tu joues en groupe'];
     if (!D.ph) return D.q.length ? [nameOf(D.q[0]) + ' attend', 'Touche ' + T + ' pour l’affronter'] : ['RING 1 CONTRE 1', 'Touche ' + T + ' pour entrer dans la file'];
+    if (D.ph === RG.VOTE) return [nameOf(D.a) + ' contre ' + nameOf(D.b), 'Vote pour leurs armes : ' + Math.ceil(D.left) + ' s'];
     if (D.ph === RG.FIN) return D.w < 0 ? ['Duel arrêté', ''] : [nameOf(D.w ? D.b : D.a) + ' gagne', Math.max(...D.s) + ' à ' + Math.min(...D.s)];
-    const suivant = D.q.find((id) => id !== D.a && id !== D.b);
-    return [nameOf(D.a) + '  ' + D.s[0] + ' – ' + D.s[1] + '  ' + nameOf(D.b), 'Premier à ' + RG.RING.but + (suivant ? '  ·  prochain : ' + nameOf(suivant) : '')];
+    return [nameOf(D.a) + '  ' + D.s[0] + ' – ' + D.s[1] + '  ' + nameOf(D.b), (AR.TIRAGES[D.ar]?.n || '') + '  ·  touche ' + g.key('KeyN') + ' pour les caméras'];
   };
   // consigne du haut de l'écran, au hub
   N.ringDit = () => {
     const D = ring(),
       T = '[' + g.key('KeyT') + '] ';
     if (!D || N.srv) return '';
-    if (coin(D) >= 0) return T + 'sortir du ring';
+    if (coin(D) >= 0) return T + (D.ph === RG.VOTE ? 'renoncer au duel' : 'sortir du ring');
     const i = D.q.filter((id) => !D.ph || (id !== D.a && id !== D.b)).indexOf(me);
     return !N.file ? T + 'file du ring' : (i < 0 ? 'inscrit' : eme(i + 1)) + ' dans la file du ring, ' + T + 'sortir';
   };
@@ -2054,7 +2093,7 @@ export function createNet(g) {
     role();
     duel();
     fantomes(t);
-    N.frozen = (N.M.ph === 'count' && !N.M.att) || (N.enDuel && N.M.du.ph === RG.COMPTE);
+    N.frozen = (N.M.ph === 'count' && !N.M.att) || (N.enDuel && N.M.du?.ph === RG.COMPTE);
     if (cutAt && t > cutAt.at) cut();
     if (pend.length) meilleur(t);
     for (const r of recs.values()) place(r, t);
@@ -2120,7 +2159,7 @@ export function createNet(g) {
       calm = all < 2 ? { time: N.code.toUpperCase(), sub: 'code du groupe, en attente d’un joueur' } : { time: ok + ' / ' + all, sub: 'prêts' };
     const D = ring(),
       k = coin(D);
-    if (k >= 0) {
+    if (k >= 0 && D.ph !== RG.VOTE) {
       const s = Math.ceil(D.left);
       return { zone: 'Ring', sub: N.ringDit(), top: { time: D.ph === RG.COMPTE ? String(s) : D.s[k] + ' – ' + D.s[1 - k], sub: 'contre ' + nameOf(k ? D.a : D.b) + (D.ph === RG.COMBAT && s <= 15 ? ' · ' + s + ' s' : '') }, ok: '' };
     }

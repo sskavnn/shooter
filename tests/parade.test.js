@@ -129,10 +129,12 @@ test('parade entre deux joueurs, sur le ring', { timeout: 240000 }, async (t) =>
   await tous(() => G.NET.count()[1] === 2);
   await A.keyboard.press('KeyT');
   await B.keyboard.press('KeyT');
+  await tous(() => G.NET.scrutin());
+  for (const p of [A, B]) await p.keyboard.press('Digit5'); // lame seule
   await tous(() => G.NET.M.du?.ph === 2);
-  // face à face sur le côté du ring, à 1,4 m, lame en main
-  await A.evaluate(() => (G.tp([4.6, 0, 0.7, 0]), G.press('Digit4'), G.release('Digit4')));
-  await B.evaluate(() => (G.tp([4.6, 0, -0.7, Math.PI]), G.press('Digit4'), G.release('Digit4')));
+  // face à face au bord du ring, où rien ne gêne, à 1,4 m, lame en main
+  await A.evaluate(() => (G.tp([6.9, 14, 0.7, 0]), G.press('Digit4'), G.release('Digit4')));
+  await B.evaluate(() => (G.tp([6.9, 14, -0.7, Math.PI]), G.press('Digit4'), G.release('Digit4')));
   await tous(() => G.P.lame && G.P.lamT > 0.6 && G.bots.some((b) => b.net && b.lam?.main));
   await tous(() => ((G.P.inv = 0), true));
   const etat = (p) => p.evaluate(() => ({ hp: G.P.hp, son: G.P.sonT > 0 })),

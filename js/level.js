@@ -1,5 +1,6 @@
 // Map d'entraînement : tout est en boîtes alignées (mètres), plus simples à régler et à rejouer à l'identique côté serveur.
 // x = est, z = sud, y = haut. Le hub est au centre.
+import { BULLE } from './bulle.js';
 export const B = [];
 const bx = (x1, x2, z1, z2, y1, y2, t, o = {}) => {
   const b = { x1, x2, z1, z2, y1, y2, t, ...o };
@@ -114,8 +115,8 @@ export const FACADES = []; // immeubles à fenêtres : décor seul, sans collisi
 const immeuble = (x1, x2, z1, z2, y, c) => FACADES.push(bx(x1, x2, z1, z2, 0, y, 'roof', { c }));
 const potence = (x, z, y) => bx(x - 0.2, x + 0.2, z - 0.2, z + 0.2, 0, y, 'high');
 
-// --- hub : le ring 1 contre 1 au centre, quatre pavillons autour, une porte de couleur vers chaque lieu
-export const ACCUEIL = [0, 0, 10.4, 0]; // on arrive par le sud, face au ring
+// --- hub : la place sous la bulle du ring 1 contre 1, quatre pavillons autour, une porte de couleur vers chaque lieu
+export const ACCUEIL = [0, 0, 10.4, 0]; // on arrive par le sud, face à la place
 export const DECO = [], // peinture au sol : dessinée, sans collision
   PORTES = []; // les panneaux des portes, et ECRAN celui du ring
 const peint = (x1, x2, z1, z2, c, y2 = 0.03) => DECO.push({ x1, x2, z1, z2, y1: 0, y2, t: 'plat', c }),
@@ -136,19 +137,12 @@ peint(-12.2, -6.1, -0.8, 0.8, 'gParcours');
 peint(6.1, 11.9, -0.8, 0.8, 'gStand');
 peint(-0.8, 0.8, 6.1, 13.3, 'gArene');
 peint(-0.8, 0.8, -12.4, -6.1, 'gAtelier');
-// ring : le même des deux côtés, par demi-tour ; le bloc du centre cache les deux départs l'un à l'autre
+// sous la bulle du ring (bulle.js) : la place d'où l'on regarde, des bancs tournés vers le centre
 peint(-5.6, 5.6, -5.6, 5.6, 'ring', 0.04);
-for (const [x1, x2, z1, z2] of [[-5.6, 5.6, -5.6, -5.4], [-5.6, 5.6, 5.4, 5.6], [-5.6, -5.4, -5.4, 5.4], [5.4, 5.6, -5.4, 5.4], [-5.4, 5.4, -0.08, 0.08]]) peint(x1, x2, z1, z2, 'dalle', 0.05); // prettier-ignore
-peint(-0.8, 0.8, 3.6, 5.2, 'gArene', 0.05);
-peint(-0.8, 0.8, -5.2, -3.6, 'gAtelier', 0.05);
-bx(-0.8, 0.8, -0.5, 0.5, 0, 2.4, 'high', { c: 'mur' });
+for (const r of [5.6, 3.2]) for (const [x1, x2, z1, z2] of [[-r, r, -r, 0.2 - r], [-r, r, r - 0.2, r], [-r, 0.2 - r, 0.2 - r, r - 0.2], [r - 0.2, r, 0.2 - r, r - 0.2]]) peint(x1, x2, z1, z2, 'dalle', 0.05); // prettier-ignore
 for (const s of [-1, 1]) {
-  const m = (x1, x2, z1, z2, h, t, o) => (s > 0 ? bx(x1, x2, z1, z2, 0, h, t, o) : bx(-x2, -x1, -z2, -z1, 0, h, t, o));
-  m(5.6, 5.9, -5.9, 5.9, 1.1, 'low', { c: 'mur' });
-  m(1.6, 5.6, 5.6, 5.9, 1.1, 'low', { c: 'mur' });
-  m(-5.6, -1.6, 5.6, 5.9, 1.1, 'low', { c: 'mur' });
-  m(2.6, 3.8, 1.4, 2.6, 2.4, 'high', { c: 'mur' });
-  m(-3.8, -1.8, 2.4, 3, 1.1, 'low');
+  bx(-2.2, 2.2, s * 4.4 - 0.35, s * 4.4 + 0.35, 0, 0.45, 'low', { c: 'bois' });
+  bx(s * 4.4 - 0.35, s * 4.4 + 0.35, -2.2, 2.2, 0, 0.45, 'low', { c: 'bois' });
 }
 // l'écran du score, au-dessus de l'entrée nord
 potence(-4.4, -7.2, 4.8);
@@ -396,6 +390,14 @@ export function setWorld(map) {
   Object.assign(LIM, map ? { x1: map.lim.x1 + 0.4, x2: map.lim.x2 - 0.4, z1: map.lim.z1 + 0.4, z2: map.lim.z2 - 0.4 } : BLIM);
 }
 
+/* Le terrain du ring, posé au-dessus du hub le temps d'un duel ; null l'enlève. À refaire après un setWorld, qui repart de zéro. */
+export function poseBulle(L) {
+  for (let i = B.length - 1; i >= 0; i--) if (B[i].bulle) B.splice(i, 1);
+  if (!L) return;
+  prep(L);
+  B.push(...L);
+}
+
 export const ZONES = [
   { id: 'stand', name: 'Stand de tir', x1: 12, x2: 74, z1: -13.6, z2: 13.6, prompt: '{KeyT} · départ de la rue' },
   { id: 'parcours', name: 'Parcours', x1: -54, x2: -12.4, z1: -14, z2: 10, prompt: '{KeyT} · reprendre au départ' },
@@ -403,8 +405,9 @@ export const ZONES = [
   { id: 'atelier', name: 'Atelier', x1: 31, x2: 61, z1: -46, z2: -13.6, prompt: 'Un module par mouvement' },
   { id: 'arene', name: 'Arène', x1: -ARENE.hx - 1, x2: ARENE.hx + 1, z1: 14, z2: ARENE.z2 + 1, prompt: '{KeyT} · vagues de bots' },
 ];
+// la bulle du ring déborde au-dessus de l'arène et du parcours : là-haut, on reste au hub, et les bots n'y tirent pas
 export const zoneAt = (p) =>
-  ZONES.find((z) => p.x > z.x1 && p.x < z.x2 && p.z > z.z1 && p.z < z.z2) || { id: 'hub', name: 'Hub', prompt: '' };
+  ZONES.find((z) => !(p.y > BULLE.y - 1) && p.x > z.x1 && p.x < z.x2 && p.z > z.z1 && p.z < z.z2) || { id: 'hub', name: 'Hub', prompt: '' };
 
 /* Étapes du parcours. box : volume à traverser, rue comprise. y : hauteur attendue ; passé plus bas, c'est la rue et 3 s de plus.
    g : le portique dessiné. at : départ d'essai. */

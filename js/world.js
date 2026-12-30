@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ANG0, AO, ARENE, B, BARS0, COL, DECO, ECRAN, FACADES, PORTES, RUE } from './level.js';
+import { BULLE } from './bulle.js';
 // ---- Frutiger Aero ----
 // carreaux de verre laqué : joints clairs, grain à peine visible
 const grid = (() => {
@@ -659,9 +660,110 @@ export function build(scene, base) {
   put(sign('Arrivée', { w: 5, h: 1.1, size: 240 }), RUE.x2 - 0.32, 4.35, zr + 0.3, -Math.PI / 2);
   for (const d of [10, 20, 35, 50]) put(sign(d + ' m', { w: 2, h: 0.8, size: 260, fg: '#0f4f9c' }), 17.3 + d, 0.05, 12, -Math.PI / 2, true);
 }
-/* Le ring : un écran de score, lu des deux côtés, et quatre voiles de lumière tant qu'un duel est en cours. */
+/* Le ring : un écran de score, lu des deux côtés, et la bulle au-dessus du hub. Vide, elle attend, toute ronde ; quand un duel
+   commence elle prend la taille du terrain, qui sort du plancher. Le plancher est en verre : on suit le combat d'en dessous. */
 let ecr = null,
-  voile = null;
+  bul = null;
+const REPOS = { hx: 6, hz: 6, haut: 6 };
+function faitBulle() {
+  const g = new THREE.Group();
+  g.position.y = BULLE.y;
+  // une sphère au creux aplati sous le plancher
+  const sph = new THREE.SphereGeometry(1, 64, 40),
+    q = sph.attributes.position;
+  for (let i = 0; i < q.count; i++) if (q.getY(i) < 0) q.setY(i, (q.getY(i) * BULLE.bas) / BULLE.haut);
+  sph.computeVertexNormals();
+  const peau = new THREE.Mesh(
+      sph,
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        fog: false,
+        side: THREE.DoubleSide,
+        uniforms: { t: { value: 0 } },
+        vertexShader: 'varying vec3 n,v,o;void main(){vec4 p=modelViewMatrix*vec4(position,1.);o=position;n=normalize(normalMatrix*normal);v=normalize(-p.xyz);gl_Position=projectionMatrix*p;}', // prettier-ignore
+        // du dehors, des reflets de savon ; du dedans, à peine un voile, pour ne rien cacher
+        fragmentShader: 'uniform float t;varying vec3 n,v,o;void main(){float d=abs(dot(normalize(n),normalize(v))),f=pow(1.-d,2.6);vec3 c=mix(vec3(.62,.93,1.),vec3(1.,.8,.98),.5+.5*sin(o.y*6.+o.x*3.+o.z*2.+t*.4));float s=smoothstep(.975,.99,dot(normalize(n),normalize(vec3(-.45,.6,.65))));gl_FragColor=vec4(c+s*.5,gl_FrontFacing?clamp(f*.7+.035+s*.6,0.,.85):f*.22+.02);}', // prettier-ignore
+      }),
+    ),
+    disque = new THREE.CircleGeometry(1, 96).rotateX(-Math.PI / 2),
+    verre = new THREE.Mesh(
+      disque,
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        uniforms: { h: { value: new THREE.Vector2(6, 6) } },
+        vertexShader: 'uniform vec2 h;varying vec2 p;void main(){p=position.xz*h;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+        // presque opaque vu d'en haut, clair vu d'en bas ; un carreau par mètre, un trait plus fort tous les cinq, la ligne du milieu et le tour
+        fragmentShader: `uniform vec2 h;varying vec2 p;
+          float li(float x,float e){float w=fwidth(x);return 1.-smoothstep(e,e+w*1.5,abs(x));}
+          void main(){vec2 a=fract(p+.5)-.5,b=fract(p/5.+.5)-.5;b*=5.;
+            float g=max(li(a.x,.012),li(a.y,.012))*.32,k=max(li(b.x,.03),li(b.y,.03))*.5,m=li(p.y,.07)*.9;
+            float r=length(p/h),t=smoothstep(.965,.972,r);
+            float l=max(max(g,k),max(m,t*.9));
+            vec3 c=mix(vec3(.13,.5,.82),vec3(1.),l*(gl_FrontFacing?.62:1.));
+            gl_FragColor=vec4(c,mix(gl_FrontFacing?.84:.2,.97,l*(gl_FrontFacing?1.:.55)));
+            #include <colorspace_fragment>
+          }`,
+      }),
+    ),
+    // les ombres se posent sur le verre
+    ombre = new THREE.Mesh(disque, new THREE.ShadowMaterial({ color: '#04294f', opacity: 0.42, depthWrite: false }));
+  ombre.receiveShadow = true;
+  ombre.position.y = 0.012;
+  verre.renderOrder = 1;
+  ombre.renderOrder = 2;
+  peau.renderOrder = 4;
+  g.add(verre, ombre, peau);
+  bul = { g, peau, verre, ombre, tour: null, jeu: null, u: 1, a: { ...REPOS }, b: { ...REPOS } };
+  forme(REPOS);
+  return g;
+}
+// le jonc blanc du bord suit la forme
+function forme({ hx, hz, haut }) {
+  const B_ = bul;
+  B_.a = { hx, hz, haut };
+  B_.peau.scale.set(hx + 0.12, haut, hz + 0.12);
+  for (const m of [B_.verre, B_.ombre]) m.scale.set(hx, 1, hz);
+  B_.verre.material.uniforms.h.value.set(hx, hz);
+  B_.tour?.geometry.dispose();
+  const pts = Array.from({ length: 72 }, (_, i) => new THREE.Vector3(Math.cos((i * Math.PI) / 36) * (hx + 0.14), -0.05, Math.sin((i * Math.PI) / 36) * (hz + 0.14))),
+    t = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 144, 0.11, 8, true);
+  if (B_.tour) B_.tour.geometry = t;
+  else B_.g.add((B_.tour = new THREE.Mesh(t, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.2, emissive: '#7fe0ff', emissiveIntensity: 0.25 }))));
+}
+// T : le terrain du duel (bulle.js), ou rien
+export function bulle(T) {
+  if (!bul) return;
+  if (bul.jeu) {
+    bul.g.remove(bul.jeu);
+    bul.jeu.traverse((o) => {
+      o.geometry?.dispose();
+      o.material?.dispose();
+    });
+    bul.jeu = null;
+  }
+  bul.b = T ? { hx: T.hx, hz: T.hz, haut: BULLE.haut } : { ...REPOS };
+  bul.u = 0;
+  bul.de = null;
+  if (!T) return;
+  const j = (bul.jeu = new THREE.Group());
+  blocks(j, T.L.filter((b) => b.t !== 'verre').map((b) => ({ ...b, y1: b.y1 - BULLE.y, y2: b.y2 - BULLE.y })));
+  bul.g.add(j);
+}
+function animeBulle(dt) {
+  const B_ = bul;
+  if (!B_) return;
+  B_.peau.material.uniforms.t.value += dt;
+  if (B_.u >= 1) return;
+  B_.de ||= { ...B_.a };
+  B_.u = Math.min(1, B_.u + dt / 0.9);
+  const e = 1 - (1 - B_.u) ** 3;
+  forme({ hx: B_.de.hx + (B_.b.hx - B_.de.hx) * e, hz: B_.de.hz + (B_.b.hz - B_.de.hz) * e, haut: B_.de.haut + (B_.b.haut - B_.de.haut) * e });
+  if (B_.jeu) B_.jeu.scale.y = Math.max(0.01, e);
+  if (B_.u >= 1) B_.de = null;
+}
 function anneau(parent) {
   const c = document.createElement('canvas');
   c.width = 1024;
@@ -678,25 +780,11 @@ function anneau(parent) {
     parent.add(q);
   });
   ecr = { c, t, k: '' };
-  const h = 3.2,
-    L = [0, 1, 2, 3].map((i) => new THREE.PlaneGeometry(11.5, h).translate(0, h / 2, 5.75).rotateY((i * Math.PI) / 2));
-  voile = new THREE.Mesh(
-    mergeGeometries(L),
-    new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      vertexShader: 'varying float h;void main(){h=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: 'varying float h;void main(){gl_FragColor=vec4(.35,.85,1.,.42*(1.-h)+.5*smoothstep(.985,.99,h));}',
-    }),
-  );
-  voile.visible = false;
-  parent.add(voile);
+  parent.add(faitBulle());
 }
 // titre et ligne du dessous ; redessiné seulement quand le texte change
-export function ring(titre, sous, duel) {
+export function ring(titre, sous) {
   if (!ecr) return;
-  voile.visible = duel;
   const k = titre + '|' + sous;
   if (ecr.k === k) return;
   ecr.k = k;
@@ -774,13 +862,18 @@ const BN = 60,
   BO = new THREE.Object3D();
 let bub = null;
 // décor vivant : bulles qui montent, éoliennes
+let avant = 0;
 export function live(t) {
+  animeBulle(Math.min(0.1, Math.max(0, t - avant)));
+  avant = t;
   for (const r of spin) r.rotation.z = t * 0.5;
   if (!bub) return;
   for (let i = 0; i < BN; i++) {
     const [x, y, z, r, p, v] = bs[i];
     BO.position.set(x + Math.sin(t * 0.3 + p) * 1.6, 6.5 + ((y + t * v) % 28), z + Math.cos(t * 0.24 + p) * 1.6);
-    BO.scale.setScalar(r * (1 + Math.sin(t * 1.4 + p) * 0.03));
+    // aucune ne traverse la bulle du ring
+    const dedans = bul && BO.position.y > BULLE.y - 4 && BO.position.y < BULLE.y + 12 && (BO.position.x / (bul.a.hx + 3)) ** 2 + (BO.position.z / (bul.a.hz + 3)) ** 2 < 1;
+    BO.scale.setScalar(dedans ? 0 : r * (1 + Math.sin(t * 1.4 + p) * 0.03));
     BO.updateMatrix();
     bub.setMatrixAt(i, BO.matrix);
   }
