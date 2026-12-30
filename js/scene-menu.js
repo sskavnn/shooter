@@ -11,6 +11,8 @@ const cl = (x, a, b) => Math.min(b, Math.max(a, x)),
   FOV = 22,
   D = H / 2 / Math.tan((FOV * Math.PI) / 360),
   // recul de la caméra, décalage et flou du décor pour chaque rubrique
+  // place de chaque ami, [côté, recul] en mètres : deux à côté de toi, les suivants derrière, dans les intervalles
+  PLACE = [[-0.82, 0.5], [0.82, 0.5], [-0.41, 1.5], [0.41, 1.5], [1.23, 1.5]], // prettier-ignore
   VUE = { jouer: [1, 0, 0], multi: [1.12, 0.012, 0], equip: [0.86, -0.02, 2.5], options: [1.1, 0.024, 0.8] };
 
 export function createSceneMenu({ rd, env, skins, moi, amis, calme }) {
@@ -158,21 +160,22 @@ export function createSceneMenu({ rd, env, skins, moi, amis, calme }) {
         h.nom.remove();
         potes.delete(id);
       }
+    boite.className = L.length > 2 ? 'serre' : '';
     L.forEach((q, i) => {
       let h = potes.get(q.id);
-      const c = i % 2 ? 1 : -1,
-        r = (i >> 1) + 1;
+      const [px, pz] = PLACE[i],
+        c = Math.sign(px);
       if (!h) {
         h = nouveau();
         h.nom = document.createElement('b');
-        h.x = c * (r * 0.95 + 1.6);
+        h.x = px + c * 1.75;
         boite.append(h.nom);
         potes.set(q.id, h);
       }
       habille(h, q);
-      h.x = vers(h.x, c * r * 0.82, doux, dt);
-      h.z = 0.5 * r;
-      const t = q.n + (q.rd ? ' · prêt' : '');
+      h.x = vers(h.x, px, doux, dt);
+      h.z = pz;
+      const t = L.length > 2 ? (q.rd ? '✓ ' : '') + q.n : q.n + (q.rd ? ' · prêt' : ''); // à plusieurs, les noms se serrent
       if (h.nom.textContent !== t) h.nom.textContent = t;
       h.nom.className = (q.rd ? 'pret ' : '') + (q.ok ? '' : 'off');
     });
@@ -181,7 +184,7 @@ export function createSceneMenu({ rd, env, skins, moi, amis, calme }) {
     const [r0, dx, f] = VUE[s] || VUE.jouer,
       [g, d] = zone || [0.3, 0.7],
       large = ((d - g) * W * H) / Hh, // mètres visibles entre les panneaux
-      besoin = L.length ? 0.75 + Math.ceil(L.length / 2) * 1.64 : 0.95,
+      besoin = L.length ? 2.39 + (L.length > 4 ? 0.82 : 0) : 0.95,
       recul = Math.max(r0, Math.min(2.4, besoin / Math.max(0.2, large)));
     const saut = neuf ? 1e3 : doux;
     neuf = false;
@@ -218,7 +221,8 @@ export function createSceneMenu({ rd, env, skins, moi, amis, calme }) {
       h.p.z = h.z;
       poseMan(h.m, debout(h.p, h.m.lame ? { lame: { u: 9, n: 0, da: 0, m: h.m.lameN, insp: -1, vie: 0 } } : null), dt);
       h.ombre.position.set(h.p.x, 0.004, h.z);
-      v.set(h.p.x, 2.08, h.z).project(cam);
+      v.set(h.p.x, h.z > 1 ? 2.45 : 2.08, h.z).project(cam);
+      h.nom.style.maxWidth = ((L.length > 2 ? 0.8 : 1.6) * Hh) / (H * œil.r) + 'px'; // pas plus large que l'écart entre deux voisins
       h.nom.style.transform = `translate(-50%,-100%) translate(${((v.x + 1) / 2) * W}px,${((1 - v.y) / 2) * Hh}px)`;
     }
     if (!comp) return rd.render(sc, cam);
