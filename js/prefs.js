@@ -47,7 +47,7 @@ export const ACTS = [
   ['WheelDown', 'Arme suivante'],
   ['WheelUp', 'Arme précédente'],
   ['KeyT', 'Lancer l’exercice'],
-  ['KeyG', 'Prêt, en ligne ; lancer la mallette'],
+  ['KeyG', 'Prêt, en ligne ; lancer la mallette ou l’arme vide'],
   ['Tab', 'Réglages, scores'],
 ];
 const ALT = { ArrowUp: 'KeyW', ArrowDown: 'KeyS', ArrowLeft: 'KeyA', ArrowRight: 'KeyD', ShiftRight: 'ShiftLeft' },
@@ -322,6 +322,8 @@ export function createPrefs({ store, $, onSkin, onCross, onBind, onOpt, onReset,
             ['Mouse1', 'Signaler à ton équipe l’adversaire ou l’endroit visé, en ligne'],
             ['KeyQ', 'Changer d’épaule'],
             ['KeyF', 'Ralenti, contre la moitié de l’adrénaline ; encore pour le couper'],
+            ['KeyF', 'Pris dans le ralenti d’un autre : dans la première demi-seconde, s’en libérer pour une boule d’adrénaline'],
+            ['KeyG', 'Arme longue vide : la lancer. Qui la reçoit est ralenti et vise mal ; repasse dessus pour la reprendre'],
           ],
         ],
         [

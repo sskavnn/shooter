@@ -121,7 +121,7 @@ export function createHud($, { key, weapons, arme }) {
   };
   let nameT = 0,
     curW = null;
-  H.arm = ({ kit, w, ammo, rel, dt, dash = null, lame = '', on = true }) => {
+  H.arm = ({ sans, kit, w, ammo, rel, dt, dash = null, lame = '', on = true }) => {
     const W = (arme || ((i) => weapons[i]))(w),
       a = ammo[w],
       enLame = dash != null;
@@ -147,6 +147,7 @@ export function createHud($, { key, weapons, arme }) {
       txt(o.k, key('Digit' + (i + 1)));
       cls(o.r, 'a', tenue);
       cls(o.r, 'z', !estLame && ammo[q] <= 0);
+      cls(o.r, 'perdue', !estLame && sans?.includes(q)); // lancée
     });
   };
 
@@ -178,12 +179,13 @@ export function createHud($, { key, weapons, arme }) {
       ep = Math.min(26, 13 + d * 0.16);
     o.e.setAttribute('d', `${arc(200, -s, s)}${arc(200 - ep, s, -s).replace('M', 'L')}Z`);
   };
-  H.ret = ({ on, btU, caught, yaw, dt }) => {
+  H.ret = ({ on, btU, caught, contre, yaw, dt }) => {
     cls(ret, 'off', !on);
     const b = on && (btU > 0 || caught);
     cls(ret, 'slow', b);
     cls(ret, 'caught', caught);
-    if (b) sty(bt, 'stroke-dasharray', `${(caught ? 100 : btU * 100).toFixed(1)} 200`);
+    cls(ret, 'contre', contre); // l'arc se vide : le temps qui reste pour se libérer
+    if (b) sty(bt, 'stroke-dasharray', `${(caught && !contre ? 100 : btU * 100).toFixed(1)} 200`);
     for (const h of hits) {
       if (h.t <= 0) continue;
       h.t -= dt;

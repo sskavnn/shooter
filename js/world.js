@@ -643,6 +643,7 @@ export function build(scene, base) {
     q.ax === 'x' ? put(m, q.at, 4.5, 0, (q.sens * Math.PI) / 2) : put(m, 0, 4.5, q.at, q.sens > 0 ? 0 : Math.PI);
   }
   anneau(base);
+  tableau(base);
   // atelier : nom de chaque module
   const at = (t, s, x, y, z, ry = 0) => put(sign(t, { w: 3, h: 0.95, bg: '#e8a400', sub: s, size: 130 }), x, y, z, ry);
   at('Speed vault', 'sprint vers le muret', 38.2, 0.03, -14.9).rotation.set(-Math.PI / 2, 0, 0);
@@ -712,6 +713,60 @@ export function ring(titre, sous, duel) {
     x.fillText(s, c.width / 2, c.height * y);
   } // prettier-ignore
   ecr.t.needsUpdate = true;
+}
+/* Le tableau des temps, au-dessus de la porte du parcours. L : [nom, temps, 1 pour moi, 2 pour celui contre qui on court]. */
+let tab = null;
+function tableau(parent) {
+  const c = document.createElement('canvas');
+  c.width = 768;
+  c.height = 640;
+  const t = new THREE.CanvasTexture(c),
+    m = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 4.5), new THREE.MeshBasicMaterial({ map: t, transparent: true, toneMapped: false }));
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  m.position.set(-12.45, 7.6, 0); // posé sur la porte du parcours, visible de tout le hub
+  m.rotation.y = Math.PI / 2;
+  parent.add(m);
+  tab = { c, t, k: null };
+}
+export function temps(L) {
+  const k = JSON.stringify(L);
+  if (!tab || tab.k === k) return;
+  tab.k = k;
+  const { c } = tab,
+    x = c.getContext('2d'),
+    F = '"Istok Web", "Segoe UI", sans-serif';
+  x.clearRect(0, 0, c.width, c.height);
+  x.fillStyle = '#0a3a5ce6';
+  x.beginPath();
+  x.roundRect(0, 0, c.width, c.height, 36);
+  x.fill();
+  x.textBaseline = 'middle';
+  x.fillStyle = '#ffffff';
+  x.font = `800 58px ${F}`;
+  x.textAlign = 'left';
+  x.fillText('Temps du groupe', 44, 66);
+  x.font = `700 48px ${F}`;
+  if (!L.length) {
+    x.font = `500 40px ${F}`;
+    x.fillText('Personne n’a encore de temps.', 44, 170);
+    x.fillText('Passe le portique pour partir.', 44, 226);
+  }
+  L.forEach(([nom, s, q], i) => {
+    const y = 160 + i * 78;
+    if (q) {
+      x.fillStyle = q === 1 ? '#19a9c9' : '#8a5cd6';
+      x.beginPath();
+      x.roundRect(24, y - 36, c.width - 48, 70, 16);
+      x.fill();
+    }
+    x.fillStyle = '#ffffff';
+    x.textAlign = 'left';
+    x.fillText(nom, 44, y, 470);
+    x.textAlign = 'right';
+    x.fillText(s, c.width - 44, y);
+  });
+  tab.t.needsUpdate = true;
 }
 const BN = 60,
   bs = [],
