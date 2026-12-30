@@ -8,6 +8,20 @@ test.after(() => site.ferme());
 const photo = async (p, n) => process.env.PHOTOS && p.screenshot({ path: process.env.PHOTOS + '/' + n + '.png' }),
   attend = (P, f, arg) => Promise.all(P.map((p) => p.waitForFunction(f, arg, { timeout: 90000 }))),
   meurt = (p, by) => p.evaluate((id) => ((G.P.inv = 0), G.NET.g.damaged(300, 'body', { id, name: 'x', bot: G.bots.find((b) => b.id === id) }, { x: 1, y: 0, z: 0 })), by);
+// tourne sur place jusqu'à trouver un mur où planter le grappin, et le lance pour de vrai
+const accroche = (p) =>
+  p.evaluate(() => {
+    G.P.grCd = 0;
+    for (let a = 0; a < 24 && !G.P.gr; a++) {
+      G.yaw = (a * Math.PI) / 12;
+      G.pitch = 0.15;
+      for (let i = 0; i < 6; i++) G.render(0.05);
+      G.press('KeyZ');
+      G.release('KeyZ');
+      G.tick(1 / 60);
+    }
+    return !!G.P.gr;
+  });
 
 async function groupe(t, noms, match) {
   const r = relais(),
@@ -68,7 +82,8 @@ test('temps du groupe, fantôme d’un pote, puis une partie d’Armes imposées
   await B.waitForFunction(() => G.NET.M.ar === 1);
   for (const p of P) await p.evaluate(() => G.takeKit(true));
   await B.waitForTimeout(700);
-  const ou = await A.evaluate(() => ({ ...G.P.p, yaw: G.yaw }));
+  // le grappin et l'arme lancée vont ensemble
+  assert.equal(await accroche(B), true);
   await A.waitForFunction((id) => G.bots.find((b) => b.id === id).m.kit.length === 2, ids[1]);
   await B.evaluate(() => ((G.P.ammo[1] = 0), G.press('KeyG'), G.release('KeyG')));
   await A.waitForFunction((id) => {
@@ -95,7 +110,6 @@ test('temps du groupe, fantôme d’un pote, puis une partie d’Armes imposées
   // de retour au hub, chacun retrouve son équipement
   await A.evaluate(() => G.NET.toHub());
   await attend(P, () => G.NET.M.ph === 'hub' && G.P.kit.length === 3 && !G.P.impose && !G.P.lame);
-  void ou;
   propre();
 });
 
@@ -114,6 +128,14 @@ test('La Proie à trois', { timeout: 400000 }, async (t) => {
   assert.equal(await P[k].evaluate((L) => L.some((id) => G.NET.ami(id)), [ids[c1], ids[c2]]), false);
   await photo(P[k], 'proie-moi');
   await photo(P[c1], 'proie-chasseur');
+  // le grappin marche des deux côtés, se voit chez les autres, et une balle reçue le coupe
+  assert.equal(await accroche(P[k]), true);
+  await P[c1].waitForFunction(() => G.essais.cables() === 1);
+  await P[k].evaluate(() => ((G.P.inv = 0), G.P.gr || (G.P.gr = { p: { x: 0, y: 3, z: 0 }, t: 0, vol: 9, tire: false, bute: 0 })));
+  await P[c1].evaluate((id) => G.NET.hit(id, 5, 'body', 0, { x: 1, y: 0, z: 0 }), h);
+  await P[k].waitForFunction(() => G.P.hp < 100 && !G.P.gr);
+  await P[c1].waitForFunction(() => G.essais.cables() === 0);
+  assert.equal(await accroche(P[c1]), true);
   // un chasseur ne blesse pas un chasseur
   await P[c2].evaluate(() => (G.P.inv = 0));
   await P[c1].evaluate((id) => G.NET.hit(id, 50, 'body', 1, { x: 1, y: 0, z: 0 }), ids[c2]);
