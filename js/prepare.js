@@ -8,7 +8,7 @@ const lots = new Map(),
   file = [],
   vol = [],
   gardes = new WeakSet(),
-  EN_VOL = 4;
+  EN_VOL = 4; // en jeu ; pendant le chargement, le pilote en reçoit davantage à la fois
 
 // rendu : le moteur, une fois le décor construit. Avant, tout est tenu pour prêt : rien n'est encore à l'écran
 export function init(moteur, ou) {
@@ -56,7 +56,7 @@ function lance(l) {
   l.T = [...(o.userData.textures || [])];
 }
 /* Une fois par image. Un seul pas lourd à la fois : lancer un lot, ou lire un programme fini, ou envoyer une image à la carte. */
-export function avance() {
+export function avance(plein = EN_VOL) {
   if (!rd) return;
   for (const l of [...vol]) {
     if (![...l.P].every((p) => p.isReady())) continue;
@@ -66,7 +66,7 @@ export function avance() {
     vol.splice(vol.indexOf(l), 1);
     finit(l);
   }
-  if (!file.length || vol.length >= EN_VOL) return;
+  if (!file.length || vol.length >= plein) return;
   const l = file.shift();
   try {
     lance(l);
@@ -80,7 +80,13 @@ export function avance() {
 export async function tout(d = 60) {
   const t = performance.now();
   while (enCours() && performance.now() - t < d * 1000) {
-    avance();
+    const a = performance.now();
+    do {
+      const n = enCours(),
+        b = performance.now();
+      avance(24);
+      if (n === enCours() && performance.now() - b < 0.3) break; // rien à faire tant que le pilote travaille
+    } while (performance.now() - a < 12);
     await new Promise((r) => setTimeout(r, 4));
   }
 }
