@@ -124,7 +124,7 @@ const peint = (x1, x2, z1, z2, c, y2 = 0.03) => DECO.push({ x1, x2, z1, z2, y1: 
   };
 porte('x', -12.6, 'gParcours', 1, 'Parcours', 'Dix étapes, par les toits');
 porte('x', 12.3, 'gStand', -1, 'Stand de tir', 'Cibles à 10, 20, 35 et 50 m');
-porte('z', 13.7, 'gArene', -1, 'Arène', 'Trois hauteurs, bots');
+porte('z', 13.7, 'gArene', -1, 'Arène', 'Trois hauteurs, vagues de bots');
 porte('z', -12.8, 'gAtelier', 1, 'Atelier', 'Un module par mouvement');
 peint(-12, 12, -12.4, 13.3, 'place', 0.02);
 peint(-12.2, -6.1, -0.8, 0.8, 'gParcours');
@@ -335,7 +335,7 @@ export const ZONES = [
   { id: 'parcours', name: 'Parcours', x1: -54, x2: -12.4, z1: -14, z2: 10, prompt: '{KeyT} · reprendre au départ' },
   { id: 'parcours', name: 'Parcours', x1: -54, x2: 31, z1: -44, z2: -13.6, prompt: '{KeyT} · reprendre au départ' },
   { id: 'atelier', name: 'Atelier', x1: 31, x2: 61, z1: -46, z2: -13.6, prompt: 'Un module par mouvement' },
-  { id: 'arene', name: 'Arène', x1: -ARENE.hx - 1, x2: ARENE.hx + 1, z1: 14, z2: ARENE.z2 + 1, prompt: '{KeyT} · nombre de bots' },
+  { id: 'arene', name: 'Arène', x1: -ARENE.hx - 1, x2: ARENE.hx + 1, z1: 14, z2: ARENE.z2 + 1, prompt: '{KeyT} · vagues de bots' },
 ];
 export const zoneAt = (p) =>
   ZONES.find((z) => p.x > z.x1 && p.x < z.x2 && p.z > z.z1 && p.z < z.z2) || { id: 'hub', name: 'Hub', prompt: '' };

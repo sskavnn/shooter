@@ -394,6 +394,14 @@ export function showMap(scene, map) {
   if (!map) return;
   cur = new THREE.Group();
   blocks(cur, [...map.boxes, ...grass(map.boxes)], map.col);
+  if (map.deco) blocks(cur, map.deco, map.col);
+  for (const h of map.signes || []) {
+    if (!h.n) continue;
+    const m = sign(h.n, { w: 3, h: 0.9, size: 200 });
+    h.ax === 'x' ? m.position.set(h.at + h.sens * 0.02, h.y, h.m) : m.position.set(h.m, h.y, h.at + h.sens * 0.02);
+    m.rotation.y = h.ax === 'x' ? (h.sens * Math.PI) / 2 : h.sens > 0 ? 0 : Math.PI;
+    cur.add(m);
+  }
   ivy(cur, map.boxes);
   if (map.fen) fenetres(cur, map.boxes.filter((b) => map.fen.includes(b.c || b.t)).map((b) => (b.t === 'wall' ? { ...b, y1: 3.2 } : b)));
   if (map.bars?.length) tubes(cur, map.bars);
@@ -401,7 +409,7 @@ export function showMap(scene, map) {
   soude(cur);
   for (const k of [1, -1]) {
     const m = sign(map.n.toUpperCase(), map.fen ? { w: 7.6, h: 1.9, bg: '#17a9c9' } : { w: 7, h: 1.8 });
-    m.position.set(0, 4.7, k * (map.lim.z2 - 0.06));
+    m.position.set(0, map.sy || 4.7, k * (map.lim.z2 - 0.06));
     m.rotation.y = k > 0 ? Math.PI : 0;
     cur.add(m);
   }

@@ -22,8 +22,11 @@ const TAU = Math.PI * 2,
 
 export function createCerveaux(g) {
   const { ray, los, free, groundAt, bots, WEAPONS, R, ARENE, B, C } = g,
-    GR = 1.5; // maille du plan
-  // ---------- plan de l'arène ----------
+    GR = 1.5, // maille du plan
+    CAMP = { x1: -ARENE.hx, x2: ARENE.hx, z1: ARENE.z1, z2: ARENE.z2, figures: GESTES };
+  let TER = CAMP; // terrain en cours : l'arène du camp, ou une map des Vagues
+  // ---------- plan du terrain ----------
+  const plans = new Map(); // un par terrain, gardé d'une fois sur l'autre
   let N = null, // points où se tenir debout : { x, y, z, n: [[vers, coût, geste]] }
     grille = null;
   const pres = (x, z, k = 1) => {
@@ -61,24 +64,33 @@ export function createCerveaux(g) {
         if (chute) return 0;
         chute = y - s;
         if (!free(x, s + 0.5, z, 1.8 + Math.max(0, chute - 0.5))) return 0;
-      } else if (!free(x, s + 0.02, z, 1.75)) return 0;
+      } else if (!free(x, s + 0.02, z, 1.75) && !(marches(x, z, s) && free(x, s + 0.47, z, 1.3))) return 0;
       y = s;
     }
     if (Math.abs(y - b.y) > 0.5) return 0;
     return L / 7.5 + (chute ? 0.15 + Math.sqrt((2 * chute) / 20) * 0.6 + (chute > 4.2 ? 1.5 : 0) : 0);
   }
+  // sur un escalier, la marche d'à côté touche les pieds : on passe quand même
+  const marches = (x, z, y) => B.some((b) => b.t === 'stair' && x > b.x1 - 0.5 && x < b.x2 + 0.5 && z > b.z1 && z < b.z2 && Math.abs(b.y2 - y) < 0.7);
   function plan() {
-    if (N) return N;
+    const T = g.terrain?.() || CAMP;
+    if (N && T === TER) return N;
+    TER = T;
+    if (plans.has(T)) {
+      ({ N, grille } = plans.get(T));
+      return N;
+    }
     N = [];
     grille = new Map();
-    for (let i = -Math.floor((ARENE.hx - 0.8) / GR); i <= Math.floor((ARENE.hx - 0.8) / GR); i++)
-      for (let j = Math.ceil((ARENE.z1 + 0.8) / GR); j <= Math.floor((ARENE.z2 - 0.8) / GR); j++) {
+    plans.set(T, { N, grille });
+    for (let i = Math.ceil((TER.x1 + 0.8) / GR); i <= Math.floor((TER.x2 - 0.8) / GR); i++)
+      for (let j = Math.ceil((TER.z1 + 0.8) / GR); j <= Math.floor((TER.z2 - 0.8) / GR); j++) {
         const x = i * GR,
           z = j * GR,
           H = new Set([0]);
         for (const b of B) if (b.t !== 'floor' && b.y2 > 0 && b.y2 < 9.5 && x > b.x1 && x < b.x2 && z > b.z1 && z < b.z2) H.add(b.y2);
         for (const y of H)
-          if (free(x, y + 0.02, z, 1.8) && groundAt(x, z, y + 0.05) > y - 0.1) {
+          if ((free(x, y + 0.02, z, 1.8) || (marches(x, z, y) && free(x, y + 0.47, z, 1.35))) && groundAt(x, z, y + 0.05) > y - 0.1) {
             const k = i + ',' + j;
             if (!grille.has(k)) grille.set(k, []);
             grille.get(k).push(N.length);
@@ -92,7 +104,7 @@ export function createCerveaux(g) {
           if (c) a.n.push([ib, c, null]);
         }
     });
-    for (const [x, y, z, x2, y2, z2, T, m, o] of GESTES) {
+    for (const [x, y, z, x2, y2, z2, T, m, o] of TER.figures) {
       const a = proche({ x, y, z }),
         b = proche({ x: x2, y: y2, z: z2 }, 0.6);
       if (a >= 0 && b >= 0 && a !== b) N[a].n.push([b, T, { m, o, x, y, z, x2, y2, z2, T }]);
@@ -143,7 +155,8 @@ export function createCerveaux(g) {
       if (d > max) break;
       for (const [j, c, e] of N[i].n) {
         if (e && gout <= 0.05 && !e.o.sobre) continue;
-        const q = d + (e ? c * (1.25 - 0.6 * gout) * (recent?.has(e.m) ? 1.8 : 1) + (e.m[0] === 'd' ? 0.9 : 0.12) : c) + (fuit ? fuit(j) : 0);
+        // arrondi comme D (32 bits) : sinon `d > D[i]` écartait au hasard trois points sur quatre, et les bots perdaient leur chemin
+        const q = Math.fround(d + (e ? c * (1.25 - 0.6 * gout) * (recent?.has(e.m) ? 1.8 : 1) + (e.m[0] === 'd' ? 0.9 : 0.12) : c) + (fuit ? fuit(j) : 0));
         if (q < D[j]) {
           D[j] = q;
           P[j] = i;
@@ -247,6 +260,18 @@ export function createCerveaux(g) {
     const L = g.proies();
     let best = N[0],
       bs = -1e9;
+    if (TER.portes) {
+      // par une porte rouge ouverte à cette vague : loin des joueurs, libre, et pas deux fois de suite la même
+      for (const q of TER.portes) {
+        if (q.des > g.vague()) continue;
+        const d = Math.min(30, ...L.map((c) => hyp(c.p.x - q.x, c.p.z - q.z)));
+        let v = Math.random() * 14 + Math.min(d, 22) * 0.7 - (d < 9 ? 40 : 0) - (q.n === X.der ? 6 : 0);
+        for (const o of bots) if (o !== b && o.npc && o.alive && hyp(o.p.x - q.x, o.p.z - q.z) < 1.2) v -= 60;
+        if (v > bs) ((bs = v), (best = q));
+      }
+      X.der = best.n;
+      return { x: best.x, y: 0, z: best.z, yaw: best.yaw };
+    }
     for (let k = 0; k < 60; k++) {
       const n = N[(Math.random() * N.length) | 0];
       if (n.y > 4 || !n.n.length) continue;
@@ -258,7 +283,7 @@ export function createCerveaux(g) {
       for (const o of bots) if (o !== b && o.npc && o.alive && hyp(o.p.x - n.x, o.p.z - n.z) < 4) v -= 8;
       if (v > bs) ((bs = v), (best = n));
     }
-    return { x: best.x, y: best.y, z: best.z, yaw: Math.atan2(best.x, best.z - (ARENE.z1 + ARENE.z2) / 2) };
+    return { x: best.x, y: best.y, z: best.z, yaw: Math.atan2(best.x, best.z - (TER.z1 + TER.z2) / 2) };
   };
   X.cible = (b) => b.cv?.cible || null;
   X.touche = (b, by, dir, part) => {
@@ -783,7 +808,7 @@ export function createCerveaux(g) {
   const libre = (b, d, L = 1.1) => {
     const x = b.p.x + d.x * L,
       z = b.p.z + d.z * L;
-    return free(x, b.p.y + 0.47, z, 1.2) && groundAt(x, z, b.p.y + 0.5) > b.p.y - 1.2 && z > ARENE.z1 + 0.4 && z < ARENE.z2 - 0.4;
+    return free(x, b.p.y + 0.47, z, 1.2) && groundAt(x, z, b.p.y + 0.5) > b.p.y - 1.2 && z > TER.z1 + 0.4 && z < TER.z2 - 0.4;
   };
   function cote(b, k) {
     // de côté par rapport à la cible ; un peu vers elle ou en arrière pour tenir la distance voulue
