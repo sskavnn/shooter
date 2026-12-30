@@ -143,7 +143,8 @@ export function createCerveaux(g) {
       if (d > max) break;
       for (const [j, c, e] of N[i].n) {
         if (e && gout <= 0.05 && !e.o.sobre) continue;
-        const q = d + (e ? c * (1.25 - 0.6 * gout) * (recent?.has(e.m) ? 1.8 : 1) + (e.m[0] === 'd' ? 0.9 : 0.12) : c) + (fuit ? fuit(j) : 0);
+        // arrondi comme D (32 bits) : sinon `d > D[i]` écartait au hasard trois points sur quatre, et les bots perdaient leur chemin
+        const q = Math.fround(d + (e ? c * (1.25 - 0.6 * gout) * (recent?.has(e.m) ? 1.8 : 1) + (e.m[0] === 'd' ? 0.9 : 0.12) : c) + (fuit ? fuit(j) : 0));
         if (q < D[j]) {
           D[j] = q;
           P[j] = i;

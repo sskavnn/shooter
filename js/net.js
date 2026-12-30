@@ -18,6 +18,7 @@ import { reelTime } from './reel.js';
 import { FINISH } from './skins.js';
 import { MAL, neuve, pas as pasMal, vol, lance, code as codeMal, decode as decodeMal } from './mallette.js';
 import * as RG from './ring.js';
+import * as VG from './vagues.js';
 export const MODES = {
   elim: { n: 'Élimination', d: 'Une vie par manche, premier à 5', target: 5, time: 100 },
   // solo : pas d'équipe, chacun a son propre numéro de camp (0 à 9)
@@ -275,6 +276,7 @@ export function createNet(g) {
     ab: {},
     mal: null, // la mallette, en mode Mallette
     du: null, // le ring du hub
+    va: null, // les vagues de l'arène
     att: 0, // match en pause : secondes d'attente qui restent
     cfg: { ...CFG, ...cfgOk({ vu: g.view(), nb: g.store.get('bots', {}).n, dif: g.store.get('bots', {}).dif, sl: g.store.get('bots', {}).sl, ...g.store.get('match', CFG) }) }, // au départ, la vue de celui qui crée le groupe
   });
@@ -424,7 +426,7 @@ export function createNet(g) {
     j0 = Infinity; // compte comme joueur une fois entré dans le hub
     N.ready = false;
     N.want = null;
-    N.file = false;
+    N.file = N.vague = false;
     libere();
     clock = performance.now();
     seenRound = deadRound = 0;
@@ -449,7 +451,7 @@ export function createNet(g) {
         g.lost('La connexion à la partie a été perdue.');
       },
     );
-    send({ n: N.name, k: jeton, qt: null, j: null, e: [], f: [], s: null, m: null, wt: null, dq: null, rd: null, sk: g.skin(), gs: g.fins(), gv: g.lv() });
+    send({ n: N.name, k: jeton, qt: null, j: null, e: [], f: [], s: null, m: null, wt: null, dq: null, dv: null, rd: null, sk: g.skin(), gs: g.fins(), gv: g.lv() });
     lobby.presence({ v: 3, g: code, n: N.name, k: N.M.cfg.mode, vu: N.M.cfg.vu }).catch(() => {});
     g.ui();
     return '';
@@ -571,7 +573,7 @@ export function createNet(g) {
       send({ qt: 1 }); // départ voulu : personne ne m'attend
     }
     N.on = false;
-    N.frozen = N.live = N.file = false;
+    N.frozen = N.live = N.file = N.vague = false;
     libere();
     for (const r of recs.values()) if (r.bot) g.delBot(r.bot);
     for (const b of g.bots()) g.oteBot(b);
@@ -910,7 +912,7 @@ export function createNet(g) {
     out.set(peer, o);
   };
   N.died = (by, part) => {
-    if (!N.live && !N.adv) return;
+    if (!N.live && !N.adv && !(N.vague && N.M.va?.ph === VG.COMBAT)) return;
     falls.push([g.P.p.x, g.P.p.z, performance.now()]);
     if (falls.length > 4) falls.shift();
     deadRound = N.M.n;
@@ -962,7 +964,7 @@ export function createNet(g) {
   N.fight = () => N.on && (N.M.ph === 'play' || !!N.adv);
 
   // ---------- réception ----------
-  const nameOf = (id) => (id === me ? N.name : recs.get(id)?.name || 'Un joueur');
+  const nameOf = (id) => (id === me ? N.name : recs.get(id)?.name || g.bots().find((b) => b.id === id)?.name || 'Un joueur');
   // le tireur était-il en pleine figure à l'instant du tir ? (marge : le temps que la balle et le message arrivent)
   const figure = (id) => performance.now() - ((id === me ? N.figT : recs.get(id)?.figT) || -1e9) < 650;
   // l'arme en main de quelqu'un, pour les annonces : son numéro, ou le modèle de mêlée
@@ -983,13 +985,14 @@ export function createNet(g) {
     g.kill({
       by: by && by !== victim ? nameOf(by) : '',
       victim: nameOf(victim),
-      foeBy: M.ph === 'hub' ? by === N.adv : M.tm[by] !== N.team,
+      foeBy: M.ph === 'hub' ? by === N.adv || by.startsWith('B:') : M.tm[by] !== N.team,
       foeVictim: M.ph === 'hub' ? victim === N.adv : M.tm[victim] !== N.team,
       me: by === me || victim === me,
       head,
       w: arme_(by),
     });
     if (N.host && M.ph === 'hub' && M.du && RG.mort(M.du, victim)) lastM = 0;
+    if (N.host && M.ph === 'hub' && M.va && VG.mort(M.va, victim)) lastM = 0;
     if (N.host && M.ph === 'play' && victim) {
       (M.st[victim] ||= [0, 0])[1]++;
       if (by && by !== victim && M.tm[by] !== M.tm[victim]) {
@@ -1039,6 +1042,7 @@ export function createNet(g) {
       att: num(m.att, 0, ATTENTE),
       mal: m.mode === 'mal' ? decodeMal(m.mal) : null,
       du: m.ph === 'hub' ? RG.decode(m.du) : null,
+      va: m.ph === 'hub' ? VG.decode(m.va) : null,
       best:
         typeof m.best?.k === 'string'
           ? { k: m.best.k.slice(0, 120), s: num(m.best.s, 0, 200), x: num(m.best.x, 0, 99) | 0, hp: num(m.best.hp, 0, 100, 100), f: Object.hasOwn(BEAU, m.best.f) ? m.best.f : '', g: num(m.best.g, 0, 20) | 0, r: num(m.best.r, 0, 3600) | 0, n: num(m.best.n, 1, 99, 1) | 0, q: (Array.isArray(m.best.q) ? m.best.q : []).slice(0, MONTRE - 1).map((c) => String(c).slice(0, 120)) }
@@ -1079,6 +1083,7 @@ export function createNet(g) {
       r.name = clean(q.n) || 'Joueur';
       r.wt = q.wt === 0 || q.wt === 1 ? q.wt : null;
       r.dq = !!q.dq;
+      r.dv = !!q.dv;
       if (r.rd !== q.rd) {
         r.rd = num(q.rd, 0, 1e6);
         g.ui();
@@ -1315,6 +1320,7 @@ export function createNet(g) {
     }
     BT.ep = ep;
     BT.vu = t;
+    if (N.host && N.M.va && Array.isArray(o.v) && VG.tue(N.M.va, ...o.v)) lastM = 0;
     const la = new Set();
     for (const a of o.L.slice(0, 8)) {
       if (!Array.isArray(a) || !Number.isInteger(a[0]) || a[0] < 0 || a[0] > 7) continue;
@@ -1397,6 +1403,7 @@ export function createNet(g) {
   }
   const encBots = () => ({
     ep: BT.ep,
+    v: g.vagueK(), // vague en cours et bots éliminés
     e: BT.ev.slice(),
     L: g.bots().filter((b) => b.s || b.st === 'dead').map((b) => [b.i, ...enc(b, b.s || {}, b.yaw, b.pitch, b.m.yaw ?? b.yaw, b.lun)]), // prettier-ignore
   });
@@ -1460,6 +1467,9 @@ export function createNet(g) {
     if (M.ph === 'hub' && !N.arbitre) {
       if (RG.pas((M.du ||= RG.neuf()), dt, L.filter((id) => (id === me ? N.file : recs.get(id)?.dq)))) lastM = 0;
     } else if (M.du) ((M.du = null), (lastM = 0));
+    if (M.ph === 'hub' && !N.arbitre) {
+      if (VG.pas((M.va ||= VG.neuf()), dt, L.filter((id) => (id === me ? N.vague : recs.get(id)?.dv)))) lastM = 0;
+    } else if (M.va) ((M.va = null), (lastM = 0));
     // qui a disparu sans le vouloir garde sa place : camp, score et rang
     for (const id of Object.keys(M.tm)) {
       const o = recs.get(id);
@@ -1810,6 +1820,18 @@ export function createNet(g) {
     return !N.file ? T + 'file du ring' : (i < 0 ? 'inscrit' : eme(i + 1)) + ' dans la file du ring, ' + T + 'sortir';
   };
 
+  // ---------- les vagues de l'arène ----------
+  N.vague = false; // je joue, ou je veux jouer
+  N.veutVague = (v) => {
+    if (!N.on || N.srv || v === N.vague) return;
+    N.vague = v;
+    send({ dv: v ? 1 : null });
+  };
+  // ce que le meneur compte de son côté
+  N.vagueTue = (v) => N.host && N.M.va && VG.tue(N.M.va, ...v) && (lastM = 0);
+  N.vaguePoint = (id) => N.host && N.M.va && VG.point(N.M.va, id) && (lastM = 0);
+  N.nom = nameOf;
+
   // ---------- à chaque pas ----------
   N.step = () => {
     if (!N.on) return;
@@ -1850,6 +1872,7 @@ export function createNet(g) {
       else {
         N.M.left = Math.max(0, N.M.left - dt);
         if (N.M.du) N.M.du.left = Math.max(0, N.M.du.left - dt);
+        if (N.M.va) N.M.va.left = Math.max(0, N.M.va.left - dt);
         const m = N.M.mal;
         if (m && N.M.ph === 'play') {
           m.t += dt;
@@ -1903,6 +1926,7 @@ export function createNet(g) {
           att: r2(M.att),
           mal: codeMal(M.mal),
           du: RG.code(M.du),
+          va: VG.code(M.va),
           cfg: { ...M.cfg },
         };
       }
@@ -1911,7 +1935,7 @@ export function createNet(g) {
   };
   // ---------- affichage ----------
   N.spectate = () => {
-    const a = [...recs.values()].filter((r) => r.bot?.alive).sort((x, y) => (y.bot.team === N.team) - (x.bot.team === N.team));
+    const a = [...recs.values()].filter((r) => r.bot?.alive && (N.M.ph !== 'hub' || (N.M.va && VG.debout(N.M.va, r.id)))).sort((x, y) => (y.bot.team === N.team) - (x.bot.team === N.team));
     return a.length ? a[spec % a.length].bot : null;
   };
   N.nextSpec = () => spec++;

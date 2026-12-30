@@ -654,7 +654,8 @@ export function build(scene, base) {
 }
 /* Le ring : un écran de score, lu des deux côtés, et quatre voiles de lumière tant qu'un duel est en cours. */
 let ecr = null,
-  voile = null;
+  voile = null,
+  rideau = null; // ferme la porte de l'arène pendant les vagues
 function anneau(parent) {
   const c = document.createElement('canvas');
   c.width = 1024;
@@ -685,6 +686,12 @@ function anneau(parent) {
   );
   voile.visible = false;
   parent.add(voile);
+  rideau = new THREE.Mesh(new THREE.PlaneGeometry(ARENE.x(3) * 2, 5).translate(0, 2.5, ARENE.z1 - 0.1), voile.material);
+  rideau.visible = false;
+  parent.add(rideau);
+}
+export function porteArene(fermee) {
+  if (rideau) rideau.visible = fermee;
 }
 // titre et ligne du dessous ; redessiné seulement quand le texte change
 export function ring(titre, sous, duel) {
