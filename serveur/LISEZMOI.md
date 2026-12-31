@@ -23,9 +23,17 @@ Le script installe Node et Caddy (certificat HTTPS automatique), démarre le ser
 
 Si le serveur est éteint au démarrage du jeu, la liaison directe prend le relais. Tout le groupe doit alors être dans le même cas : un joueur sur le serveur et un joueur en direct ne se voient pas.
 
+## Mises à jour
+
+Toutes les deux minutes, le VPS regarde la branche `main` (`maj.sh`). Un envoi sur `main` met donc tout à jour : la page web, l'application et le serveur de jeu, qui attend que plus personne ne joue pour redémarrer. Lance `./version.sh` avant l'envoi : c'est à ce numéro que l'application voit qu'il y a du nouveau.
+
+Au lancement, l'application télécharge ce qui a changé et joue la nouvelle version, sans réinstaller. Il ne faut refaire l'installateur que si `app/` change. Les fichiers sont à `https://adresse-du-serveur/jeu/version.json`.
+
+Une mise à jour de `maj.sh` lui-même ou des réglages demande aussi de relancer l'installation.
+
 ## Regarder
 
-`https://adresse-du-serveur/` affiche le nombre de groupes et de joueurs. Sur le VPS : `systemctl status shooter`, `journalctl -u shooter`.
+`https://adresse-du-serveur/` affiche le nombre de groupes et de joueurs. Sur le VPS : `systemctl status shooter`, `journalctl -u shooter`, et `journalctl -u shooter-maj` pour les mises à jour.
 
 ## Sur son ordinateur
 
