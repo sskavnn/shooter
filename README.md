@@ -64,7 +64,7 @@ cd app
 npm install
 npm start          # essayer sans rien construire
 npm run linux      # dist/FPS-linux.AppImage
-npm run win        # dist/FPS-installer.exe (se construit aussi depuis Linux)
+npm run win        # dist/FPS-installer.exe (se construit aussi depuis Linux, avec NSIS : apt install nsis)
 ```
 
 Les fichiers ne sont pas signés : Windows affiche « Windows a protégé votre ordinateur » (Informations complémentaires → Exécuter quand même). Sous Linux, rendre le fichier exécutable (`chmod +x`) avant de l'ouvrir.
