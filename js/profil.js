@@ -137,15 +137,34 @@ export function createProfil({ store, $, STASH, nom, setNom, skin, setSkin, page
       recu = null;
       Z.draw();
     };
-    const lit = () => {
-      const h = /^#profil=(.+)$/.exec(location.hash);
-      if (!h) return;
-      history.replaceState(null, '', location.pathname + location.search); // le lien ne reste pas dans la barre d'adresse
-      recu = decode(h[1]);
+    const ouvre = (t) => {
+      recu = decode(t);
       $('#profmsg').textContent = recu ? '' : 'Ce lien de profil est incomplet ou abîmé. Refais-en un sur l’autre appareil.';
       page();
       Z.draw();
     };
+    const lit = () => {
+      const h = /^#profil=(.+)$/.exec(location.hash);
+      if (!h) return;
+      history.replaceState(null, '', location.pathname + location.search); // le lien ne reste pas dans la barre d'adresse
+      ouvre(h[1]);
+    };
+    // l'application PC n'a pas de barre d'adresse : le lien de profil se colle ici
+    if (location.protocol === 'app:') {
+      const c = document.createElement('input');
+      c.id = 'profcolle';
+      c.type = 'text';
+      c.placeholder = 'Colle ici un lien de profil';
+      c.setAttribute('aria-label', 'Lien de profil à récupérer');
+      c.onkeydown = (e) => e.stopPropagation();
+      c.oninput = () => {
+        const t = /#profil=([\w-]+)/.exec(c.value);
+        if (!t) return;
+        c.value = '';
+        ouvre(t[1]);
+      };
+      $('#proftxt').after(c);
+    }
     addEventListener('hashchange', lit);
     Z.draw();
     lit();
