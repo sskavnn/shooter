@@ -14,7 +14,7 @@ const cl = (x, a, b) => Math.min(b, Math.max(a, x)),
   // recul de la caméra, décalage et flou du décor pour chaque rubrique
   // place de chaque ami, [côté, recul] en mètres : deux à côté de toi, les suivants derrière, dans les intervalles
   PLACE = [[-0.82, 0.5], [0.82, 0.5], [-0.41, 1.5], [0.41, 1.5], [1.23, 1.5]], // prettier-ignore
-  VUE = { jouer: [1, 0, 0], multi: [1.12, 0.012, 0], equip: [0.86, -0.02, 2.5], options: [1.1, 0.024, 0.8] };
+  VUE = { jouer: [1, 0, 0], multi: [1.12, 0.012, 0], equip: [0.86, -0.02, 2.5], options: [1.1, 0.024, 0.8], lab: [1.1, 0.024, 1.6] };
 
 export function createSceneMenu({ rd, env, skins, moi, amis, calme }) {
   const sc = new THREE.Scene(),

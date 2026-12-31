@@ -1,4 +1,4 @@
-import { ESSAIS } from './essais.js';
+import { ESSAIS, actif } from './essais.js';
 import { COVER } from './config.js';
 // Préférences du joueur : touches, viseur, tenue, façon de plonger. Gardées sur cet ordinateur, jamais des avantages de jeu.
 // sub : corps ; shell : haut ; boot : chaussures, casque et col ; pat : 1 rayures, 2 écharpe, 3 pois, 4 dégradé (en accent)
@@ -297,6 +297,16 @@ export function createPrefs({ store, $, onSkin, onCross, onBind, onOpt, onReset,
   // boutons latéraux : pas de retour à la page précédente pendant le réglage
   for (const t of ['mouseup', 'auxclick']) addEventListener(t, (e) => e.button && !$('#set').hidden && e.preventDefault(), true);
   addEventListener('contextmenu', (e) => !$('#set').hidden && e.preventDefault());
+  // les touches d'une commande, dessinées : une action, plusieurs, ou « + » pour les tenir ensemble
+  const caps = (c) => {
+    const L = [];
+    const add = (t, sep) => (L.length && sep && L.push(sep), L.push(el('kbd', { textContent: t })));
+    if (Array.isArray(c)) for (const q of c) add(X.key(q));
+    else if (c[0] === '+') for (const q of c.slice(1).split(' ')) add(X.key(q), '+');
+    else for (const q of X.keys(c).split(' ou ')) add(q, 'ou');
+    return L;
+  };
+  X.caps = caps;
   // Aide : touches du joueur, rangées par usage
   const help = () => {
     const box = $('#help'),
@@ -318,7 +328,7 @@ export function createPrefs({ store, $, onSkin, onCross, onBind, onOpt, onReset,
             ['Mouse2', 'Viser'],
             ['Mouse0', 'Tirer'],
             ['KeyX', 'Coup de crosse : deux de face, un seul dans le dos'],
-            ['KeyX', 'Lame en main : parer un coup de mêlée venu de face, juste avant qu’il touche. Réussi, l’adversaire est sonné ; raté, tu restes ouvert'],
+            ...(actif('parade') ? [['KeyX', 'Lame en main : parer un coup de mêlée venu de face, juste avant qu’il touche. Réussi, l’adversaire est sonné ; raté, tu restes ouvert']] : []),
             ['KeyR', 'Recharger'],
             ['KeyY', 'Inspecter son arme ; tirer, viser ou courir l’interrompt'],
             [['Digit1', 'Digit2', 'Digit3'], 'Pistolet, armes longues 1 et 2'],
@@ -326,8 +336,8 @@ export function createPrefs({ store, $, onSkin, onCross, onBind, onOpt, onReset,
             ['Mouse1', 'Signaler à ton équipe l’adversaire ou l’endroit visé, en ligne'],
             ['KeyQ', 'Changer d’épaule'],
             ['KeyF', 'Ralenti, contre la moitié de l’adrénaline ; encore pour le couper'],
-            ['KeyF', 'Pris dans le ralenti d’un autre : dans la première demi-seconde, s’en libérer pour une boule d’adrénaline'],
-            ['KeyG', 'Arme longue vide : la lancer. Qui la reçoit est ralenti et vise mal ; repasse dessus pour la reprendre'],
+            ...(actif('contre') ? [['KeyF', 'Pris dans le ralenti d’un autre : dans la première demi-seconde, s’en libérer pour une boule d’adrénaline']] : []),
+            ...(actif('lancer') ? [['KeyG', 'Arme longue vide : la lancer. Qui la reçoit est ralenti et vise mal ; repasse dessus pour la reprendre']] : []),
           ],
         ],
         [
@@ -390,22 +400,14 @@ export function createPrefs({ store, $, onSkin, onCross, onBind, onOpt, onReset,
           [
             ['KeyT', 'Lancer l’exercice de la zone ; au hub, en groupe : la file du ring'],
             ['KeyN', 'Pendant un duel, au hub : les caméras du ring. Clic pour changer de vue, bouger pour revenir'],
-            ...(ESSAIS.grappin ? [['KeyZ', 'Grappin (essai) : tire vers le mur visé, à 24 m au plus. Sauter ou rappuyer lâche et garde l’élan ; une balle reçue le coupe']] : []),
-            ...(ESSAIS.retour ? [['KeyH', 'Retour arrière (essai) : reviens où tu étais trois secondes plus tôt, contre 30 d’adrénaline. La santé ne revient pas']] : []),
-            ...(ESSAIS.sacrifice ? [['KeyG', 'Arme longue encore chargée en main : la sacrifier (essai). Grand saut au fusil à pompe, ruée vers l’endroit visé avec les autres']] : []),
+            ...(actif('grappin') ? [['KeyZ', 'Grappin (essai) : tire vers le mur visé, à 24 m au plus. Sauter ou rappuyer lâche et garde l’élan ; une balle reçue le coupe']] : []),
+            ...(actif('retour') ? [['KeyH', 'Retour arrière (essai) : reviens où tu étais trois secondes plus tôt, contre 30 d’adrénaline. La santé ne revient pas']] : []),
+            ...(actif('sacrifice') ? [['KeyG', 'Arme longue encore chargée en main : la sacrifier (essai). Grand saut au fusil à pompe, ruée vers l’endroit visé avec les autres']] : []),
             ['KeyG', 'Se dire prêt, en ligne. En mode Mallette : lancer la mallette'],
             ['Tab', 'Scores en ligne ; réglages avancés en solo'],
           ],
         ],
       ];
-    const caps = (c) => {
-      const L = [];
-      const add = (t, sep) => (L.length && sep && L.push(sep), L.push(el('kbd', { textContent: t })));
-      if (Array.isArray(c)) for (const q of c) add(X.key(q));
-      else if (c[0] === '+') for (const q of c.slice(1).split(' ')) add(X.key(q), '+');
-      else for (const q of X.keys(c).split(' ou ')) add(q, 'ou');
-      return L;
-    };
     box.textContent = '';
     for (const [t, L] of G) {
       const dl = el('dl', { className: 'kb' });

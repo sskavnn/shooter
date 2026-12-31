@@ -24,7 +24,7 @@ import * as VG from './vagues.js';
 import * as AR from './armes.js';
 import { suivante } from './proie.js';
 import * as TP from './temps.js';
-import { ESSAIS } from './essais.js';
+import { ESSAIS, MODES_LAB, labOk } from './essais.js';
 import { MODE as BALLE } from './balle.js';
 import * as CO from './contagion.js';
 import * as SU from './suite.js';
@@ -224,7 +224,7 @@ const reserve = async (k, ms) => {
   }
 };
 const cfgOk = (c) => ({
-  mode: MODES[c?.mode] ? c.mode : 'elim',
+  mode: MODES[c?.mode] && (labOk(c.lab) & 1 || !MODES_LAB.includes(c.mode)) ? c.mode : 'elim', // Lab coupé : ses modes aussi
   map: MAPS[c?.map] ? c.map : -1,
   f: FORMATS.includes(c?.f) ? c.f : 0,
   bt: c?.bt === 0 ? 0 : 1,
@@ -232,6 +232,7 @@ const cfgOk = (c) => ({
   nb: NBOTS.includes(c?.nb) ? c.nb : 3, // bots de l'arène du hub : nombre et difficulté
   dif: NIVEAUX[c?.dif] ? c.dif : 1,
   sl: c?.sl === 0 ? 0 : 1, // ralenti des bots
+  lab: labOk(c?.lab), // les mécaniques du Lab en jeu (essais.js)
   vg: [0, 1, 2].includes(c?.vg) ? c.vg : -1, // map des vagues ; -1 : elle change à chaque partie
 });
 
@@ -321,7 +322,7 @@ export function createNet(g) {
     du: null, // le ring du hub
     va: null, // les vagues
     att: 0, // match en pause : secondes d'attente qui restent
-    cfg: { ...CFG, ...cfgOk({ vu: g.view(), nb: g.store.get('bots', {}).n, dif: g.store.get('bots', {}).dif, sl: g.store.get('bots', {}).sl, vg: g.store.get('bots', {}).vg, ...g.store.get('match', CFG) }) }, // au départ, la vue de celui qui crée le groupe
+    cfg: { ...CFG, ...cfgOk({ vu: g.view(), nb: g.store.get('bots', {}).n, dif: g.store.get('bots', {}).dif, sl: g.store.get('bots', {}).sl, vg: g.store.get('bots', {}).vg, ...g.store.get('match', CFG), lab: g.store.get('lab', undefined) }) }, // au départ, la vue de celui qui crée le groupe
   });
 
   // ---------- connexion ----------
@@ -533,6 +534,17 @@ export function createNet(g) {
     N.M.cfg = cfgOk({ ...N.M.cfg, nb: n ?? N.M.cfg.nb, dif: dif ?? N.M.cfg.dif, sl: sl ?? N.M.cfg.sl, vg: vg ?? N.M.cfg.vg });
     lastM = 0;
     g.store.set('match', N.M.cfg);
+    g.ui();
+  };
+  // le Lab : le chef règle. Couper le Lab retire aussi ses modes ; si le match préparé change, chacun reconfirme
+  N.setLab = (v) => {
+    if (!N.on || !N.chef) return;
+    const c = cfgOk({ ...N.M.cfg, lab: v });
+    if (c.mode !== N.M.cfg.mode) return N.setCfg({ lab: v });
+    if (N.srv) return room.tell(['cfg', c]);
+    N.M.cfg = c;
+    lastM = 0;
+    g.store.set('match', c);
     g.ui();
   };
   const tous = () => recs.size + (N.arbitre ? 0 : 1);

@@ -1,6 +1,6 @@
 /* Menu : une grande liste à gauche, le personnage au milieu, le panneau de la rubrique à droite. Sert d'accueil et de pause.
    À l'accueil, on choisit où aller, puis on lance. */
-const SC = { jouer: '#solo', multi: '#mp', equip: '#equip', options: '#set' };
+const SC = { jouer: '#solo', multi: '#mp', equip: '#equip', lab: '#lab', options: '#set' };
 export function createMenu({ $, onGo, onPlace, onTourne, lance, dernier, garde }) {
   const M = { s: 'jouer', dest: null },
     menu = $('#menu'),
