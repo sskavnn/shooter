@@ -500,7 +500,7 @@ export function createNet(g) {
     g.ui();
     return '';
   };
-  N.link = () => location.origin + location.pathname + '?partie=' + N.code + (N.viaSrv && /[?&]serveur=/.test(location.search) ? '&serveur=' + new URLSearchParams(location.search).get('serveur') : '');
+  N.link = () => (location.protocol === 'app:' ? 'https://sskavnn.github.io/shooter/' : location.origin + location.pathname) + '?partie=' + N.code + (N.viaSrv && /[?&]serveur=/.test(location.search) ? '&serveur=' + new URLSearchParams(location.search).get('serveur') : '');
   N.enter = () => {
     if (!N.on || N.ready) return;
     N.ready = true;

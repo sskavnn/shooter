@@ -752,6 +752,7 @@ const noLock = () => {
 document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement) {
     locked = true;
+    free_ = false; // un premier refus (souris brute absente sous Linux) ne doit pas empêcher Échap d'ouvrir le menu
     lockAt = performance.now();
   }
   if (!document.pointerLockElement && playing && !free_) pause();
@@ -8040,8 +8041,8 @@ async function boot() {
     skin: () => store.get('skin', 0) | 0,
     setSkin: tenue,
     page: () => (MENU.go('equip'), X.tab('profil')),
-    // la copie de claude.ai n'a pas d'adresse à elle : son lien ouvre la page publique
-    base: () => (/claude/.test(location.hostname) ? 'https://sskavnn.github.io/shooter/' : location.origin + location.pathname),
+    // la copie de claude.ai et l'application PC n'ont pas d'adresse à elle : son lien ouvre la page publique
+    base: () => (location.protocol === 'app:' || /claude/.test(location.hostname) ? 'https://sskavnn.github.io/shooter/' : location.origin + location.pathname),
   });
   document.querySelector('[data-tab=profil]').addEventListener('click', () => PROFIL.draw());
   $('#labo').onclick = togglePanel;
@@ -8087,6 +8088,12 @@ async function boot() {
       $('#full').textContent = 'Refusé ici, essaie F11';
     }
   };
+  // l'application PC est déjà en plein écran (F11 pour en sortir) : à la place, le bouton qui la ferme
+  if (location.protocol === 'app:') {
+    $('#full').closest('.o').firstElementChild.textContent = 'Quitter le jeu';
+    $('#full').textContent = 'Quitter';
+    $('#full').onclick = () => window.close();
+  }
   document.addEventListener(
     'fullscreenchange',
     () => ($('#full').textContent = document.fullscreenElement ? 'Quitter' : 'Activer'),

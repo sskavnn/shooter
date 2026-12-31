@@ -1,0 +1,48 @@
+{
+  "name": "shooter-app",
+  "productName": "FPS",
+  "version": "0.1.0",
+  "description": "Le jeu en application Windows et Linux",
+  "author": "sskavnn",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "jeu": "node outils/copie-jeu.mjs",
+    "start": "npm run jeu && electron .",
+    "win": "npm run jeu && electron-builder --win --publish never && node outils/installeur.mjs",
+    "linux": "npm run jeu && electron-builder --linux --publish never"
+  },
+  "build": {
+    "appId": "io.github.sskavnn.shooter",
+    "productName": "FPS",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "jeu/**"
+    ],
+    "electronLanguages": [
+      "fr",
+      "en-US"
+    ],
+    "win": {
+      "target": "dir",
+      "icon": "icone.png"
+    },
+    "linux": {
+      "target": "AppImage",
+      "icon": "icone.png",
+      "category": "Game",
+      "artifactName": "FPS-linux.AppImage",
+      "executableName": "FPS"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
+    "jolt-physics": "1.1.2",
+    "three": "0.186.1"
+  },
+  "repository": "github:sskavnn/shooter"
+}
