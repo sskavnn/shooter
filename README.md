@@ -55,9 +55,9 @@ Puis ouvre http://localhost:8000.
 
 ## Application Windows et Linux
 
-Le dossier `app/` emballe le même jeu dans une application (Electron), qui démarre en plein écran, sans les raccourcis du navigateur (Ctrl+W ne ferme rien) et sans rien télécharger au lancement. **F11** sort du plein écran, **Options → Image → Quitter le jeu** la ferme. On joue avec les amis restés dans le navigateur : même code de groupe, même lien d'invitation. Les skins du navigateur se récupèrent en collant son lien de profil dans Équipement → Profil.
+Le dossier `app/` emballe le même jeu dans une application (Electron), qui démarre en plein écran, sans les raccourcis du navigateur (Ctrl+W ne ferme rien). **F11** sort du plein écran, **Options → Image → Quitter le jeu** la ferme. On joue avec les amis restés dans le navigateur : même code de groupe, même lien d'invitation. Les skins du navigateur se récupèrent en collant son lien de profil dans Équipement → Profil.
 
-Si la page en ligne porte un numéro de version plus récent que le jeu embarqué, l'application joue la page en ligne : pas besoin de réinstaller après une mise en ligne.
+Au lancement, l'application demande au [serveur de jeu](serveur/LISEZMOI.md) la version publiée, télécharge ce qui a changé et la joue : pas besoin de réinstaller après une mise en ligne. Si le serveur ne répond pas, elle joue la page en ligne quand celle-ci est plus récente.
 
 ```
 cd app

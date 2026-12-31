@@ -20,6 +20,7 @@
     },
     "files": [
       "main.cjs",
+      "maj.cjs",
       "jeu/**"
     ],
     "electronLanguages": [

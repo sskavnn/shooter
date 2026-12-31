@@ -1,10 +1,11 @@
 #!/bin/bash
 # Installe ou met à jour le serveur de jeu sur un VPS (AlmaLinux 10, Ubuntu 24.04 ou Debian 12), en root :
 #   bash installe.sh [nom de domaine]
+# Le VPS sert aussi les mises à jour de l'application : il suit la branche main (serveur/maj.sh).
 # Sans nom de domaine, prend celui du VPS (chez Hostinger : srv….hstgr.cloud). Relancer la même commande met à jour.
 set -euo pipefail
 BRANCHE=${BRANCHE:-main}
-SOURCE=https://raw.githubusercontent.com/sskavnn/shooter/$BRANCHE/serveur/serveur.mjs
+SOURCE=https://raw.githubusercontent.com/sskavnn/shooter/$BRANCHE/serveur
 arret() { echo "ARRÊT : $*" >&2; exit 1; }
 
 [ "$(id -u)" = 0 ] || arret "lance ce script en root."
@@ -25,16 +26,19 @@ mkdir -p /opt/shooter
 if command -v apt-get >/dev/null; then
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q
-  apt-get install -yq --no-install-recommends ca-certificates curl nodejs node-ws caddy
+  apt-get install -yq --no-install-recommends ca-certificates curl tar nodejs node-ws caddy
 else
   dnf install -yq epel-release # Caddy vient de là
-  dnf install -yq curl nodejs npm caddy
+  dnf install -yq curl tar nodejs npm caddy
   npm install --prefix /opt/shooter --no-audit --no-fund --ignore-scripts ws@8.23.4
 fi
 NODE=$(command -v node)
 [ "$("$NODE" -p 'process.versions.node.split(".")[0]')" -ge 18 ] || arret "Node est trop ancien : il faut AlmaLinux 10, Ubuntu 24.04 ou Debian 12."
 
-curl -fsSL "$SOURCE" -o /opt/shooter/neuf.mjs
+curl -fsSL "$SOURCE/maj.sh" -o /opt/shooter/maj.neuf
+bash -n /opt/shooter/maj.neuf
+mv /opt/shooter/maj.neuf /opt/shooter/maj.sh
+curl -fsSL "$SOURCE/serveur.mjs" -o /opt/shooter/neuf.mjs
 "$NODE" --check /opt/shooter/neuf.mjs
 mv /opt/shooter/neuf.mjs /opt/shooter/serveur.mjs
 
@@ -58,6 +62,33 @@ PrivateTmp=yes
 [Install]
 WantedBy=multi-user.target
 S
+cat > /etc/systemd/system/shooter-maj.service <<S
+[Unit]
+Description=Mises à jour du shooter
+After=network-online.target shooter.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/shooter/maj.sh
+Environment=PATH=$(dirname "$NODE"):/usr/sbin:/usr/bin:/sbin:/bin
+ProtectSystem=strict
+ReadWritePaths=/opt/shooter
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+S
+cat > /etc/systemd/system/shooter-maj.timer <<S
+[Unit]
+Description=Cherche une nouvelle version du shooter
+
+[Timer]
+OnBootSec=30
+OnUnitActiveSec=2min
+
+[Install]
+WantedBy=timers.target
+S
 cat > /etc/caddy/Caddyfile <<C
 # serveur de jeu (écrit par installe.sh) : Caddy obtient et renouvelle seul le certificat
 {
@@ -66,7 +97,15 @@ cat > /etc/caddy/Caddyfile <<C
 	}
 }
 $DOMAINE {
-	reverse_proxy 127.0.0.1:8090
+	handle /jeu/* {
+		root * /opt/shooter/publie
+		encode gzip
+		header Cache-Control no-cache
+		file_server
+	}
+	handle {
+		reverse_proxy 127.0.0.1:8090
+	}
 }
 C
 # seulement si un pare-feu est déjà actif sur la machine
@@ -79,11 +118,15 @@ fi
 if command -v getenforce >/dev/null && [ "$(getenforce)" != Disabled ]; then setsebool -P httpd_can_network_connect on; fi
 
 systemctl daemon-reload
-systemctl enable -q shooter caddy
+systemctl enable -q shooter caddy shooter-maj.timer
 systemctl restart shooter caddy
+systemctl start shooter-maj.service || arret "les mises à jour ne marchent pas : journalctl -u shooter-maj"
+systemctl restart shooter-maj.timer
 
 for _ in $(seq 30); do
   if curl -fsS --max-time 5 "https://$DOMAINE/" 2>/dev/null; then
+    echo
+    curl -fsS --max-time 5 "https://$DOMAINE/jeu/version.json" || arret "les mises à jour ne sont pas servies."
     echo
     echo "C'est prêt. Adresse du serveur : wss://$DOMAINE"
     exit 0
