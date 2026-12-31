@@ -5,11 +5,13 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "postinstall": "playwright install chromium",
-    "test": "node --test tests/skins.test.js tests/mallette.test.js tests/bulle.test.js tests/ring.test.js tests/vagues.test.js tests/manche.test.js tests/mallette-en-ligne.test.js tests/parade.test.js tests/mecas.test.js tests/mecas-en-ligne.test.js tests/essais.test.js tests/fin-de-match.test.js tests/ciel-hub.test.js tests/essais-modes.test.js tests/prepare.test.js"
+    "test": "node --test tests/skins.test.js tests/mallette.test.js tests/bulle.test.js tests/ring.test.js tests/vagues.test.js tests/manche.test.js tests/mallette-en-ligne.test.js tests/parade.test.js tests/mecas.test.js tests/mecas-en-ligne.test.js tests/essais.test.js tests/fin-de-match.test.js tests/ciel-hub.test.js tests/essais-modes.test.js tests/prepare.test.js tests/serveur.test.js",
+    "test:serveur": "SERVEUR=1 node --test tests/manche.test.js tests/mallette-en-ligne.test.js tests/ring.test.js tests/vagues.test.js tests/mecas-en-ligne.test.js tests/essais-modes.test.js"
   },
   "devDependencies": {
     "jolt-physics": "1.1.2",
     "playwright": "1.63.0",
-    "three": "0.186.1"
+    "three": "0.186.1",
+    "ws": "8.23.4"
   }
 }

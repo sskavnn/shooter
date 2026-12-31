@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { demarre } from '../serveur/serveur.mjs';
 
 const RACINE = fileURLToPath(new URL('..', import.meta.url)),
   RELAIS = 'wss://relais.test/',
@@ -22,7 +23,14 @@ export async function serveur() {
     }
   });
   await new Promise((ok) => s.listen(0, '127.0.0.1', ok));
-  return { url: `http://127.0.0.1:${s.address().port}/`, ferme: () => (s.closeAllConnections(), s.close()) };
+  // SERVEUR=1 : les mêmes essais, reliés par le serveur de jeu au lieu de la liaison directe ; ou SERVEUR=wss://… pour un serveur installé
+  const loin = /^wss:/.test(process.env.SERVEUR) && process.env.SERVEUR,
+    jeu = process.env.SERVEUR && !loin ? await demarre({ port: 0 }) : null,
+    lien = loin || (jeu && `ws://127.0.0.1:${jeu.port}`);
+  return {
+    url: `http://127.0.0.1:${s.address().port}/` + (lien ? `?serveur=${lien}` : ''),
+    ferme: () => (jeu?.ferme(), s.closeAllConnections(), s.close()),
+  };
 }
 
 // Les mêmes fichiers que sur jsDelivr. Une version différente de celle d'index.html est une erreur.

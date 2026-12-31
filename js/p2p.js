@@ -4,9 +4,9 @@
    - Si deux joueurs n'arrivent pas à se joindre, un joueur relié aux deux transmet leurs paquets.
    Ce module offre les mêmes appels que le « room » de claude.ai : net.js ne voit pas la différence. */
 import { joinRoom } from './vendor/trystero.js';
-const APP = 'shooter-tps-42', // à changer si le format des messages change, pour ne pas mélanger deux versions
-  // Serveurs TURN, à remplir si des joueurs restent bloqués par leur réseau : { urls, username, credential }
-  TURN = [],
+export const APP = 'shooter-tps-42'; // à changer si le format des messages change, pour ne pas mélanger deux versions (srv.js s'en sert aussi)
+// Serveurs TURN, à remplir si des joueurs restent bloqués par leur réseau : { urls, username, credential }
+const TURN = [],
   DEAD = 8000,
   MAX_BYTES = 9000;
 
