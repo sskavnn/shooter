@@ -42,7 +42,8 @@ import {
 import { BULLE, paroi, voute } from './bulle.js';
 import { createCams } from './cams-ring.js';
 import * as VG from './vagues.js';
-import { ESSAIS } from './essais.js';
+import { ESSAIS, actif, regleLab, labOk, TOUT } from './essais.js';
+import { createLab } from './lab.js';
 import * as GR from './grappin.js';
 import { REB, ricoche, renvoie, createApercu } from './rebond.js';
 import { createBalle } from './balle.js';
@@ -70,7 +71,7 @@ import * as W from './world.js';
 import * as Ph from './physics.js';
 import * as Fx from './fx.js';
 import * as A from './audio.js';
-import { createNet, MELEE, LANCE } from './net.js';
+import { createNet, MODES, MELEE, LANCE } from './net.js';
 import { createLancer, elan as elanArme } from './lancer.js';
 import * as AR from './armes.js';
 import { createZone } from './zone.js';
@@ -333,6 +334,8 @@ const trash = (m) => {
     o.material?.dispose();
   });
 };
+let LAB = null, // la rubrique Lab (lab.js)
+  labSeul = labOk(store.get('lab', TOUT)); // ses interrupteurs, quand on joue seul
 const X = createPrefs({
   store,
   $,
@@ -345,6 +348,7 @@ const X = createPrefs({
   },
   onBind() {
     hudS = {};
+    LAB?.draw();
     LOB?.refresh();
   },
   onOpt: (k) => applyOpt(k),
@@ -786,6 +790,7 @@ function pause() {
 }
 function play() {
   X.show(false);
+  LAB.montre(false);
   $('#menu').hidden = true;
   $('#panel').hidden = true;
   A.start();
@@ -842,6 +847,7 @@ const MENU = createMenu({
     } else if (!started && !MENU.dest) MENU.choix('hub');
     $('#nomj').textContent = NET.name || '';
     LOB?.refresh();
+    LAB?.montre(s === 'lab');
   },
 });
 // départ direct dans une zone d'entraînement
@@ -1082,7 +1088,7 @@ function bulletTime(dt) {
   links.material.color.set(by ? '#a878ff' : '#ff6a3c');
 }
 // le contre est possible en ce moment
-const peutContrer = () => P.caught && P.caT < CONTRE.fenetre && P.adr >= CONTRE.cout;
+const peutContrer = () => actif('contre') && P.caught && P.caT < CONTRE.fenetre && P.adr >= CONTRE.cout;
 function contre() {
   const b = P.btBy;
   P.adr -= CONTRE.cout;
@@ -1678,7 +1684,7 @@ function player(dt, pd) {
     if (hit.has('Digit4')) prendLame();
     if (P.avecL && hit.has('Digit3')) (hit.delete('Digit3'), swap(0, true));
     lameTick(dt);
-    if (P.lame && hit.has('KeyX')) (hit.delete('KeyX'), (P.parQ = 0.18)); // un appui donné un peu tôt n'est pas perdu
+    if (P.lame && hit.has('KeyX')) (hit.delete('KeyX'), actif('parade') ? (P.parQ = 0.18) : (M0p = true)); // un appui donné un peu tôt n'est pas perdu
   }
   if (hit.has('KeyR')) reload();
   // appui gauche / droite gardé un court instant, pour enchaîner les roulades au sol
@@ -3223,7 +3229,7 @@ const CHEMIN = createRetour(),
   enEject = () => !!NET?.on && NET.est('eject');
 const LANCES = createLancer(scene),
   dispo = (i) => P.kit.includes(i) && !P.sans?.includes(i),
-  peutLancer = () => !(NET.on && NET.M.ph === 'over') && (enSol() ? !P.nu : P.w > 0 && P.ammo[P.w] <= 0 && !(wpn().single && P.cd < 0.05)) && !P.lame && P.melT >= 1 && !(P.sonT > 0) && !['mantle', 'over', 'wallclimb', 'hang', 'dead', 'lroll'].includes(P.st);
+  peutLancer = () => !(NET.on && NET.M.ph === 'over') && (enSol() ? !P.nu : actif('lancer') && P.w > 0 && P.ammo[P.w] <= 0 && !(wpn().single && P.cd < 0.05)) && !P.lame && P.melT >= 1 && !(P.sonT > 0) && !['mantle', 'over', 'wallclimb', 'hang', 'dead', 'lroll'].includes(P.st);
 // ce que je porte vraiment
 function porte() {
   return P.sans?.length ? P.kit.filter((i) => !P.sans.includes(i)) : P.kit;
@@ -3825,7 +3831,7 @@ function bullets(dt, mine) {
       Fx.burst(e, 4, '#e0d6c2', 1.7, { nx: n[0], ny: n[1], nz: n[2] });
       if (Math.random() < 0.5) Fx.burst(e, 2, '#ffcf85', 3.5, { nx: n[0], ny: n[1], nz: n[2], s: 0.016 });
       wallSnd(e, dist);
-      if (ESSAIS.rebond && !s.reb && ricoche(s.wid, n, s.d)) {
+      if (actif('rebond') && !s.reb && ricoche(s.wid, n, s.d)) {
         // la même balle repart, une seule fois ; chez les autres joueurs, le même calcul la montre
         const v = renvoie(n, s.d);
         Fx.burst(e, 3, '#ffe9a0', 4, { nx: v.x, ny: v.y, nz: v.z, s: 0.018 });
@@ -5960,6 +5966,7 @@ function note(dt) {
 }
 export function tick(dt) {
   now += dt;
+  LAB.suit();
   note(dt);
   if (NET.on && hit.has('KeyG') && !(playing && peutLancer())) NET.toggleOk();
   NET.step();
@@ -6827,8 +6834,8 @@ function lacheGrappin() {
 // vrai quand la traction a mené le pas entier : le reste du mouvement attend
 function grappin(w, pd) {
   P.grCd = Math.max(0, (P.grCd || 0) - P.dtR);
-  if (P.gr && (P.sonT > 0 || sansGrappin() || !['move', 'wallrun', 'slide'].includes(P.st))) lacheGrappin();
-  if (hit.has('KeyZ')) {
+  if (P.gr && (P.sonT > 0 || !actif('grappin') || sansGrappin() || !['move', 'wallrun', 'slide'].includes(P.st))) lacheGrappin();
+  if (hit.has('KeyZ') && actif('grappin')) {
     hit.delete('KeyZ');
     if (P.gr) {
       lacheGrappin();
@@ -6910,8 +6917,8 @@ function dessineGrappin(dt) {
     grE.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,26px);font:700 13px "Istok Web","Segoe UI",sans-serif;color:#d9ff5c;text-shadow:0 1px 3px #06396f;pointer-events:none;z-index:3';
     document.body.append(grE);
   }
-  if (++grN % 6 === 0) grOk = P.st !== 'dead' && !sansGrappin() && !!GR.vise(buste(), aimPoint().pt);
-  const t = !playing || P.st === 'dead' || P.gr || REEL?.on || (NET.on && NET.frozen) ? '' : P.grCd > 0 ? String(Math.ceil(P.grCd)) : grOk ? '◇' : '';
+  if (++grN % 6 === 0) grOk = P.st !== 'dead' && actif('grappin') && !sansGrappin() && !!GR.vise(buste(), aimPoint().pt);
+  const t = !playing || P.st === 'dead' || P.gr || REEL?.on || (NET.on && NET.frozen) ? '' : !actif('grappin') ? '' : P.grCd > 0 ? String(Math.ceil(P.grCd)) : grOk ? '◇' : '';
   if (grE.textContent !== t) grE.textContent = t;
 }
 /* ---------- prototype : la balle à rebond (rebond.js) ---------- */
@@ -6919,7 +6926,7 @@ const APERCU = ESSAIS.rebond ? createApercu(scene) : null;
 function dessineRebond() {
   if (!APERCU) return;
   APERCU.cache();
-  if (!(P.bt > 0) || !M2 || P.st === 'dead' || P.lame || wpn().id !== 'pistolet' || P.ammo[0] <= 0 || REEL?.on) return;
+  if (!actif('rebond') || !(P.bt > 0) || !M2 || P.st === 'dead' || P.lame || wpn().id !== 'pistolet' || P.ammo[0] <= 0 || REEL?.on) return;
   const o = pm.muzzle[0].clone(),
     d = aimPoint().pt.sub(o).normalize(),
     h = trace(o, d, 100, P);
@@ -6937,7 +6944,7 @@ let chanceE = null;
 const cleDe = (by) => by?.id ?? by?.bot?.id;
 function peutSurvivre(by) {
   const id = cleDe(by);
-  if (!ESSAIS.chance || NPC || !by || id == null || id === monId() || P.adr < CHANCE.adr || run.on || NET.enDuel) return false;
+  if (!actif('chance') || NPC || !by || id == null || id === monId() || P.adr < CHANCE.adr || run.on || NET.enDuel) return false;
   if (!NET.on) return !!by.npc;
   if (NET.srv) return false;
   return by.npc ? !NET.live : NET.fight() && !['balle', 'cont', 'eject'].includes(NET.live ? NET.M.mode : '');
@@ -6997,7 +7004,7 @@ function dessineChance() {
 }
 /* ---------- prototype : le retour arrière (retour.js) ---------- */
 function retourArriere(dt) {
-  if (!ESSAIS.retour || NPC) return;
+  if (!actif('retour') || NPC) return;
   P.reCd = Math.max(0, (P.reCd || 0) - dt);
   if (NET.on && NET.frozen) return CHEMIN.vide();
   CHEMIN.pas(dt, P.p);
@@ -7029,7 +7036,7 @@ function retourArriere(dt) {
 }
 /* ---------- prototype : sacrifier son arme (sacrifice.js) ---------- */
 const peutSacrifier = () =>
-  !!ESSAIS.sacrifice && playing && !enSol() && (!NET.on || (NET.M.ph === 'play' && !NET.srv)) && !run.on && !NET.enDuel && P.w > 0 && !P.lame && P.ammo[P.w] > 0 && P.rel <= 0 && P.cd <= 0 && P.melT >= 1 && !(P.sonT > 0) && !['mantle', 'over', 'wallclimb', 'hang', 'dead', 'lroll'].includes(P.st); // prettier-ignore
+  actif('sacrifice') && playing && !enSol() && (!NET.on || (NET.M.ph === 'play' && !NET.srv)) && !run.on && !NET.enDuel && P.w > 0 && !P.lame && P.ammo[P.w] > 0 && P.rel <= 0 && P.cd <= 0 && P.melT >= 1 && !(P.sonT > 0) && !['mantle', 'over', 'wallclimb', 'hang', 'dead', 'lroll'].includes(P.st); // prettier-ignore
 function sacrifier() {
   const e = elanDe(P.w, yaw, pitch);
   P.ammo[P.w] = 0; // ramassée, elle est vide
@@ -7943,6 +7950,35 @@ const filmIn = (clips = NET.clips, apercu) => {
     },
   });
 LOB = createLobby(NET, { play, $, bots: { get: () => (NET.on ? { n: NET.M.cfg.nb, dif: NET.M.cfg.dif, sl: NET.M.cfg.sl, vg: NET.M.cfg.vg } : arena), set: setBots }, go: (s) => MENU.go(s), lockOff: () => document.exitPointerLock?.() });
+/* Le Lab : seul, mon réglage ; en groupe, celui du chef, que tout le monde suit. */
+LAB = createLab({
+  $,
+  X,
+  lu: () => (NET.on ? NET.M.cfg.lab : labSeul),
+  regle(v) {
+    if (NET.on && !NET.chef) return;
+    store.set('lab', (labSeul = labOk(v)));
+    if (NET.on) NET.setLab(labSeul);
+    LAB.suit();
+  },
+  groupe: () => (NET.on ? (NET.chef ? 'chef' : 'membre') : ''),
+  chef: () => NET.players().find((p) => p.host)?.n || 'Le chef du groupe',
+  pret: () => !!window.ready,
+  essaie(lieu) {
+    if (NET.on) return play();
+    MENU.choix(lieu);
+    lance();
+  },
+  mode: () => (NET.on ? NET.M.cfg.mode : store.get('match', {})?.mode),
+  joue(k) {
+    if (NET.on) NET.setCfg({ mode: k });
+    else store.set('match', { ...store.get('match', {}), mode: k }); // le prochain groupe créé part de là
+    MENU.go('multi');
+    LOB.say('Mode « ' + MODES[k].n + ' » choisi.' + (NET.on ? '' : ' Crée un groupe pour y jouer avec tes amis.'));
+  },
+  touches: () => (MENU.go('options'), X.tab('touches')),
+  annonce: (t) => playing && feed(t),
+});
 
 // ---------- panneau de réglages ----------
 function buildPanel() {

@@ -4,6 +4,7 @@ import { MODES, VUES } from './net.js';
 import { MAPS, FORMATS } from './maps.js';
 import { CARTES } from './maps-vagues.js';
 import { NBOTS, NIVEAUX } from './config.js';
+import { MODES_LAB } from './essais.js';
 const CHOIX = {
   mode: Object.entries(MODES).map(([k, m]) => [k, m.n]),
   vu: Object.entries(VUES),
@@ -127,7 +128,10 @@ export function createLobby(N, { play, $, go, bots }) {
       if (K) K.hidden = K.previousElementSibling.hidden = M.cfg.mode === 'eject';
       $('#mpcfg').classList.toggle('ro', !boss);
       for (const b of document.querySelectorAll('#mpcfg button'))
-        if (b.dataset.k) b.setAttribute('aria-pressed', b.dataset.v === String(M.cfg[b.dataset.k]));
+        if (b.dataset.k) {
+          b.setAttribute('aria-pressed', b.dataset.v === String(M.cfg[b.dataset.k]));
+          if (b.dataset.k === 'mode') b.hidden = !(M.cfg.lab & 1) && MODES_LAB.includes(b.dataset.v); // Lab coupé
+        }
       L.bots();
       $('#mpmode').textContent =
         MODES[M.cfg.mode].d +

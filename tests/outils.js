@@ -9,7 +9,7 @@ import { demarre } from '../serveur/serveur.mjs';
 
 const RACINE = fileURLToPath(new URL('..', import.meta.url)),
   RELAIS = 'wss://relais.test/',
-  TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.flac': 'audio/flac' };
+  TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.flac': 'audio/flac', '.webm': 'video/webm', '.webp': 'image/webp' };
 
 export async function serveur() {
   const s = createServer(async (q, r) => {
@@ -34,7 +34,7 @@ export async function serveur() {
 }
 
 // Les mêmes fichiers que sur jsDelivr. Une version différente de celle d'index.html est une erreur.
-async function jsdelivr(route) {
+export async function jsdelivr(route) {
   const [, nom, version, fichier] = new URL(route.request().url()).pathname.match(/^\/npm\/([^@/]+)@([^/]+)\/(.+)$/),
     base = join(RACINE, 'node_modules', nom),
     { version: ici } = JSON.parse(await readFile(join(base, 'package.json'), 'utf8'));

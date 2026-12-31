@@ -112,6 +112,7 @@ Dans **Settings → Pages**, choisis **Deploy from a branch**, branche `main`, d
 | `js/lancer.js` | l'arme vide lancée : vol, choc, ramassage |
 | `js/temps.js` | temps du groupe au parcours et fantômes échangés |
 | `js/essais.js` | les prototypes à essayer, à couper d'un chiffre : `grappin.js`, `rebond.js`, `balle.js`, `derniere-chance.js`, `retour.js`, `sacrifice.js`, `contagion.js`, `suite.js`, `armes-sol.js`, `ejection.js` |
+| `js/lab.js`, `img/lab/` | rubrique Lab du menu : interrupteurs, fiches et vidéos des nouveautés. `node outils/filme-lab.mjs <nom>` refilme une vidéo dans le jeu (scènes dans `outils/scenes-lab.mjs`, ffmpeg nécessaire) |
 | `js/p2p.js` | liaison directe entre les navigateurs |
 | `js/srv.js`, `serveur/` | liaison par un serveur de jeu, le serveur et son installation : voir [serveur/LISEZMOI.md](serveur/LISEZMOI.md) |
 | `js/lobby.js` | menu du groupe et tableau des scores |
