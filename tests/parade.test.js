@@ -133,9 +133,10 @@ test('parade entre deux joueurs, sur le ring', { timeout: 240000 }, async (t) =>
   for (const p of [A, B]) await p.keyboard.press('Digit5'); // lame seule
   await tous(() => G.NET.M.du?.ph === 2);
   // face à face au bord du ring, où rien ne gêne, à 1,4 m, lame en main
-  await A.evaluate(() => (G.tp([6.9, 14, 0.7, 0]), G.press('Digit4'), G.release('Digit4')));
-  await B.evaluate(() => (G.tp([6.9, 14, -0.7, Math.PI]), G.press('Digit4'), G.release('Digit4')));
-  await tous(() => G.P.lame && G.P.lamT > 0.6 && G.bots.some((b) => b.net && b.lam?.main));
+  await A.evaluate(() => (G.tp([6.9, 14, 0.7, 0]), G.press('Digit4'), G.release('Digit4'), (G.P.lamT = 0)));
+  await B.evaluate(() => (G.tp([6.9, 14, -0.7, Math.PI]), G.press('Digit4'), G.release('Digit4'), (G.P.lamT = 0)));
+  // la lame est déjà en main au départ du duel : attendre qu'elle soit ressortie, et que chacun voie l'autre à sa nouvelle place
+  await tous(() => G.P.lame && G.P.lamT > 0.6 && G.bots.some((b) => b.net && b.lam?.main && Math.hypot(b.p.x - G.P.p.x, b.p.z - G.P.p.z) < 1.6));
   await tous(() => ((G.P.inv = 0), true));
   const etat = (p) => p.evaluate(() => ({ hp: G.P.hp, son: G.P.sonT > 0 })),
     frappe = () => B.evaluate(() => (G.m(true, false), setTimeout(() => G.m(false, false), 60)));
